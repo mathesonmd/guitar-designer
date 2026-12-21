@@ -393,7 +393,10 @@ for f in packs:
                 e = expand(pk[0]); b = bbox(e)
                 check(abs(b[1] - heel) < 1e-4, 'neck pocket end wall is on the heel line (y = %.3f)' % heel)
                 low = [q for q in e if q[1] < heel + 1e-3]
-                check(abs((max(q[0] for q in low) - min(q[0] for q in low)) - (nk['heelWidth'] - 2 * nk['heelCornerR'])) < 0.02, 'no offset built in: the pocket end wall is the heel width less its two corner radii')
+                # the pocket's sides follow the neck's taper, so each corner arc meets a wall that leans by the taper's angle
+                lean = math.atan((nk['heelWidth'] - nk['nutWidth']) / 2 / nk['nutToHeel'])
+                flat = nk['heelWidth'] - 2 * nk['heelCornerR'] * math.tan((math.pi / 2 + lean) / 2)
+                check(abs((max(q[0] for q in low) - min(q[0] for q in low)) - flat) < 0.005, 'no offset built in: the pocket end wall is the heel width less its two corners, %.3f mm' % flat)
             for i, pu in enumerate(design['pickups']):
                 check(any(('_%.2fMM_DEEP' % pu['depth']) in l and l.startswith('TOP_') for l in layers), 'pickup %d: a top layer at its depth, %.2f mm' % (i + 1, pu['depth']))
         else:
@@ -469,6 +472,45 @@ for f in glob.glob(D + '/*-cnc-vectors-inch.zip'):
     heel = nk['scale'] - nk['nutToHeel']; s0 = heel + nk['screwFromHeelEnd']; sa = nk['screwAcross'] / 2
     check(len(sc) == 4 and all(abs(p['r'] - r_in) < 1e-5 for p in sc) and any(abs(p['c'][0] - sa / IN) < 1e-4 and abs(p['c'][1] - s0 / IN) < 1e-4 for p in sc), 'inch pack: neck screw circles are %.4f in across, at the neck\'s positions in inches' % (2 * r_in))
     check(any(p['layer'] == 'TOP_NECK_POCKET_%.4fIN_DEEP' % (nk['pocketDepth'] / IN) for p in ipolys), 'inch pack: the neck pocket layer gives its depth in inches (%.4f)' % (nk['pocketDepth'] / IN))
+# ---------- the trial project file for PureCut CNC: read here as plain JSON, against the design and the top DXF ----------
+for f in glob.glob(D + '/*-purecut-project.zip'):
+    pz = zipfile.ZipFile(f); pn = pz.namelist()
+    print('PURECUT', os.path.basename(f), pn)
+    cam = [n for n in pn if n.endswith('.camj')]
+    check(pz.testzip() is None and len(cam) == 1 and 'READ-ME.txt' in pn, 'pack holds one project file and a read-me')
+    P = json.loads(pz.read(cam[0]).decode()); T = design['body']['thickness']; nk = design['neck']
+    check(P['meta']['units'] == 'mm' and P['tools'] == [] and P['operations'] == [], 'project is in millimeters and carries no bits or toolpaths')
+    defs = P['featureDefinitions']; feats = P['features']
+    def circ(ft):
+        pr = defs[ft['definitionId']]['profile']; sg = pr['segments']
+        return (sg[0]['center']['x'], sg[0]['center']['y'], math.hypot(pr['start']['x'] - sg[0]['center']['x'], pr['start']['y'] - sg[0]['center']['y'])) if len(sg) == 1 and sg[0]['type'] == 'circle' else None
+    def verts(ft): pr = defs[ft['definitionId']]['profile']; return [(pr['start']['x'], pr['start']['y'])] + [(q['to']['x'], q['to']['y']) for q in pr['segments']]
+    # where the body's box sits, from the DXF outline of the vector pack saved from the same design
+    packs_mm = glob.glob(D + '/*-cnc-vectors.zip')
+    if packs_mm:
+        cz = zipfile.ZipFile(packs_mm[0]); _, tp = parse_dxf(cz.read([n for n in cz.namelist() if n.endswith('-cnc-top.dxf')][0]).decode())
+        ob = bbox(expand([p for p in tp if p['layer'] == 'BODY_OUTLINE'][0])); x0, y1 = ob[0], ob[3]
+        st = bbox([(0, 0)] + [(q['to']['x'], q['to']['y']) for q in P['stock']['profile']['segments']])
+        check(abs(st[2] - (ob[2] - ob[0])) < 0.02 and abs(st[3] - (ob[3] - ob[1])) < 0.02 and abs(P['stock']['thickness'] - T) < 1e-6, 'stock is the body outline\'s box, %.2f x %.2f, and the body\'s thickness, %.2f mm' % (st[2], st[3], T))
+        heel = nk['scale'] - nk['nutToHeel']; s0 = heel + nk['screwFromHeelEnd']; sa = nk['screwAcross'] / 2
+        cs = [(ft, circ(ft)) for ft in feats if circ(ft)]
+        want = [(sx - x0, y1 - sy) for sy in (s0, s0 + nk['screwAlong']) for sx in (-sa, sa)]
+        hit = [[(ft, c) for ft, c in cs if abs(c[0] - X) < 0.02 and abs(c[1] - Y) < 0.02 and abs(c[2] - nk['screwBodyHole'] / 2) < 1e-4] for X, Y in want]
+        check(all(len(h) == 1 for h in hit) and all(defs[h[0][0]['definitionId']]['operation'] == 'subtract' and abs(h[0][0]['z_top'] - T) < 1e-6 and h[0][0]['z_bottom'] == 0 for h in hit if h), 'four neck screw holes, once each, at the neck numbers\' places and size, cut right through')
+        check(all(any(abs(c[0] - (k['x'] - x0)) < 0.02 and abs(c[1] - (y1 - k['y'])) < 0.02 and abs(c[2] - k['d'] / 2) < 1e-4 for ft, c in cs) for k in design['controls']), 'control holes at their places seen from the top (y turned over, not mirrored)')
+        pk = [ft for ft in feats if ft['name'].startswith('Neck pocket')]
+        check(len(pk) == 1 and abs(pk[0]['z_top'] - T) < 1e-6 and abs(pk[0]['z_bottom'] - (T - nk['pocketDepth'])) < 1e-6 and pk[0]['authoringFace'] == 'top', 'neck pocket runs from the top face down %.2f mm' % nk['pocketDepth'])
+        if pk: check(abs(max(q[1] for q in verts(pk[0])) - (y1 - heel)) < 0.02, 'neck pocket end wall is on the heel line')
+        for c in design['cavities']:
+            if c['side'] != 'back': continue
+            m = [ft for ft in feats if ft['authoringFace'] == 'bottom' and defs[ft['definitionId']]['operation'] == 'subtract' and not circ(ft)]
+            found = False
+            for ft in m:
+                b = bbox(verts(ft))
+                if abs((b[0] + b[2]) / 2 - (c['x'] - x0)) < 0.6 and abs((b[1] + b[3]) / 2 - (y1 - c['y'])) < 0.6 and ft['z_bottom'] == 0 and abs(ft['z_top'] - min(c['depth'], T)) < 1e-6: found = True
+            check(found, 'back: %s in its true place seen from the top, from the back face up %.2f mm' % (c['name'], min(c['depth'], T)))
+        check(any(su['orientation'] == {'axis': 'y', 'angleDeg': 180} for su in P['setups']) == any(c['side'] == 'back' for c in design['cavities']), 'a setup that turns the body over about its long axis, when something is cut from the back')
+    check(not any(defs[ft['definitionId']]['operation'] != 'construction' for ft in feats if 'no depth entered' in ft['name']), 'holes with no depth entered cut nothing')
 # ---------- STEP (3D model of the neck) ----------
 for f in glob.glob(D + '/*-neck.step'):
     N = parse_step(open(f).read()); nkinds = [k for k, _ in N.values()]

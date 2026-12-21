@@ -25,7 +25,7 @@ from what this app produces, so these rules carry more weight than speed.
 
 ## Before saying a change is done
 
-    npm test                  # 100 geometry and export tests (47 of them build the CAD solid)
+    npm test                  # 110 geometry and export tests (47 of them build the CAD solid)
     npm run build
     node test/interact.mjs    # 36 click-through steps in headless Chromium
     node test/viewer.mjs      # 22 checks of the claude.ai artifact build
@@ -177,6 +177,14 @@ confirmed. If the `gmsh` Python package is installed it also opens the STEP file
 - Electric Herald is a collection of other people's drawings, mostly 1:1 PDFs, "left intact with respect
   to original publishers", with accuracy not guaranteed and no license granting reuse. Do not bundle its
   files or take built-in numbers from them. People can load their own downloads as reference overlays.
+- PureCut CNC (github.com/PureCutCNC/purecutcnc, Apache 2.0, one main developer, not yet at 1.0): the owner
+  found it on 21 December 2026 and asked whether to fork or integrate it. Advice given and taken: do not fork
+  (about 548,000 lines, changing daily, not a guitar tool); use it as a place our files go. He asked for a
+  trial: `src/export/purecut.js` writes the body as a PureCut project file (shapes and depths only, never
+  bits, feeds or toolpaths). How PureCut stores things is written at the top of that file. Its format is
+  still changing: before telling him the file works, open one in the current PureCut (clone it, `npm install
+  --ignore-scripts`, run its `decodeProjectFormat` on the file, and open it in its app with `npx vite`).
+  None of PureCut's code is in this repository; keep it that way unless he decides otherwise.
 - The direction (owner's decision, November 2026): this becomes a guitar-specific CAD/CAM tool. 2D stays
   the master for pockets so they cut crisply; 3D tools are for body contours, neck heels and volutes.
   Body first, then the neck.
@@ -212,7 +220,8 @@ the neck, its face stepped down, with a scoop from the nut); both drawn lines ha
 holes (three a side or six in a line) on the drawing and in the headstock's own vector file; the nut read
 from a Fretboard Designer file and drawn; a truss rod
 channel for a two-way rod with a pocket for its adjuster at either end, from sizes the builder types in,
-on the drawing and in the neck's own vector file.
+on the drawing and in the neck's own vector file; as a trial, the body as a project file for PureCut CNC
+(shapes and depths, no bits or toolpaths).
 
 **Not built:** tremolos, basses, set necks and angled pockets, fanned frets, left-handed bodies,
 carved tops, dragging tuner holes on the drawing, string paths to the tuners, the nut in the 3D picture, a truss rod channel with a curved
@@ -221,7 +230,9 @@ heel screw holes, a sculpted
 heel on the body, a roundover in the STEP and STL along a straight edge between two sharp corners (the
 body's edge behind the heel: left square, said in the save dialog), STEP roundovers larger than the outline's
 tightest outside curve, the purfling channel in the STEP and STL (it is in the 3D picture and the CNC
-vectors only), the binding channel on the routing templates, whole-guitar balance, ordering cut templates.
+vectors only), the binding channel on the routing templates, whole-guitar balance, ordering cut templates; in the PureCut
+project file: the contours, the neck and headstock, the purfling and binding channels as cuts (they go in as
+guide lines), and any bit, feed or toolpath.
 
 **Never checked in the real world:** nothing has been cut on a laser or routed in wood; the files have
 not been opened in LightBurn, Vectric or Fusion (the owner opened a STEP file in his 3D printing slicer,
@@ -232,7 +243,8 @@ bevel there and found them smooth; inch files have only been re-read by our own 
 the real CDNs serve every library file, the 3D engine included, byte for byte the same as the copies the
 tests use, with the headers the loader needs (checked 13 November 2026; the engine is 5.7 MB compressed),
 but no browser has yet loaded the engine from them; the published artifact has not been opened signed in;
-touch gestures, Safari and Firefox are untried.
+touch gestures, Safari and Firefox are untried; the PureCut project file has been opened in PureCut (in a
+cloud session, not by the owner), but no toolpath or G-code has been made from one.
 
 **Waiting on the owner:**
 - Notch or separate template as the neck pocket default.
@@ -247,6 +259,9 @@ touch gestures, Safari and Firefox are untried.
 - The truss rod: the sizes of the rod he uses (to become the starting numbers), whether the neck's
   vector file and its layer names suit him, and whether an angled headstock should also start its
   tilt at the end of the fretboard, not at the nut line, once a nut is loaded.
+- PureCut CNC: whether the trial project file opens for him and is worth keeping, whether to go further
+  (the 3D model inside the project for the contours; the neck and headstock; getting in touch with its
+  developer), and whether he wants PureCut named in the public copy of the app.
 - Electric Herald (electricherald.com): whether to ask its owner about linking to or working with the
   collection, and whether importing a PDF drawing as a reference is worth building.
 - He would adjust the arm bevel and belly cut further but says they will work.

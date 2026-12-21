@@ -510,6 +510,8 @@ await step('a 3D model of the body saves as STEP (rolled or square edges) and as
   // the 2D vectors for pockets and holes
   files.cnc = await saveDownload(() => dlg.locator('button:has-text("Save CNC vectors (.zip)")').click());
   assert(fs.statSync(files.cnc).size > 5000, 'vector pack has content');
+  // later steps save packs under the same name and move them: keep this one under a name of its own for the independent check
+  const firstPack = files.cnc.replace('-cnc-vectors.zip', '-first-cnc-vectors.zip'); fs.renameSync(files.cnc, firstPack); files.cnc = firstPack;
   assert(fetched.length === 3, 'saving vectors needs no engine');
   // the same pack in inches
   await dlg.locator('.seg[aria-label="Units in the files"] button:has-text("Inches")').click();
@@ -517,6 +519,13 @@ await step('a 3D model of the body saves as STEP (rolled or square edges) and as
   files.cncInch = await saveDownload(() => dlg.locator('button:has-text("Save CNC vectors (.zip)")').click());
   const inchPack = files.cncInch.replace('.zip', '-inch.zip'); fs.renameSync(files.cncInch, inchPack); files.cncInch = inchPack;
   await dlg.locator('.seg[aria-label="Units in the files"] button:has-text("Millimeters")').click();
+  // the trial project file for PureCut CNC: the same shapes, placed in stock with their depths
+  const pcSaid = await dlg.innerText();
+  assert(/Project file for PureCut CNC \(trial\)/i.test(pcSaid) && /not part of the Guitar Designer/.test(pcSaid) && /Not in it: any bit, feed, speed or toolpath/.test(pcSaid), 'the dialog says what the PureCut file is and that it carries no bits or toolpaths');
+  assert(/No toolpath or G-code has been made from one, and nothing has been cut/.test(pcSaid) && /a later version may not open this file/.test(pcSaid), 'and what has and has not been checked');
+  files.pureCut = await saveDownload(() => dlg.locator('button:has-text("Save PureCut CNC project (.zip)")').click());
+  assert(/-purecut-project\.zip$/.test(files.pureCut) && fs.statSync(files.pureCut).size > 3000, 'the PureCut project pack saved');
+  assert(fetched.length === 3, 'saving the PureCut project needs no engine');
   // STL, for programs that do not read STEP (rolled edges again)
   await dlg.locator('label.check:has-text("Roll the edge roundovers") input').check();
   await dlg.locator('.seg[aria-label="File type"] button:has-text("STL")').click();

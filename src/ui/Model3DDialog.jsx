@@ -4,6 +4,7 @@ import React, { useMemo, useState } from 'react';
 import { derive } from '../model/derive.js';
 import { buildBodySolid, buildNeckSolid, holesLeftOut, toSTEP, toSTL, STL_TOLERANCE } from '../export/step.js';
 import { buildCncVectors, cncDXF, cncReadme } from '../export/cnc.js';
+import { buildPureCutProject, pureCutFile, pureCutReadme } from '../export/purecut.js';
 import { makeZip } from '../export/zip.js';
 import { loadCadEngine } from './cadEngine.js';
 import { saveFile, slug, inViewer } from './files.js';
@@ -98,6 +99,16 @@ export default function Model3DDialog({ design, onClose, toast }) {
     setVecResult(res);
     toast(res.message);
   };
+  const [pcResult, setPcResult] = useState(null);
+  const pureCut = useMemo(() => buildPureCutProject(design, vectors), [design, vectors]);
+  const pcCount = (group) => pureCut.parts.filter((q) => q.group === group).reduce((n, q) => n + q.count, 0);
+  const savePureCut = async () => {
+    const base = slug(design.name), name = `${base}-body.camj`;
+    const files = [{ name: 'READ-ME.txt', data: pureCutReadme(design, pureCut, name) }, { name, data: pureCutFile(pureCut) }];
+    const res = await saveFile(`${base}-purecut-project.zip`, new Blob([makeZip(files)], { type: 'application/zip' }));
+    setPcResult(res);
+    toast(res.message);
+  };
   const cutLayers = vectors.files.reduce((n, f) => n + f.layers.filter((L) => !/^(BODY_OUTLINE|GUIDE_)/.test(L.name)).length, 0);
 
   return (
@@ -119,6 +130,21 @@ export default function Model3DDialog({ design, onClose, toast }) {
       <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', marginTop: 10 }}>
         <button className="btn primary" onClick={saveVectors}>Save CNC vectors (.zip)</button>
         {vecResult && <span role="status" style={{ color: vecResult.ok ? 'var(--bone)' : 'var(--torch)', fontSize: 12.5 }}>{vecResult.message}</span>}
+      </div>
+
+      <h4>Project file for PureCut CNC (trial)</h4>
+      <p>PureCut CNC is a free, open-source program that makes toolpaths and G-code. It is made by other people and is not part of the Guitar Designer. This saves the body as a PureCut project: the same shapes as the vectors above, already lying in a block of stock and already cut to their depths, so nothing has to be imported layer by layer and no depth has to be typed again.</p>
+      <ul className="plain">
+        <li>In it: the body outline, {pcCount('Cut from the top')} {pcCount('Cut from the top') === 1 ? 'pocket' : 'pockets'} cut from the top{pureCut.backWork ? `, ${pcCount('Cut from the back')} cut from the back (with a setup that turns the body over like the page of a book)` : ''}, and {pcCount('Right through the body')} {pcCount('Right through the body') === 1 ? 'hole' : 'holes'} right through.</li>
+        {pcCount('Holes with no depth entered: guides only') > 0 && <li>{pcCount('Holes with no depth entered: guides only')} holes have no depth entered, so they go in as guides that cut nothing.</li>}
+        <li>Not in it: any bit, feed, speed or toolpath. You choose those in PureCut.</li>
+        <li>Not in it: the arm bevel, belly cut, roundovers and edge bevel (they are 3D shapes: use the 3D model below), and the neck and headstock.</li>
+        <li>The stock is set to the exact size of the body, {size(g.bbox.w)} by {size(g.bbox.h)} by {size(T)}, because the size of your blank is not known here. Change it to your real blank in PureCut.</li>
+      </ul>
+      <p className="note" style={{ color: 'var(--brass)' }}>Checked so far: files like this one, in millimeters and in inches, opened in PureCut CNC (the version of 20 December 2026) with every shape, depth and the back setup in place. No toolpath or G-code has been made from one, and nothing has been cut. PureCut has not reached version 1.0 and its file format is still changing, so a later version may not open this file; the DXF vectors above are the fallback.</p>
+      <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', marginTop: 10 }}>
+        <button className="btn primary" onClick={savePureCut}>Save PureCut CNC project (.zip)</button>
+        {pcResult && <span role="status" style={{ color: pcResult.ok ? 'var(--bone)' : 'var(--torch)', fontSize: 12.5 }}>{pcResult.message}</span>}
       </div>
 
       <h4>3D model of the body</h4>

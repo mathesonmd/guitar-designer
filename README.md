@@ -8,7 +8,7 @@ for cutting pockets and holes on a CNC router, and a 3D model of the body (STEP 
 
     npm install
     npm run build          # writes dist/index.html and dist/artifact.html
-    npm test               # 100 geometry and export tests (Node, no browser)
+    npm test               # 110 geometry and export tests (Node, no browser)
     npm run test:browser   # builds, then clicks through the page in headless Chromium
     python3 tools/check_exports.py   # re-reads the files the click-through saved, with its own parsers
 
@@ -85,6 +85,27 @@ back when anything is cut there, and a read-me.
 - A hole takes its depth from what the builder enters under Bridge and strings; with none entered its
   layer ends `DEPTH_TO_SUIT`.
 - A binding channel adds its inner edge on a layer naming its width and depth.
+
+**A project file for PureCut CNC, as a trial** (`src/export/purecut.js`): PureCut CNC
+(github.com/PureCutCNC/purecutcnc, Apache 2.0) is an open-source CAM program by another developer that
+makes toolpaths and G-code. It is not part of this app and none of its code is in this repository. The
+save dialog can write the body as a PureCut project (`.camj`, zipped with a read-me): the shapes of the
+CNC vectors, already placed in a block of stock and given their depths.
+
+- PureCut stores everything seen from the top with y running down, and heights from 0 at the bottom
+  face. So work on the back is written in its true place seen from the top (not mirrored), running from
+  0 up to its depth, with a second setup that turns the stock over about its long axis.
+- The body outline is the solid; pockets and holes with a depth are cut; guide lines, the bevel, purfling
+  and binding lines, and holes with no depth entered are guides that cut nothing.
+- No bit, feed, speed or toolpath is written: none has a source here. The stock is the body's own box
+  because the blank's size is not known; the origin and clearance heights are PureCut's own for a new
+  project. The read-me in the zip says each of these.
+- The file is format 3.3, the format of PureCut's own example projects. PureCut is not at version 1.0
+  and now writes 3.7: a later version may stop opening 3.3. The DXF vectors are the fallback.
+- Checked by hand on 21 December 2026 against PureCut at its commit of 20 December (ef404c6): its
+  project reader opened millimeter and inch files; every shape matched what its DXF importer makes from
+  our vector files, point for point; the files opened in the PureCut app itself, top and back. That check
+  is not part of `npm test`, which only checks the file against the design and the vectors.
 
 **The 3D model**, with or without the pockets and holes in it. Without them it carries only the outline
 and the contours, for 3D machining, while the pockets are cut from the vectors.
