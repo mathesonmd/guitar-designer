@@ -362,7 +362,15 @@ export default function Canvas2D({ design, g, sel, setSel, edit, begin, commit, 
           {show.neck && (
             <g style={{ pointerEvents: 'none' }}>
               <path d={polyD(g.fretboard)} stroke="var(--bone-dim)" strokeWidth="1" fill="rgba(237,230,216,.05)" {...NS} />
-              <path d={g.frets.map((f) => `M${-f.half} ${f.y}H${f.half}`).join('')} stroke="var(--bone-dim)" strokeWidth="1" {...NS} opacity=".8" />
+              {g.board && g.board.usable
+                ? <g data-k="board-file">
+                  {g.board.blocks.map((b, i) => <path key={'b' + i} data-k="inlay" d={polyD(b)} fill="rgba(237,230,216,.5)" stroke="var(--bone)" strokeWidth="1" {...NS} />)}
+                  {g.board.dots.map((c, i) => <circle key={'d' + i} data-k="inlay" cx={c.x} cy={c.y} r={c.r} fill="rgba(237,230,216,.5)" stroke="var(--bone)" strokeWidth="1" {...NS} />)}
+                  {g.board.slots.length
+                    ? g.board.slots.map((q, i) => <path key={'s' + i} data-k="fret-slot" d={polyD(q)} fill="var(--bone-dim)" stroke="var(--bone-dim)" strokeWidth="1" {...NS} opacity=".9" />)
+                    : <path data-k="fret-lines" d={g.board.frets.map((f) => `M${f.x0} ${f.y}H${f.x1}`).join('')} stroke="var(--bone-dim)" strokeWidth="1" strokeDasharray={g.board.stored.fretless ? '4 3' : undefined} {...NS} opacity=".8" />}
+                </g>
+                : <path d={g.frets.map((f) => `M${-f.half} ${f.y}H${f.half}`).join('')} stroke="var(--bone-dim)" strokeWidth="1" {...NS} opacity=".8" />}
               <path d={`M${-g.neckHalf(g.nutY)} ${g.nutY}H${g.neckHalf(g.nutY)}`} stroke="var(--bone)" strokeWidth="2.5" {...NS} />
               <path d={g.strings.map((s) => `M${s.nut.x} ${s.nut.y}L${s.saddle.x} ${s.saddle.y}`).join('')} stroke="var(--steel)" strokeWidth=".8" {...NS} opacity=".75" />
             </g>

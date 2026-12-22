@@ -3,7 +3,8 @@
 // Each finding: { level: 'warn' | 'note' | 'ok', title, detail, at?: {x, y}, ref? }
 import { offset, opening, closing, difference, regionArea, loops, largestOuter } from '../core/clip.js';
 import { pointInPoly, minDistPolys, distToPoly, bbox } from '../core/poly.js';
-import { unverifiedNeckKeys, neckBasis, neckHalfAt, POCKET_SNAP } from './design.js';
+import { unverifiedNeckKeys, neckBasis, neckHalfAt, POCKET_SNAP, isVerified } from './design.js';
+import { methodWords } from './fretboard.js';
 import { fmtWithUnit } from '../core/units.js';
 
 // The outline a router actually produces for a given template setup.
@@ -180,7 +181,29 @@ export function runChecks(design, g, solid) {
       out.push({ level: 'ok', ref: 'bridge', title: 'Saddle travel covers your compensation', detail: `Room to spare: ${L(band.y1 - need1)} forward, ${L(need0 - band.y0)} back.` });
     }
   }
-  if (design.bridge.type === 'tom') out.push({ level: 'note', ref: 'bridge', title: 'This bridge needs a neck angle', detail: 'Gotoh calls for a 1-1/2 to 3 degree neck pocket angle with a Tune-o-matic. Work out the angle in the Black Chapel Neck Angle Calculator and cut the pocket floor to it. The pocket outline on the template does not change.' });
+  /* ---- will the bridge reach the strings? (the Neck Angle Calculator's math: see model/fit.js) ---- */
+  const fit = g.fit;
+  if (fit && fit.range) {
+    const r = fit.range, deg = (a) => `${a.toFixed(1)}°`;
+    const from = `Worked from the heel standing ${L(fit.proud)} above the body, a fretboard ${L(fit.board)} thick${fit.fretless ? ', no frets' : `, frets ${L(fit.fretHeight)} high`}, and strings ${L(fit.setup.action12)} over the 12th fret.`;
+    const reach = `This bridge adjusts from ${L(r.min)} to ${L(r.max)} (${r.own ? 'your own heights' : `starting heights for a ${r.row} bridge`}).`;
+    const gotoh = design.bridge.type === 'tom' ? ' Gotoh’s own sheet for this bridge calls for 1-1/2 to 3 degrees.' : '';
+    const flatDepth = fit.pocketDepth > 2 && fit.pocketDepth < T - minWall;
+    if (fit.status === 'ok') {
+      out.push({ level: 'ok', ref: 'bridge', title: `The bridge reaches the strings: its saddles sit ${L(fit.saddle)} above the body`, detail: `${reach} ${from}` });
+    } else if (fit.side === 'low') {
+      const fix = `${flatDepth ? `Either stand the neck ${L(fit.raise)} higher (a flat pocket ${L(fit.pocketDepth)} deep with this heel), or tilt` : 'Tilt'} the pocket back ${deg(fit.angle.target)} (anything from ${deg(Math.max(0, fit.angle.min))} to ${deg(fit.angle.max)} keeps the bridge in its range).${gotoh} An angled pocket is not built here yet: its outline on the templates would not change, but its floor would.`;
+      out.push(fit.status === 'out'
+        ? { level: 'warn', ref: 'bridge', title: `The bridge cannot go low enough: its saddles would need to sit ${L(fit.saddle)} above the body`, detail: `${reach} The strings would sit too high to play. ${fix} ${from}` }
+        : { level: 'note', ref: 'bridge', title: `The bridge is near its lowest setting: its saddles sit ${L(fit.saddle)} above the body`, detail: `${reach} There is little room left to lower the action. ${fix} ${from}` });
+    } else {
+      const fix = `${flatDepth ? `Sink the neck ${L(-fit.raise)} deeper (a flat pocket ${L(fit.pocketDepth)} deep with this heel), or use` : 'Use'} a thinner fretboard, lower frets or a taller bridge.`;
+      out.push(fit.status === 'out'
+        ? { level: 'warn', ref: 'bridge', title: `The bridge cannot go high enough: its saddles would need to sit ${L(fit.saddle)} above the body`, detail: `${reach} The strings would lie on the frets. ${fix} ${from}` }
+        : { level: 'note', ref: 'bridge', title: `The bridge is near its highest setting: its saddles sit ${L(fit.saddle)} above the body`, detail: `${reach} There is little room left to raise the action. ${fix} ${from}` });
+    }
+    if (!isVerified(design, 'saddleRange')) out.push({ level: 'note', ref: 'bridge', verify: 'saddleRange', title: `Measure before you cut: how high this bridge adjusts (${L(r.min)} to ${L(r.max)})`, detail: r.own ? 'Your own heights. Tick this once they are measured on the bridge itself.' : `Starting heights from the Black Chapel Neck Angle Calculator for a ${r.row} bridge, not from this bridge’s maker. Measure the top of a saddle above the body at its lowest and highest setting, and enter them under Bridge and strings.` });
+  }
   if (g.bridgeDef.basis !== 'published' || Object.values(g.bridgeDef.paramBasis || {}).includes('assumed')) {
     out.push({ level: 'note', ref: 'bridge', title: 'Confirm the bridge position against the real part', detail: g.bridgeDef.placementNote });
   }
@@ -192,6 +215,29 @@ export function runChecks(design, g, solid) {
     if (p.route.some((q) => pointInPoly(q, g.pocket))) out.push({ level: 'warn', ref: p.id, title: `${p.def.label} cuts into the neck pocket`, detail: 'Move the pickup toward the bridge.' });
     else if (design.neck.boardPastHeel > 0 && bbox(p.route).y1 > g.boardEndY) out.push({ level: 'note', ref: p.id, title: `${p.def.label} sits under the fretboard overhang`, detail: 'The end of the fretboard covers part of this cavity. Check the pickup clears it.' });
     if (p.def.poleSpread) out.push({ level: 'note', ref: p.id, title: `Strings span ${L(p.stringSpread)} over the ${p.def.label.toLowerCase()}`, detail: `Its outer pole pieces are ${L(p.def.poleSpread)} apart (Fralin).` });
+  }
+
+  /* ---- the fretboard file, and the strings on the fretboard ---- */
+  const bd = g.board;
+  if (bd && !bd.usable) {
+    out.push({ level: 'warn', ref: 'neck', title: `The fretboard file no longer fits this guitar: the ${bd.why} changed`, detail: `The file was made for a ${L(bd.scale)} scale with ${bd.count} frets; this guitar now has ${L(nk.scale)} and ${nk.frets}. Its frets, slots and inlays are not drawn. Set the neck back to the file’s numbers, or change the fretboard in the Fretboard Designer, save its build file and load it again under Neck.` });
+  } else if (bd) {
+    const fb = bd.stored;
+    if (Math.abs(bd.widthNut - nk.nutWidth) > 0.05 || Math.abs(bd.widthHeel - nk.heelWidth) > 0.05) {
+      out.push({ level: 'warn', ref: 'neck', at: { x: nk.heelWidth / 2, y: g.heelY }, title: 'The neck is not as wide as its fretboard', detail: `The fretboard is ${L(bd.widthNut)} wide at the nut and ${L(bd.widthHeel)} at the end of the heel${fb.binding > 0 ? ' (binding included)' : ''}; the neck is ${L(nk.nutWidth)} and ${L(nk.heelWidth)}. The pocket is cut to the neck’s width, so one of them will not fit. Under Neck, press “Make the neck as wide as the fretboard”, or change the fretboard and load its file again.` });
+    } else out.push({ level: 'ok', ref: 'neck', title: 'The neck and its fretboard are the same width', detail: `${L(bd.widthNut)} at the nut and ${L(bd.widthHeel)} at the end of the heel${fb.binding > 0 ? `, with ${L(fb.binding)} of binding on each edge` : ''}. The pocket follows them.` });
+    if (bd.tailY > g.heelY + 0.05) out.push({ level: 'note', ref: 'neck', at: { x: 0, y: g.heelY }, title: `The fretboard stops ${L(bd.tailY - g.heelY)} short of the end of the heel`, detail: 'The end of the heel will show past the end of the fretboard. Lengthen the fretboard in the Fretboard Designer (“space after the last fret”), or shorten “Nut to end of heel”.' });
+    if (fb.strings !== design.strings.count) out.push({ level: 'warn', ref: 'bridge', title: `The fretboard file is for ${fb.strings} strings; this guitar has ${design.strings.count}`, detail: 'Its width and inlays were set out for a different number of strings.' });
+    if (g.bridgeDef.stringSpacing > 0 && Math.abs(fb.saddleSpread - g.saddleSpread) > 0.25) out.push({ level: 'note', ref: 'bridge', title: `The fretboard was drawn for strings ${L(fb.saddleSpread)} apart at the saddles; this bridge spaces them ${L(g.saddleSpread)}`, detail: `The fretboard’s edges follow the outer strings of its own file, so the strings here do not run parallel to its edges. To make the fretboard follow this bridge, set the saddle spread to ${L(g.saddleSpread)} in the Fretboard Designer, save its build file and load it again.` });
+    if (fb.method !== 'et') out.push({ level: 'note', ref: 'neck', title: `The file places its frets by ${methodWords(fb.method)}`, detail: 'They are drawn where the file has them, not by equal temperament.' });
+  }
+  if (g.strings.length > 1 && g.frets.length) {
+    const lastF = g.frets[g.frets.length - 1], nS = g.strings.length - 1;
+    const halfAt = bd && bd.usable ? bd.half : g.neckHalf, mid = bd && bd.usable ? bd.center : () => 0;
+    const margin = (y) => Math.min(halfAt(y) - (g.stringXAt(nS, y) - mid(y)), halfAt(y) + (g.stringXAt(0, y) - mid(y)));
+    const mNut = margin(g.nutY), mLast = margin(lastF.y);
+    if (Math.min(mNut, mLast) < 0) out.push({ level: 'warn', ref: 'bridge', at: { x: g.stringXAt(nS, lastF.y), y: mLast < 0 ? lastF.y : g.nutY }, title: `The outer strings run off the edge of the fretboard ${mLast < 0 ? 'at the last fret' : 'at the nut'}`, detail: `They are ${L(Math.abs(Math.min(mNut, mLast)))} outside it. Bring the strings closer together, or widen the neck.` });
+    else out.push({ level: 'ok', ref: 'bridge', title: `The outer strings sit ${L(mNut)} inside the fretboard’s edge at the nut and ${L(mLast)} at the last fret`, detail: 'No least distance is built in. The Fretboard Designer starts with 0.118 in (3 mm) at each edge.' });
   }
 
   /* ---- alignment pins and the neck pocket template ---- */
@@ -250,7 +296,7 @@ export function runChecks(design, g, solid) {
     else out.push({ level: 'ok', ref: 'neck', title: 'Every tuner hole is inside the headstock', detail: `The hole nearest the edge has ${L(tight)} of wood outside it. Check that against the body of your tuner and its washer.` });
     const hdk = g.neck.head, early = tuners.filter((t) => t.v - t.d / 2 < hdk.reach);
     if (early.length) out.push({ level: 'note', ref: 'neck', title: `${early.length === 1 ? 'A tuner hole sits' : `${early.length} tuner holes sit`} where the back is still carved`, detail: `The back of the headstock is not flat until ${L(hdk.reach)} past the nut (the transition length), so a tuner there has no flat to sit on. Move the first hole farther from the nut, or shorten the transition.` });
-    out.push({ level: 'note', ref: 'neck', verify: 'tunerHole', title: `Measure before you cut: tuner hole (${L(tuners[0].d)} across)`, detail: 'A starting value with no source. Tuner makers publish the hole their tuners need: set it to that.' });
+    if (!isVerified(design, 'tunerHole')) out.push({ level: 'note', ref: 'neck', verify: 'tunerHole', title: `Measure before you cut: tuner hole (${L(tuners[0].d)} across)`, detail: 'A starting value with no source. Tuner makers publish the hole their tuners need: set it to that.' });
   }
 
   /* ---- numbers that still need a tape measure ---- */

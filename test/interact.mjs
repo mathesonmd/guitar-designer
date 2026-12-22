@@ -307,17 +307,17 @@ await step('choosing a squared-heel neck warns that the pocket corners will not 
 
 await step('confirming a measurement removes it from the list and from the template CHECK notes', async () => {
   const before = (await findings()).filter((x) => /Measure before you cut/.test(x.title)).length;
-  assert(before === 5, 'five numbers to confirm (nut width is one: it sets the pocket\u2019s taper), saw ' + before);
+  assert(before === 6, 'six numbers to confirm (nut width is one: it sets the pocket\u2019s taper; the bridge\u2019s height range is another), saw ' + before);
   await page.locator('.rail .find:has-text("nut to end of heel") input[type=checkbox]').click();
   await settle(700);
   const d = await state();
   near(d.verified.nutToHeel, 466.98, 1e-6, 'stored the confirmed value');
-  assert((await findings()).filter((x) => /Measure before you cut/.test(x.title)).length === 4, 'four left');
+  assert((await findings()).filter((x) => /Measure before you cut/.test(x.title)).length === 5, 'five left');
   await setField('#nk-nutToHeel', '18.4');
   await setField('#nk-nutToHeel', '18.385');
   await page.click('button[aria-label="Undo"]'); await page.click('button[aria-label="Undo"]'); await page.click('button[aria-label="Undo"]');
   await settle(700);
-  assert((await findings()).filter((x) => /Measure before you cut/.test(x.title)).length === 5, 'undo brings the item back');
+  assert((await findings()).filter((x) => /Measure before you cut/.test(x.title)).length === 6, 'undo brings the item back');
   assert((await state()).neck.preset === 'fender22', 'neck is the standard again');
 });
 
@@ -369,7 +369,7 @@ await step('bridge choices change the hole pattern and the notes', async () => {
   let d = await state();
   assert(d.bridge.type === 'tom' && d.bridge.params.tailDistance === 39.5, 'tune-o-matic chosen');
   let f = await findings();
-  assert(f.some((x) => /needs a neck angle/.test(x.title)), 'neck angle note');
+  assert(f.some((x) => /The bridge is near its lowest setting/.test(x.title)), 'the tune-o-matic is near the bottom of its range on this neck: ' + f.map((x) => x.title).join('; '));
   await page.selectOption('#bridge-type', 'tStyle');
   await settle(500);
   await page.selectOption('#bridge-type', 'none');
@@ -978,12 +978,79 @@ await step('a Fretboard Designer build file sets scale, frets, nut and compensat
   assert(JSON.stringify((await state()).neck) === JSON.stringify(before.neck), 'undo restores the neck again');
 });
 
+await step('a whole Fretboard Designer file is drawn as the file has it, the neck takes its width, and the line under the drawing reports the fit', async () => {
+  const before = await state(), mm = before.units === 'mm', len = (inches) => (mm ? (inches * 25.4).toFixed(3) : String(inches));
+  await openSec('bridge');
+  await page.selectOption('#bridge-type', 'hipshot'); await settle(500);
+  const start = await state();
+  await page.setInputFiles('section[data-sec="neck"] input[type=file]', new URL('./fixtures/fretboard-default.json', import.meta.url).pathname);
+  await waitToast(/Fretboard loaded: its frets, slots, inlays and nut are drawn as the file has them/);
+  let d = await state();
+  assert(d.fretboard && d.fretboard.frets === 22 && d.fretboard.fretLines.length === 22, 'the fretboard is stored in the design');
+  near(d.neck.nutWidth, 1.611 * 25.4, 0.02, 'nut width from the file'); near(d.neck.heelWidth, 2.107 * 25.4, 0.02, 'heel width from the file'); near(d.neck.back.board, 6.35, 1e-6, 'board thickness from the file');
+  assert(await page.locator('.stage [data-k="fret-slot"]').count() === 22, 'twenty-two slots drawn');
+  assert(await page.locator('.stage [data-k="inlay"]').count() === 10, 'ten dots drawn');
+  // a dot is drawn at its true size, and the 12th slot at the file's own distance from the nut
+  const sc = (await view()).s, dot = await page.locator('.stage [data-k="inlay"]').first().boundingBox();
+  near((dot.width - 1) / sc, 0.25 * 25.4, 0.5, 'a 1/4 in dot');
+  const slot = await page.locator('.stage [data-k="fret-slot"]').nth(11).boundingBox(), want = await toScreen(0, d.neck.scale - d.fretboard.fretLines[11][2]);
+  near(slot.y + slot.height / 2, want.y, 1.5, 'the 12th slot is where the file puts it'); near(slot.x + slot.width / 2, want.x, 1.5, 'and centered on the neck');
+  near(d.fretboard.fretLines[11][2], d.neck.scale / 2, 0.05, 'which is half the scale from the nut');
+  const note = await page.locator('[data-k="board-note"]').innerText();
+  assert(/22 frets, slots .* wide; inlays: dots, and 10 side dots/.test(note) && /thick at its center/.test(note), 'the panel says what was read: ' + note);
+  assert(await page.locator('#nk-boardPastHeel').isDisabled(), 'the fretboard\u2019s end is the file\u2019s, not a number to type');
+  let f = await findings();
+  assert(f.some((x) => x.level === 'ok' && /The neck and its fretboard are the same width/.test(x.title)), 'widths agree');
+  assert(f.some((x) => x.level === 'ok' && /The bridge reaches the strings/.test(x.title)), 'the bridge reaches');
+  assert(!f.some((x) => x.level === 'warn'), 'nothing to fix: ' + f.filter((x) => x.level === 'warn').map((x) => x.title).join('; '));
+  const bar = (await page.locator('[data-k="fitbar"]').innerText()).replace(/\s+/g, ' ');
+  assert(/Frets 22/.test(bar) && /Fret tops above the body/.test(bar) && /Saddle tops above the body .* \(bridge .* to .*\)/.test(bar) && /Checks: nothing to fix/.test(bar), 'the line under the drawing: ' + bar);
+  await page.screenshot({ path: path.join(out, 'fretboard.png') });
+  // widen the heel by hand: the check fires, the line under the drawing says so, and one button puts it right
+  await setField('#nk-heelWidth', len(2.1875)); await settle(900);
+  f = await findings();
+  assert(f.some((x) => x.level === 'warn' && /The neck is not as wide as its fretboard/.test(x.title)), 'the mismatch is found');
+  const st = await page.locator('[data-k="fit-status"]').innerText();
+  assert(/^\d+ to fix: /i.test(st), 'and shown under the drawing: ' + st + ' | ' + f.filter((x) => x.level === 'warn').map((x) => x.title).join('; '));
+  await page.locator('[data-k="board-width"]').click(); await settle(900);
+  near((await state()).neck.heelWidth, 2.107 * 25.4, 0.02, 'the button makes the neck as wide as the fretboard again');
+  assert(!(await findings()).some((x) => x.level === 'warn') && await page.locator('[data-k="board-width"]').count() === 0, 'clean again, and the button is gone');
+  // a different number of frets sets the file aside
+  await setField('#nk-frets', '21'); await settle(900);
+  assert(/set aside/.test(await page.locator('[data-k="board-note"]').innerText()) && await page.locator('.stage [data-k="fret-slot"]').count() === 0, 'with 21 frets the file is set aside and not drawn');
+  assert((await findings()).some((x) => x.level === 'warn' && /The fretboard file no longer fits this guitar/.test(x.title)), 'and the checks say why');
+  await setField('#nk-frets', '22'); await settle(900);
+  assert(await page.locator('.stage [data-k="fret-slot"]').count() === 22, 'back at 22 frets it is drawn again');
+  // a bridge that cannot be set low enough: said under the drawing, with what to change
+  await page.selectOption('#bridge-type', 'tom'); await settle(700);
+  await setField('#sh-min', len(0.55)); await settle(900);
+  d = await state();
+  near(d.bridge.heights.min, 0.55 * 25.4, 0.01, 'his own lowest saddle height is stored');
+  f = await findings();
+  assert(f.some((x) => x.level === 'warn' && /The bridge cannot go low enough/.test(x.title)), 'out of reach: ' + f.map((x) => x.title).join('; '));
+  assert(/to fix: The bridge cannot go low enough/.test(await page.locator('[data-k="fit-status"]').innerText()), 'shown under the drawing');
+  assert(/This bridge cannot be set that low/.test(await page.locator('[data-k="fit-note"]').innerText()), 'and beside the numbers');
+  const detail = await page.locator('.rail .find:has-text("cannot go low enough") .de').innerText();
+  assert(/tilt the pocket back \d\.\d°/.test(detail) && /An angled pocket is not built here yet/.test(detail), 'the fix is spelled out: ' + detail);
+  // the tick box for the bridge's heights
+  await page.locator('.rail .find:has-text("how high this bridge adjusts") input[type=checkbox]').click(); await settle(900);
+  assert(!(await findings()).some((x) => /how high this bridge adjusts/.test(x.title)) && typeof (await state()).verified.saddleRange === 'number', 'ticked, it leaves the list');
+  // remove the fretboard
+  await page.locator('[data-k="board-remove"]').click(); await settle(900);
+  assert((await state()).fretboard === null && await page.locator('.stage [data-k="inlay"]').count() === 0, 'the fretboard can be removed');
+  // back to where this step began
+  for (let i = 0; i < 14 && JSON.stringify(await state()) !== JSON.stringify(start); i++) await page.click('button[aria-label="Undo"]');
+  assert(JSON.stringify(await state()) === JSON.stringify(start), 'undo walks all of it back');
+  if (JSON.stringify(start) !== JSON.stringify(before)) await page.click('button[aria-label="Undo"]');
+  assert(JSON.stringify(await state()) === JSON.stringify(before), 'and the bridge');
+});
+
 await step('the sources dialog lists every built-in number with its basis', async () => {
   await page.click('.menuwrap > button');
   await page.click('.menu button:has-text("Where the numbers come from")');
   await page.waitForSelector('.dialog');
   const text = await page.locator('.dialog').innerText();
-  for (const s of ['Warmoth', 'Fralin', 'Hipshot', 'StewMac', 'Gotoh', 'Wood Database', 'Not tested']) assert(text.includes(s), 'mentions ' + s);
+  for (const s of ['Warmoth', 'Fralin', 'Hipshot', 'StewMac', 'Gotoh', 'Wood Database', 'Not tested', 'Neck Angle Calculator', 'Fender-style hardtail']) assert(text.includes(s), 'mentions ' + s);
   await page.screenshot({ path: path.join(out, 'sources.png') });
   await page.click('.dialog button:has-text("Close")');
 });

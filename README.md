@@ -8,7 +8,7 @@ for cutting pockets and holes on a CNC router, and a 3D model of the body (STEP 
 
     npm install
     npm run build          # writes dist/index.html and dist/artifact.html
-    npm test               # 110 geometry and export tests (Node, no browser)
+    npm test               # 120 geometry and export tests (Node, no browser)
     npm run test:browser   # builds, then clicks through the page in headless Chromium
     python3 tools/check_exports.py   # re-reads the files the click-through saved, with its own parsers
 
@@ -350,9 +350,59 @@ stored as `design.neck.nut`). No nut size is built in: until a file is loaded no
   to its length past the end of the fretboard (so that length is what is left open on the headstock).
   An angled headstock still tilts from the nut line.
 
+## The fretboard, and the checks that tie the guitar together
+
+Asked for on 22 December 2026, after the owner looked at LuthierXpert (a Windows program that draws,
+checks and machines a whole guitar): "match and exceed all they offer", starting with the fretboard and
+the checks its maker calls a solver.
+
+**The fretboard** (`src/model/fretboard.js`). Loading a Fretboard Designer build file now keeps the whole
+file, not only its scale and nut. Nothing about frets, slots or inlays is worked out here: the Fretboard
+Designer has already placed them, and this app puts them on the guitar as the file has them.
+
+- Stored as `design.fretboard`, in millimeters from the nut (`x` across, `s` along toward the bridge):
+  the board's four corners, every fret line, every slot's outline, the face inlays (dots or blocks), the
+  side dots, both radii, the thickness, the slot width, and how much the wood is cut back for binding.
+- The pocket is a direct cutout of the fretboard (the owner's rule), so on loading the neck takes the
+  fretboard's width at the nut and at the end of the heel (binding included), and the body's corners at
+  the pocket move with it. The heel stays the same distance from the bridge.
+- It is used only while it fits: change the scale or the fret count here and the file is set aside, the
+  frets go back to equal temperament from the scale, and a build check says so.
+- A fanned-fret file and a left-handed file are refused in plain words. A file with settings only (no
+  drawing in it) loads as it did before.
+- The Fretboard Designer measures the scale along the outer strings, which lean, so its frets are up to
+  0.06 mm nearer the nut than "scale x ratio" along the centerline. The file's positions are drawn.
+- Editing the fretboard still happens in the Fretboard Designer, and its cutting files still come from
+  there. The panel says so.
+
+**Will the bridge reach the strings** (`src/model/fit.js`). This is the owner's own Neck Angle
+Calculator (the `solve` function inside the Fretboard Designer) run on this guitar: with a flat pocket
+the tops of the saddles must sit at heel height above the body + fretboard thickness + fret height + the
+strings' rise from nut to saddles. That is compared with how high the bridge adjusts. When it does not
+reach, the check names the flat pocket depth and the pocket angle that would fix it. The angle is not
+cut: an angled pocket is not built, and the check says that too.
+
+- The numbers it starts from are that calculator's own starting values (`src/data/setup.js`), tagged
+  `assumed`: fret height 0.045 in, action 0.055 in at the 12th fret, 0.020 in at the nut, and saddle
+  heights per bridge (hardtail 0.38 to 0.60 in, tune-o-matic 0.50 to 0.82 in). The bridge's range is on
+  the measure-before-you-cut list, and the builder can type his own.
+- Checked against the calculator's own code on 400 random guitars: the two agree to fourteen decimal
+  places (saddle height, the angle, the verdict, and the pocket depth fed back through it).
+
+**The other checks** (`src/model/checks.js`): the neck is as wide as its fretboard; the fretboard reaches
+the end of the heel; the outer strings stay on the fretboard at the nut and the last fret; the file was
+drawn for the same number of strings and the same saddle spread as the bridge.
+
+**The line under the drawing** (`src/ui/FitBar.jsx`) shows scale, frets, nut and heel width, nut to
+heel, pocket depth, the height of the fret tops and of the saddle tops, and the first thing to fix (press
+it to go there). It reports the build checks; it does not check anything itself.
+
 ## Not built yet
 
-Tremolos, basses, set necks and angled pockets, fanned frets, left-handed bodies, carved tops,
+Editing frets and inlays here (they come from a Fretboard Designer file), the fretboard's own cutting
+files, side dots on the drawing, the fretboard's radius and inlays in the 3D picture, cutting an angled
+pocket (the angle is worked out and reported only), a carved top's rise in the bridge height check,
+tremolos, basses, set necks and angled pockets, fanned frets, left-handed bodies, carved tops,
 3D models of the neck, roundovers larger than the outline's tightest curve in the STEP file,
 whole-guitar balance (neck and hardware weight), and ordering cut templates.
 

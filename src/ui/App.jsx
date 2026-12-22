@@ -1,7 +1,7 @@
-import { nutFromFretboardFile } from '../model/truss.js';
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { LOGO } from '../assets/logo.js';
-import { defaultDesign, normalizeDesign, STARTERS, newId, SCHEMA, seatOnPocket } from '../model/design.js';
+import { defaultDesign, normalizeDesign, STARTERS, newId, SCHEMA, seatOnPocket, checkedValue } from '../model/design.js';
+import { applyFretboardFile } from '../model/fretboard.js';
 import { derive } from '../model/derive.js';
 import { buildLayers } from '../model/solid.js';
 import { runChecks } from '../model/checks.js';
@@ -11,6 +11,7 @@ import { PICKUPS } from '../data/pickups.js';
 import { BRIDGES } from '../data/bridges.js';
 import { WOODS } from '../data/parts.js';
 import { SOURCES, BASIS_LABEL } from '../data/sources.js';
+import { SETUP_START, SADDLE_HEIGHTS } from '../data/setup.js';
 import { expandOutline, nodesToSvgPath } from '../core/path.js';
 import { fitClosed } from '../core/fit.js';
 import { signedArea, bbox } from '../core/poly.js';
@@ -18,6 +19,7 @@ import { fmtWithUnit } from '../core/units.js';
 import Canvas2D from './Canvas2D.jsx';
 import Panels from './Panels.jsx';
 import Rail from './Rail.jsx';
+import FitBar from './FitBar.jsx';
 import View3D from './View3D.jsx';
 import SideView from './SideView.jsx';
 import TongueView from './TongueView.jsx';
@@ -48,7 +50,7 @@ export default function App() {
   const [viewCmd, setViewCmd] = useState(null);
   const openRef = useRef(null);
 
-  const toast = useCallback((m) => { setToast(m); clearTimeout(toast.t); toast.t = setTimeout(() => setToast(''), 5200); }, []);
+  const toast = useCallback((m, ms = 5200) => { setToast(m); clearTimeout(toast.t); toast.t = setTimeout(() => setToast(''), ms); }, []);
 
   /* ---- history ---- */
   const begin = useCallback(() => { const h = hist.current; h.past.push(ref.current); if (h.past.length > 120) h.past.shift(); h.future = []; h.open = ref.current; }, []);
@@ -145,15 +147,9 @@ export default function App() {
     try {
       const j = JSON.parse(await readText(file));
       if (!j || typeof j.schema !== 'string' || !j.schema.startsWith('blackchapel.fretboard') || !j.params) { toast('That is not a Fretboard Designer build file.'); return; }
-      const k = j.units === 'mm' ? 1 : j.units === 'cm' ? 10 : 25.4, p = j.params;
-      const multi = p.scaleMode !== 'single' && Math.abs(p.scaleBass - p.scaleTreble) > 1e-6;
-      change((d) => ({
-        ...d,
-        neck: { ...d.neck, nut: nutFromFretboardFile(p, k), preset: 'custom', scale: p.scaleTreble * k, frets: Math.round(p.numFrets), nutWidth: (p.nutSpread + p.overhangBass + p.overhangTreble) * k, nutToHeel: d.neck.nutToHeel + (p.scaleTreble * k - d.neck.scale) },
-        strings: { ...d.strings, nutSpread: p.nutSpread * k },
-        compensation: { treble: p.compTreble * k, bass: p.compBass * k },
-      }));
-      toast(multi ? 'Loaded the treble-side scale. Fanned-fret necks are not supported here yet.' : `Scale, frets, nut and compensation loaded${nutFromFretboardFile(p, k).thickness > 0 ? ', and the nut is drawn at its thickness' : ''}. The heel was kept the same distance from the bridge: check “Nut to end of heel” against your neck.`);
+      const res = applyFretboardFile(ref.current, j, (mm) => fmtWithUnit(mm, ref.current.units));
+      change(() => res.design);
+      toast(res.message, res.board ? 11000 : 5200);
     } catch (e) { toast('That file could not be read.'); }
   };
 
@@ -213,6 +209,7 @@ export default function App() {
         <Panels design={design} g={g} sel={sel} setSel={setSel} change={change} solid={stale ? null : slow.solid}
           onStarter={() => setDialog('starter')} onAddGhost={addGhost} onTraceGhost={traceGhost} onImportFretboard={importFretboard} />
         <main className="stage">
+          <div className="stagebody">
           {/* (lineView: which drawn guide line of the neck is being reshaped in place of the drawing, if any) */}
           {tab === 'design' && lineView === 'side' && <SideView design={design} g={g} setSel={setSel} edit={edit} begin={begin} commit={commit} />}
           {tab === 'design' && lineView === 'tongue' && <TongueView design={design} g={g} setSel={setSel} edit={edit} begin={begin} commit={commit} />}
@@ -220,9 +217,11 @@ export default function App() {
           {tab === 'view3d' && slow.solid && <View3D design={slow.of || design} g={slow.g3} solid={slow.solid} onSaveModel={() => setDialog('model3d')} />}
           {tab === 'templates' && <TemplatesView design={design} toast={toast} />}
           {toastMsg && <div className="toast" role="status" aria-live="polite">{toastMsg}</div>}
+          </div>
+          {tab === 'design' && <FitBar design={design} g={g} findings={slow.findings} checking={stale} onGo={onGo} />}
         </main>
         <Rail design={design} g={g} solid={stale ? null : slow.solid} findings={slow.findings} checking={stale} onGo={onGo} show={show} setShow={setShow}
-          onVerify={(key) => change((d) => ({ ...d, verified: { ...(d.verified || {}), [key]: d.neck[key] } }))} />
+          onVerify={(key) => change((d) => ({ ...d, verified: { ...(d.verified || {}), [key]: checkedValue(d, key) } }))} />
       </div>
 
       {dialog === 'starter' && (
@@ -276,6 +275,13 @@ function SourcesDialog({ design, onClose }) {
       <div className="tablewrap"><table><thead><tr><th>Bridge</th><th>Basis</th><th>Dimensions</th><th>Placement</th></tr></thead><tbody>
         {Object.entries(BRIDGES).filter(([k]) => k !== 'none').map(([k, b]) => (
           <tr key={k}><td>{b.label}</td><td>{key(b.basis)}</td><td>{b.note} {b.holeNote}{src(b.src)}</td><td>{b.placementNote}</td></tr>
+        ))}
+      </tbody></table></div>
+      <h4>String height and bridge height</h4>
+      <p>{key('assumed')} The check that the bridge reaches the strings is the Black Chapel Neck Angle Calculator’s math, and it starts from that calculator’s own starting values: fret height {fmtWithUnit(SETUP_START.fretHeight, u)}, string height over the 12th fret {fmtWithUnit(SETUP_START.action12, u)}, string height over the frets at the nut {fmtWithUnit(SETUP_START.nutSlot, u)}. The calculator’s own words for its bridge heights: “starting points from published specs and common practice: measure the actual hardware”. {src('neckAngleCalculator')}</p>
+      <div className="tablewrap"><table><thead><tr><th>Bridge</th><th>Row of the calculator’s table</th><th>Lowest saddle top</th><th>Highest</th><th>To aim for</th></tr></thead><tbody>
+        {Object.entries(SADDLE_HEIGHTS).map(([k, h]) => (
+          <tr key={k}><td>{BRIDGES[k].label}</td><td>{h.row}</td><td className="v">{fmtWithUnit(h.min, u)}</td><td className="v">{fmtWithUnit(h.max, u)}</td><td className="v">{fmtWithUnit(h.target, u)}</td></tr>
         ))}
       </tbody></table></div>
       <h4>Wood weights</h4>

@@ -19,6 +19,7 @@ export const SOURCES = {
   amana: { title: 'Amana Tool: BTG-100 brass template guide set', url: 'https://www.amanatool.com/btg-100-10-piece-brass-template-guide-set.html' },
   shop: { title: 'Black Chapel Studios T-style and J-style class templates (shop files)', url: null },
   fretboardDesigner: { title: 'Black Chapel Fretboard Designer', url: 'https://www.blackchapelstudios.com/fretboard-designer' },
+  neckAngleCalculator: { title: 'Black Chapel Neck Angle Calculator (inside the Fretboard Designer): its starting values', url: 'https://www.blackchapelstudios.com/fretboard-designer' },
 };
 
 export const BASIS_LABEL = {

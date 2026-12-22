@@ -10,6 +10,8 @@ import { BRIDGES } from '../data/bridges.js';
 import { PICKUPS, PICKUP_HOME } from '../data/pickups.js';
 import { SHOP } from '../data/shop.js';
 import { DEFAULT_THICKNESS, WOOD_LEFT_UNDER_CONTROLS, CONTROL_KINDS } from '../data/parts.js';
+import { SETUP_START, SADDLE_HEIGHTS } from '../data/setup.js';
+import { cleanFretboard, fretboardInUse } from './fretboard.js';
 
 export const SCHEMA = 'blackchapel.guitar/v1';
 const IN = 25.4;
@@ -101,15 +103,41 @@ export function neckBasis(design, key) {
   return typeof v === 'number' && Math.abs(v - nk[key]) < 1e-6 ? std.basis[key] : null;
 }
 
+// The number a "measure before you cut" tick box stands for: a neck number by its own name, the tuner
+// hole's size, or the bridge's height range (its three heights folded into one number).
+export function checkedValue(design, key) {
+  if (key === 'tunerHole') { const t = design.neck.head && design.neck.head.tuners; return t ? t.hole : undefined; }
+  if (key === 'saddleRange') { const r = saddleRange(design); return r ? r.min + r.max * 1e3 + r.target * 1e6 : undefined; }
+  return design.neck[key];
+}
+
 // A number counts as confirmed only while it still has the value that was confirmed.
 export function isVerified(design, key) {
-  const v = (design.verified || {})[key];
-  return typeof v === 'number' && Math.abs(v - design.neck[key]) < 1e-6;
+  const v = (design.verified || {})[key], now = checkedValue(design, key);
+  return typeof v === 'number' && typeof now === 'number' && Math.abs(v - now) < 1e-6;
+}
+
+// String height settings, kept within sensible limits.
+export function cleanSetup(raw) {
+  const r = raw || {}, lim = (v, d, lo, hi) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d);
+  return { fretHeight: lim(r.fretHeight, SETUP_START.fretHeight, 0, 4), action12: lim(r.action12, SETUP_START.action12, 0.2, 8), nutSlot: lim(r.nutSlot, SETUP_START.nutSlot, 0, 3) };
+}
+
+// How high this bridge's saddles can sit above the body's top: the builder's own numbers where entered,
+// otherwise the starting values for the bridge. null when no bridge is chosen.
+export function saddleRange(design) {
+  const std = SADDLE_HEIGHTS[design.bridge.type];
+  if (!std) return null;
+  const h = design.bridge.heights || {}, pick = (k) => (typeof h[k] === 'number' && h[k] > 0 ? h[k] : std[k]);
+  const min = pick('min'), max = Math.max(pick('max'), min + 0.1), target = Math.max(min, Math.min(max, pick('target')));
+  return { min, max, target, row: std.row, own: ['min', 'max', 'target'].some((k) => Math.abs(pick(k) - std[k]) > 1e-6) };
 }
 
 // Neck numbers that come from shop templates or assumptions and have not been confirmed on the real neck.
 export function unverifiedNeckKeys(design) {
+  // (with a fretboard file in use, the fretboard's end is the file's own, not a number to confirm)
   return ['nutToHeel', 'nutWidth', 'heelCornerR', 'screwFromHeelEnd', 'boardPastHeel'].filter((key) => {
+    if (key === 'boardPastHeel' && fretboardInUse(design)) return false;
     const b = neckBasis(design, key);
     return b && (b[0] === 'shop' || b[0] === 'assumed') && !isVerified(design, key);
   });
@@ -147,7 +175,7 @@ export function makeTongueLine(shape) {
 }
 
 export function makeBridge(type) {
-  return { type, params: { ...(BRIDGES[type].params || {}) }, depths: {} };
+  return { type, params: { ...(BRIDGES[type].params || {}) }, depths: {}, heights: {} };
 }
 
 // The edge roundovers as they will really be cut: switched off, or too big for the body, comes out as 0.
@@ -237,6 +265,8 @@ export function defaultDesign() {
     neck: { ...applyNeckPreset({}, 'fender22'), back: makeNeckBack('standardThin'), head: makeHeadstock(), truss: { ...TRUSS_START }, nut: { ...NUT_START } },
     strings: { count: 6, nutSpread: 1.375 * IN },
     compensation: { treble: 0.03 * IN, bass: 0.09 * IN },
+    setup: { ...SETUP_START }, // string height: see data/setup.js
+    fretboard: null,           // a Fretboard Designer build file, once one is loaded: see model/fretboard.js
     bridge: makeBridge('hipshot'),
     pickups: [makePickup('humbucker', 'bridge'), makePickup('strat', 'middle'), makePickup('strat', 'neck')],
     controls: [makeControl('switch', 108, 3), makeControl('pot', 97, -32), makeControl('pot', 86, -66)],
@@ -279,10 +309,13 @@ export function normalizeDesign(raw) {
   out.neck.nut = cleanNut((raw.neck || {}).nut);
   out.strings = { ...d.strings, ...(raw.strings || {}) };
   out.compensation = { ...d.compensation, ...(raw.compensation || {}) };
+  out.setup = cleanSetup(raw.setup);
+  out.fretboard = cleanFretboard(raw.fretboard);
   out.bridge = raw.bridge && BRIDGES[raw.bridge.type]
     ? {
       type: raw.bridge.type, params: { ...(BRIDGES[raw.bridge.type].params || {}), ...(raw.bridge.params || {}) },
       depths: Object.fromEntries(Object.entries(raw.bridge.depths || {}).filter(([, v]) => typeof v === 'number' && v > 0)),
+      heights: Object.fromEntries(Object.entries(raw.bridge.heights || {}).filter(([k, v]) => ['min', 'max', 'target'].includes(k) && typeof v === 'number' && v > 0)),
     }
     : d.bridge;
   out.pickups = (raw.pickups || d.pickups).filter((p) => PICKUPS[p.type]).map((p) => ({ ...makePickup(p.type), ...p }));

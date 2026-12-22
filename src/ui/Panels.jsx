@@ -6,7 +6,9 @@ import { PICKUPS } from '../data/pickups.js';
 import { WOODS, BITS, BUSHINGS, BUSHING_LABELS, CONTROL_KINDS, CONTROL_NOTE } from '../data/parts.js';
 import { TUNER_START, TUNER_LAYOUTS } from '../data/neckprofiles.js';
 import { TRUSS_START, NUT_START } from '../model/truss.js';
-import { applyNeckPreset, makeBridge, makePickup, makeControl, makeCavity, neckBasis, makeNeckBack, makeHeadstock, makeSideLine, makeTongueLine, seatOnPocket } from '../model/design.js';
+import { applyNeckPreset, makeBridge, makePickup, makeControl, makeCavity, neckBasis, makeNeckBack, makeHeadstock, makeSideLine, makeTongueLine, seatOnPocket, saddleRange } from '../model/design.js';
+import { INLAY_WORDS } from '../model/fretboard.js';
+import { SETUP_LABELS, SETUP_BASIS, SADDLE_BASIS } from '../data/setup.js';
 import { NECK_PROFILES, NECK_PROFILE_BASIS } from '../data/neckprofiles.js';
 import { setSymmetric, storedIndex } from '../core/path.js';
 import { fmtWithUnit, fmtLen, unitLabel } from '../core/units.js';
@@ -117,6 +119,8 @@ export default function Panels({ design, g, sel, setSel, change, onStarter, onAd
           <Row key={key} label={label} htmlFor={`nk-${key}`} basis={basisFor(key)}>
             {key === 'frets'
               ? <Num id="nk-frets" value={nk.frets} min={12} max={27} onChange={(v) => setNeck('frets', Math.round(v))} />
+              : key === 'boardPastHeel' && g.board && g.board.usable
+                ? <Len id="nk-boardPastHeel" units={u} value={g.heelY - g.boardEndY} disabled title="From your fretboard file" onChange={() => {}} />
               : <Len id={`nk-${key}`} units={u} value={nk[key]} min={0} max={1200} onChange={(v) => change((d) => ({ ...d, neck: { ...d.neck, [key]: v, preset: preset.values[key] !== undefined && Math.abs(preset.values[key] - v) > 1e-6 ? 'custom' : d.neck.preset } }))} />}
           </Row>
         ))}
@@ -220,10 +224,32 @@ export default function Panels({ design, g, sel, setSel, change, onStarter, onAd
             </>
           );
         })()}
+        <h4 className="sub">Fretboard</h4>
         <div className="addrow">
           <button className="btn small" onClick={() => fbRef.current.click()}>Load a Fretboard Designer file…</button>
+          {design.fretboard && <button className="btn small" data-k="board-remove" onClick={() => change((d) => ({ ...d, fretboard: null }))}>Remove the fretboard</button>}
           <input ref={fbRef} type="file" accept=".json,application/json" hidden onChange={(e) => { if (e.target.files[0]) onImportFretboard(e.target.files[0]); e.target.value = ''; }} />
         </div>
+        {(() => {
+          const bd = g.board, L = (mm) => <b className="mono">{fmtWithUnit(mm, u)}</b>;
+          if (!bd) return <p className="note" data-k="board-note">Load the build file the Fretboard Designer saves. Its frets, slots, inlays and nut are then drawn here, the neck takes its width, and the build checks compare it with the body and the bridge. Without one, the frets are placed from the scale length by equal temperament and no inlays are drawn.</p>;
+          if (!bd.usable) return <p className="note" data-k="board-note" style={{ color: 'var(--torch)' }}>The fretboard file is set aside: it was made for a {fmtWithUnit(bd.scale, u)} scale with {bd.count} frets, and the {bd.why} here changed. Its frets and inlays are not drawn. Set the neck back, or load a new file.</p>;
+          const fb = bd.stored, off = Math.abs(bd.widthNut - nk.nutWidth) > 0.05 || Math.abs(bd.widthHeel - nk.heelWidth) > 0.05;
+          return (
+            <>
+              <p className="note" data-k="board-note">
+                Fretboard, from your Fretboard Designer file: <b className="mono">{fb.frets}</b> frets{fb.zeroFret ? ' and a zero fret' : ''}
+                {fb.fretless ? ', fretless (no slots)' : fb.lines ? ', marked with lines only (no slots)' : <>, slots {L(fb.slotWidth)} wide{fb.blind ? <>, stopping {L(fb.relief)} short of each edge</> : ''}</>};
+                {' '}inlays: {INLAY_WORDS[fb.inlayStyle]}{bd.sideDots ? `, and ${bd.sideDots} side dots (they are in the fretboard’s edge, so not on this drawing)` : ''};
+                {' '}{Math.abs(fb.radiusNut - fb.radiusTail) < 0.01 ? <>radius {L(fb.radiusNut)}</> : <>radius {L(fb.radiusNut)} at the nut to {L(fb.radiusTail)} at its end</>}; {L(fb.thickness)} thick at its center
+                {fb.binding > 0 ? <>; its wood is cut {L(fb.binding)} narrower on each edge for binding</> : ''}.
+                {' '}It is {L(bd.widthNut)} wide at the nut and {L(bd.widthHeel)} at the end of the heel, and ends {g.heelY - bd.tailY >= 0 ? <>{L(g.heelY - bd.tailY)} past</> : <>{L(bd.tailY - g.heelY)} short of</>} the end of the heel.
+              </p>
+              {off && <div className="addrow"><button className="btn small" data-k="board-width" onClick={() => change((d) => { const neck = { ...d.neck, nutWidth: bd.widthNut, heelWidth: bd.widthHeel, preset: 'custom' }; return { ...d, neck, outline: seatOnPocket(d.outline, neck) }; })}>Make the neck as wide as the fretboard</button></div>}
+              <p className="note">Frets, slots and inlays are drawn exactly as the file has them. To change any of them, change the fretboard in the Fretboard Designer, save its build file and load it again. The fretboard’s own cutting files still come from the Fretboard Designer.</p>
+            </>
+          );
+        })()}
         {g.nut
           ? <p className="note" data-k="nut-note">Nut, from your Fretboard Designer file: <b className="mono">{fmtWithUnit(g.nut.thickness, u)}</b> thick, its front face {g.nut.zeroFret ? <><b className="mono">{fmtWithUnit(g.nut.gap, u)}</b> behind the zero fret</> : 'on the nut line'}. The fretboard runs <b className="mono">{fmtWithUnit(g.nut.boardPast, u)}</b> past the nut line{g.nut.mount === 'shelf' ? ', leaving a shelf behind the nut' : ', ending at the back of the nut'}. Both are on the drawing. The nut’s slot is cut in the fretboard, by the Fretboard Designer: nothing is cut for it in the neck, and it is not in the 3D picture or any file here. <button className="btn small" onClick={() => change((d) => ({ ...d, neck: { ...d.neck, nut: { ...NUT_START } } }))}>Remove the nut</button></p>
           : <p className="note" data-k="nut-note">A Fretboard Designer file also brings its nut: its thickness and where the fretboard ends are then drawn here. No nut size is built in, so none is drawn until a file is loaded.</p>}
@@ -272,6 +298,33 @@ export default function Panels({ design, g, sel, setSel, change, onStarter, onAd
           <Len id="nutspread" units={u} value={design.strings.nutSpread} min={20} max={70} onChange={(v) => set('strings', { nutSpread: v })} />
         </Row>
         <p className="note">Outer strings at the saddles: <b className="mono">{fmtWithUnit(g.saddleSpread, u)}</b></p>
+        {(() => {
+          const fit = g.fit;
+          if (!fit) return null;
+          const st = design.setup || {}, r = saddleRange(design), L = (mm) => <b className="mono">{fmtWithUnit(mm, u)}</b>;
+          const src = <Basis kind={SADDLE_BASIS[0]} text={r && r.own ? 'Your own height. Measure it on the bridge.' : `A starting height for a ${r ? r.row : ''} bridge, from the Black Chapel Neck Angle Calculator, not from this bridge’s maker. Measure the top of a saddle above the body on your bridge.`} src={r && r.own ? undefined : SADDLE_BASIS[1]} />;
+          const setHeight = (k, v) => change((d) => ({ ...d, bridge: { ...d.bridge, heights: { ...(d.bridge.heights || {}), [k]: v } } }));
+          return (
+            <>
+              <h4 className="sub">String height and bridge height</h4>
+              {Object.entries(SETUP_LABELS).map(([k, [label, text]]) => (
+                <Row key={k} label={label} htmlFor={`su-${k}`} basis={<Basis kind={SETUP_BASIS[0]} text={text} src={SETUP_BASIS[1]} />}>
+                  <Len id={`su-${k}`} units={u} value={fit.setup[k]} min={k === 'action12' ? 0.2 : 0} max={k === 'action12' ? 8 : 4} onChange={(v) => change((d) => ({ ...d, setup: { ...(d.setup || st), [k]: v } }))} />
+                </Row>
+              ))}
+              {r && <>
+                <Row label="Bridge: lowest saddle height" htmlFor="sh-min" basis={src}><Len id="sh-min" units={u} value={r.min} min={0.5} max={60} onChange={(v) => setHeight('min', v)} /></Row>
+                <Row label="Bridge: highest saddle height" htmlFor="sh-max" basis={src}><Len id="sh-max" units={u} value={r.max} min={0.6} max={80} onChange={(v) => setHeight('max', v)} /></Row>
+                <Row label="Bridge: height to aim for" htmlFor="sh-target" basis={src}><Len id="sh-target" units={u} value={r.target} min={0.5} max={80} onChange={(v) => setHeight('target', v)} /></Row>
+              </>}
+              <p className="note" data-k="fit-note">
+                Saddle heights are measured from the body’s top to the top of a saddle. With the pocket flat, the tops of the frets are {L(fit.fretTop)} above the body where the neck enters it{fit.fretless ? ' (fretless: the fretboard itself)' : ''}, so the tops of the saddles must sit {L(fit.saddle)} above the body.
+                {' '}{!r ? 'Choose a bridge to see whether it reaches.' : fit.status === 'ok' ? 'This bridge reaches that with room both ways.' : fit.status === 'near' ? `That is near this bridge’s ${fit.side === 'low' ? 'lowest' : 'highest'} setting: see Build checks.` : `This bridge cannot be set that ${fit.side === 'low' ? 'low' : 'high'}: see Build checks for what to change.`}
+                {' '}This is the Black Chapel Neck Angle Calculator’s math, worked on this guitar. The pocket is flat here: an angled pocket is not built yet.
+              </p>
+            </>
+          );
+        })()}
       </Acc>
 
       <Acc id="pickups" title="Pickups" hint={`${design.pickups.length}`}>

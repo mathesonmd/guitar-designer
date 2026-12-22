@@ -9,6 +9,8 @@ import { bindingChannel, purflingChannel } from './design.js';
 import { buildEdgeBevel } from './edgebevel.js';
 import { buildNeck } from './neck.js';
 import { buildTruss, buildNut } from './truss.js';
+import { buildFretboard } from './fretboard.js';
+import { buildFit } from './fit.js';
 import { PICKUPS } from '../data/pickups.js';
 import { CONTROL_KINDS } from '../data/parts.js';
 
@@ -19,7 +21,10 @@ export function derive(design, { tol = 0.02 } = {}) {
   const scale = nk.scale;
   const nutY = scale;
   const heelY = scale - nk.nutToHeel; // pocket end wall
-  const boardEndY = heelY - nk.boardPastHeel;
+  // With a Fretboard Designer file in use, the fretboard is the file's: its end, its edges, its frets.
+  const board = buildFretboard(design, { nutY, heelY });
+  const fromFile = !!(board && board.usable);
+  const boardEndY = fromFile ? board.tailY : heelY - nk.boardPastHeel;
 
   // neck width: straight taper from the nut to the heel end
   const neckHalf = (y) => (nk.nutWidth + (nk.heelWidth - nk.nutWidth) * ((nutY - y) / (nutY - heelY))) / 2;
@@ -38,12 +43,13 @@ export function derive(design, { tol = 0.02 } = {}) {
   // where the body edge crosses the centerline above the heel: the mouth of the pocket
   const mouthY = edgeYAbove(outline, 0, heelY);
 
-  const fretboard = [
+  const fretboard = fromFile ? board.face : [
     { x: -neckHalf(boardEndY), y: boardEndY }, { x: neckHalf(boardEndY), y: boardEndY },
     { x: neckHalf(nutY), y: nutY }, { x: -neckHalf(nutY), y: nutY },
   ];
   const frets = [];
-  for (let n = 1; n <= nk.frets; n++) {
+  if (fromFile) for (const f of board.frets) frets.push({ n: f.n, y: f.y, half: f.half });
+  else for (let n = 1; n <= nk.frets; n++) {
     const y = nutY - fretDistance(scale, n);
     frets.push({ n, y, half: neckHalf(y) });
   }
@@ -144,7 +150,7 @@ export function derive(design, { tol = 0.02 } = {}) {
   const out = {
     outline, bbox: ob, area, centroid: centroid(outline),
     scale, nutY, heelY, boardEndY, neckHalf, pocketHalf, pocketMouthWidth: 2 * neckHalf(heelY + nk.pocketLength),
-    pocket, pocketTo, mouthY, fretboard, frets, strings, stringXAt, saddleSpread,
+    pocket, pocketTo, mouthY, fretboard, frets, board, strings, stringXAt, saddleSpread,
     bridge, bridgeDef: bdef, pickups, cavities, cuts, holes, binding, bevelEdge, purfling,
     join: { treble: joinFret(1), bass: joinFret(-1) },
     heelToScale: heelY,
@@ -152,6 +158,7 @@ export function derive(design, { tol = 0.02 } = {}) {
   out.neck = buildNeck(design, out);
   out.truss = buildTruss(design, out);
   out.nut = buildNut(design, out);
+  out.fit = buildFit(design, out);
   return out;
 }
 
