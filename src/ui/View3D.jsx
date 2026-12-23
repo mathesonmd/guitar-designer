@@ -1,6 +1,7 @@
 import React, { useRef, useEffect, useState } from 'react';
 import * as THREE from 'three';
 import { buildBodyMesh } from '../model/mesh.js';
+import { neckTriangles } from '../model/neckmesh.js';
 import { useSize, Seg, Check } from './widgets.jsx';
 
 const WOOD_COLOR = { alder: 0xb68a5c, basswood: 0xd6bf97, poplar: 0xc4b98a, mahogany: 0x7c4a33, walnut: 0x5d4333, ash: 0xd8bd8c, maple: 0xe2c898, custom: 0xb68a5c };
@@ -109,41 +110,26 @@ export default function View3D({ design, g, solid, onSaveModel }) {
       mesh.position.z = z0;
       st.extras.add(mesh);
     };
-    // the neck's own shape (model/neck.js): the heel block in the pocket, the shaft through its
-    // cross-sections, and the headstock
+    // the neck's own shape (model/neck.js): the heel block in the pocket, the shaft and the
+    // headstock, as one skin (model/neckmesh.js)
     const h = g.neckHalf;
     const neck = g.neck, zTop = neck ? neck.top : zHeelTop;
     if (neck) {
-      ex(neck.heel, neck.heelBottom, neck.top, maple);
-      // a run of cross-sections as one skin: the back shaded smoothly, the flat top and the ends as flats
-      const skin = (secs, capFirst, capLast) => {
-        const m = secs[0].p3.length, pos = [], idx = [];
-        for (const q of secs) for (const p of q.p3) pos.push(p[0], p[1], p[2]);
-        for (let i = 0; i < secs.length - 1; i++) for (let j = 0; j < m - 1; j++) { const a = i * m + j, b = a + m; idx.push(a, b, b + 1, a, b + 1, a + 1); }
-        const flat = (pts) => { const at = pos.length / 3; for (const p of pts) pos.push(p[0], p[1], p[2]); return at; };
-        for (let i = 0; i < secs.length - 1; i++) { const a = secs[i].p3, b = secs[i + 1].p3, o = flat([a[0], a[m - 1], b[m - 1], b[0]]); idx.push(o, o + 1, o + 2, o, o + 2, o + 3); }
-        for (const [q, on] of [[secs[0], capFirst], [secs[secs.length - 1], capLast]]) if (on) { const o = flat(q.p3); for (let j = 1; j < m - 1; j++) idx.push(o, o + j, o + j + 1); }
-        const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idx); geo.computeVertexNormals();
-        const mt = maple.clone(); mt.side = THREE.DoubleSide;
-        st.extras.add(new THREE.Mesh(geo, mt));
-      };
-      const hd = neck.head;
-      // one skin from the end of the transition to the heel, so the back is shaded as the single surface it is
-      skin(hd ? [...hd.sections.slice(1).reverse(), ...neck.sections] : neck.sections, !hd, false);
+      const hd = neck.head, skin = neckTriangles(neck);
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(skin.positions, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(skin.normals, 3));
+      st.extras.add(new THREE.Mesh(geo, maple));
       if (hd) {
-        // past the transition, the slab at its true shape, tilted back about the nut line
-        const shape = new THREE.Shape(hd.slab.map((p) => new THREE.Vector2(p.x, p.y)));
-        const geo = new THREE.ExtrudeGeometry(shape, { depth: hd.thick, bevelEnabled: false, curveSegments: 1 });
-        geo.translate(0, 0, -hd.thick);
-        const mesh = new THREE.Mesh(geo, maple);
-        mesh.rotation.x = -hd.ang; mesh.position.set(0, g.nutY, neck.top - hd.drop);
-        st.extras.add(mesh);
         // tuner holes, shown as dark plugs right through the headstock (for looks: the holes themselves are cut from the vectors)
         for (const t of hd.tuners) {
           const plug = new THREE.Mesh(new THREE.CylinderGeometry(t.d / 2, t.d / 2, hd.thick + 0.5, 24), black);
           const c = hd.spot(t.x, t.v, hd.thick / 2);
           plug.position.set(c.x, c.y, c.z); plug.rotation.x = Math.PI / 2 - hd.ang;
           st.extras.add(plug);
+          // the post the string winds on, standing out of the face (its height is only for the picture)
+          const post = new THREE.Mesh(new THREE.CylinderGeometry(t.post, t.post, 9, 24), metal), p = hd.spot(t.x, t.v, -4.5);
+          post.position.set(p.x, p.y, p.z); post.rotation.x = Math.PI / 2 - hd.ang;
+          st.extras.add(post);
         }
       }
     }
@@ -162,6 +148,8 @@ export default function View3D({ design, g, solid, onSaveModel }) {
     const sp = [];
     const zSaddle = T + (design.bridge.type === 'tom' ? 11 : 8);
     for (const s of g.strings) sp.push(s.nut.x, s.nut.y, zBoardTop + 2.6, s.saddle.x, s.saddle.y, zSaddle);
+    // and on, past the nut, to the posts
+    if (neck && neck.head) for (const t of neck.head.tuners) if (t.touch) { const p = neck.head.spot(t.touch.x, t.touch.v, -3); sp.push(g.strings[t.string].nut.x, g.nutY, zBoardTop + 2.6, p.x, p.y, p.z); }
     const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3));
     st.extras.add(new THREE.LineSegments(sg, new THREE.LineBasicMaterial({ color: 0xd9dde2 })));
     st.render();

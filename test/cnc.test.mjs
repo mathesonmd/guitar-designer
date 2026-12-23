@@ -165,7 +165,7 @@ test('the headstock has its own file: its outline laid flat at true shape, and t
   assert.ok(L.count === 6 && L.depth === 15 && /right through the headstock, square to its face/.test(L.note));
   assert.ok(v.files.every((f) => f.layers.every((q) => !/TUNER|HEADSTOCK/.test(q.name))), 'nothing of the headstock is in the body\'s files');
   // six in a line, on either side; in inches the holes and the layer name are in inches
-  d.neck.head.tuners = { ...d.neck.head.tuners, layout: '6', side: 'treble', first: 32, pitch: 25, inFirst: 8, inLast: 26, hole: 8.73125 };
+  d.neck.head.tuners = { ...d.neck.head.tuners, layout: '6', side: 'treble', align: false, first: 32, pitch: 25, inFirst: 8, inLast: 26, hole: 8.73125 };
   const six = make(d).g.neck.head.tuners;
   assert.ok(six.length === 6 && six.every((t) => t.side === 'treble' && t.x > 0) && Math.abs(six[5].v - 157) < 1e-9 && Math.abs(six[5].x - 26) < 1e-9 && Math.abs(six[2].x - (8 + 18 * 2 / 5)) < 1e-9);
   d.neck.head.tuners.side = 'bass';

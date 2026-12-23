@@ -16,7 +16,7 @@ export const NECK_PROFILE_BASIS = ['published', 'warmothNeckProfiles'];
 //   board    thickness of the fretboard at its center, which the back carve does not include
 //   fullness how full the shoulders are: 2 is a half ellipse; higher is fuller, lower is slimmer
 //   blend    length over which the round back turns into the square heel
-export const NECK_SHAPE_START = { board: 0.25 * IN, fullness: 2, blend: 30 };
+export const NECK_SHAPE_START = { board: 0.25 * IN, fullness: 2, blend: 45 };
 
 // An angled headstock: starting values with no published source (basis: assumed).
 //   angle         how far the headstock tilts back from the line of the neck, in degrees
@@ -24,6 +24,7 @@ export const NECK_SHAPE_START = { board: 0.25 * IN, fullness: 2, blend: 30 };
 //   voluteHeight  how far the volute (the swell on the back, under the nut) stands out from the neck's back
 //   voluteLength  how far the volute reaches from the nut toward the heel
 //   voluteAhead   how far it reaches from the nut toward the headstock (often shorter, so that side is steeper)
+//   voluteWidth   the share of the neck's width over which the volute still stands at least half its height
 //   voluteStyle   'smooth' (rounded over the top), 'peak' (comes to a point under the nut) or 'tongue' (the flat of
 //                 the headstock's back carried down the neck to a tip, with a crisp edge)
 //   tongueTip     'round' or 'point': the shape of the tongue's tip
@@ -37,26 +38,30 @@ export const NECK_SHAPE_START = { board: 0.25 * IN, fullness: 2, blend: 30 };
 //   tuners        the tuner holes (see TUNER_START)
 //   transition    the length past the nut over which the neck's round back becomes the headstock's flat one
 // Tuner holes: starting values with no published source (basis: assumed). Tuner makers publish the hole
-// their tuners need; set `hole` to that. The holes of a row lie on a straight line.
+// their tuners need and the post's size; set `hole` and `post` to those. The holes of a row lie on a straight line.
 //   layout   'none', '3+3' (three a side, mirrored) or '6' (six in a line on one side)
 //   side     for six in a line: 'bass' or 'treble'
 //   hole     the hole's diameter
 //   first    the first hole's distance from the nut, along the headstock
 //   pitch    the distance from one hole to the next, along the headstock
-//   inFirst  the first hole's distance from the centerline
-//   inLast   the last hole's distance from the centerline
-export const TUNER_START = { layout: 'none', side: 'bass', hole: 10, first: 38, pitch: 40, inFirst: 24, inLast: 30 };
+//   align    whether each post lines up with its string (see model/tuners.js). Six in a line starts lined up
+//            unless this is false; three a side only when it is true.
+//   post     the post's diameter: the string runs to its side, so it sets how far the hole sits from the string's line
+//   inFirst  not lined up: the first hole's distance from the centerline
+//   inLast   not lined up: the last hole's distance from the centerline
+//   edge     from the posts' centers to the headstock's edge, for the outline the app draws to suit six in a line
+export const TUNER_START = { layout: 'none', side: 'bass', hole: 10, first: 38, pitch: 40, inFirst: 24, inLast: 30, post: 6.35, edge: 13 };
 // what the four position numbers start at when a layout is chosen
 export const TUNER_LAYOUTS = { '3+3': { first: 38, pitch: 40, inFirst: 24, inLast: 30 }, 6: { first: 32, pitch: 25, inFirst: 8, inLast: 26 } };
 
-export const HEADSTOCK_START = { angle: 14, thickness: 15, voluteHeight: 4, voluteLength: 40, voluteAhead: 25, voluteStyle: 'smooth', tongueTip: 'round', tongueCove: 8, transition: 45, side: { on: false, points: [] }, tongueLine: { on: false, points: [] }, kind: 'angled', drop: 5, scoop: 22, tuners: { ...TUNER_START } };
+export const HEADSTOCK_START = { angle: 14, thickness: 15, voluteHeight: 4, voluteLength: 40, voluteAhead: 25, voluteWidth: 0.8, voluteStyle: 'smooth', tongueTip: 'round', tongueCove: 8, transition: 45, side: { on: false, points: [] }, tongueLine: { on: false, points: [] }, kind: 'angled', drop: 5, scoop: 22, tuners: { ...TUNER_START } };
 
 // A starting outline for the headstock: an original shape to redraw. It is drawn flat, at its true shape,
 // x across and y along the headstock's face from the nut. Its two ends are pinned to the corners of the
 // nut, so only the points between them are stored as drawn.
 const N = (a) => a.map(([x, y, ix, iy, ox, oy, k]) => ({ x, y, ix, iy, ox, oy, k }));
 export const HEADSTOCK_OUTLINE_START = N([
-  [-20.95, 0, 0, 0, 0, 8, 'c'],
+  [-20.95, 0, 0, 0, 0, 15, 'c'],
   [-36, 38, 4, -14, -3, 14, 's'],
   [-40, 110, 0, -25, 0, 22, 's'],
   [-24, 168, -12, -10, 10, 8, 's'],
@@ -64,5 +69,5 @@ export const HEADSTOCK_OUTLINE_START = N([
   [24, 168, -10, 8, 12, -10, 's'],
   [40, 110, 0, 22, 0, -25, 's'],
   [36, 38, 3, 14, -4, -14, 's'],
-  [20.95, 0, 0, 8, 0, 0, 'c'],
+  [20.95, 0, 0, 15, 0, 0, 'c'],
 ]);

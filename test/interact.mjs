@@ -13,7 +13,11 @@ const results = [];
 let page, browser, errors;
 const assert = (cond, msg) => { if (!cond) throw new Error(msg); };
 const near = (a, b, tol, msg) => assert(Math.abs(a - b) <= tol, `${msg || 'value'}: expected ${b} ± ${tol}, got ${a}`);
+// ONLY="some words" runs just the steps whose names hold those words, for working on one of them (most stand on
+// their own; some need the ones before them). A run that counts is always the whole file.
+const only = process.env.ONLY ? new RegExp(process.env.ONLY) : null;
 async function step(name, fn) {
+  if (only && !only.test(name)) return;
   const before = errors.length;
   try {
     const note = await fn();
@@ -708,7 +712,7 @@ await step('the neck: a back from a thickness profile, a headstock redrawn on th
   const b3 = (await state()).neck.back;
   assert(Math.abs(b3.t1 - 20.32) < 1e-9 && b3.profile === 'standardThin', `a box left without typing changes nothing (1st fret ${b3.t1})`);
   const note = await page.locator('section[data-sec="neck"]').innerText();
-  assert(/Not built yet: dragging tuner holes on the drawing, string paths to the tuners, a truss rod channel with a curved bottom for a one-way rod, and the heel’s screw holes\. The nut’s slot is cut in the fretboard/.test(note), 'the panel says what the neck does not have yet');
+  assert(/Not built yet: a truss rod channel with a curved bottom for a one-way rod, and the heel’s screw holes\. The nut’s slot is cut in the fretboard/.test(note), 'the panel says what the neck does not have yet');
   // the headstock: its outline is on the drawing above the nut, and its points drag like the body outline's
   const h0 = (await state()).neck.head;
   assert(h0.on && h0.angle === 14 && h0.outline.nodes.length === 9, 'starts with an angled headstock and its starting outline');
@@ -824,7 +828,7 @@ await step('the neck: a back from a thickness profile, a headstock redrawn on th
   const tu = (await state()).neck.head.tuners;
   assert(tu.layout === '3+3' && Math.abs(tu.hole - 8.73) < 1e-6 && Math.abs(tu.first - 50) < 1e-6 && tu.pitch === 40 && tu.inFirst === 24 && tu.inLast === 30, 'three a side, with the hole and the first hole\'s place as typed');
   assert(await page.locator('.stage [data-k="tuner"]').count() === 6, 'six holes are on the drawing');
-  assert(/6 holes, each row on a straight line/.test(await page.locator('section[data-sec="neck"]').innerText()), 'the panel says what the holes are and where they are saved');
+  assert(/6 holes, right through the headstock and square to its face/.test(await page.locator('section[data-sec="neck"]').innerText()), 'the panel says what the holes are and where they are saved');
   await settle(1800);
   const checksText = await page.locator('aside.rail').innerText();
   assert(/Every tuner hole is inside the headstock/.test(checksText) && /Measure before you cut: tuner hole/.test(checksText), 'the build checks cover the tuner holes');
@@ -856,6 +860,34 @@ await step('the neck: a back from a thickness profile, a headstock redrawn on th
   await setField('#hs-angle', '14'); await setField('#hs-vh', '4 mm'); await setField('#hs-tr', '45 mm'); await setField('#hs-va', '25 mm');
   await page.locator('section[data-sec="neck"] button:has-text("Smooth")').click();
   return `neck STEP ${(fs.statSync(files.neck).size / 1024).toFixed(0)} KB`;
+});
+
+await step('six tuners in a line: the posts line up with the strings on either side, a drag moves the row or its spacing, and an outline is drawn around them', async () => {
+  await tab('Design'); await openSec('neck');
+  const sec = page.locator('section[data-sec="neck"]'), before = (await state()).neck.head;
+  await sec.locator('button:has-text("6 in a line")').click(); await settle(300);
+  assert(await page.locator('#tu-align').isChecked() && await page.locator('#tu-in1').count() === 0, 'lined up with the strings from the start, so there are no distances from the centerline to type');
+  await sec.locator('[data-k="fit-head"]').click(); await settle(300);
+  await sec.locator('button:has-text("Reshape the headstock outline")').click(); await settle(500);
+  const drawn = () => page.evaluate(() => ({ posts: [...document.querySelectorAll('.stage [data-k="post"]')].map((c) => ({ x: +c.getAttribute('cx'), y: +c.getAttribute('cy'), r: +c.getAttribute('r') })), lines: document.querySelector('.stage [data-k="string-to-post"]').getAttribute('d').split('M').slice(1).map((q) => q.split(/[ L]/).map(Number)) }));
+  const check = async (s, what) => { const { posts, lines } = await drawn(); assert(posts.length === 6 && lines.length === 6, 'six posts, six strings'); posts.forEach((p, i) => near(lines[i][2], p.x + s * p.r, 1e-3, `${what}: string ${i + 1} meets its post at the side`)); return posts; };
+  const at = await check(1, 'tuners on the bass side');
+  assert(at[0].x < -15 && at[5].x > at[0].x + 25, 'the row crosses the headstock with the strings');
+  await dragWorld(at[2], { x: at[2].x, y: at[2].y + 4 });
+  near((await state()).neck.head.tuners.pitch, 27, 0.3, 'dragging the third hole 4 mm along opens the spacing by 2 mm');
+  const p0 = (await drawn()).posts[0];
+  await dragWorld(p0, { x: p0.x, y: p0.y + 6 });
+  near((await state()).neck.head.tuners.first, 38, 0.4, 'dragging the first hole moves the row');
+  await sec.locator('.seg button:has-text("Treble side")').click(); await settle(300);
+  const other = await check(-1, 'tuners on the treble side'); assert(other[0].x > 15, 'and on the treble side it is mirrored');
+  await sec.locator('.seg button:has-text("Bass side")').click(); await settle(1800);
+  assert(/The strings run straight to the tuners/.test(await page.locator('aside.rail').innerText()), 'the build checks say so');
+  await page.screenshot({ path: path.join(out, 'six-in-line.png') });
+  await page.locator('#tu-align').uncheck(); await settle(1800);
+  assert(await page.locator('#tu-in1').count() === 1 && /The strings turn up to [\d.]+° at the nut/.test(await page.locator('aside.rail').innerText()), 'switched off, the distances are back and the turn at the nut is reported');
+  const same = async () => JSON.stringify((await state()).neck.head) === JSON.stringify(before);
+  for (let i = 0; i < 12 && !(await same()); i++) await page.locator('.top button[aria-label="Undo"]').click();
+  assert(await same(), 'undo brings everything back');
 });
 
 await step('a truss rod channel: nothing until its sizes are typed, then on the drawing, in the build checks and in a vector file of the neck\u2019s own', async () => {
