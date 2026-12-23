@@ -954,6 +954,83 @@ await step('a truss rod channel: nothing until its sizes are typed, then on the 
   return `6 x 9 x 400 mm channel, 12 mm from the nut, with a 10 x 30 x 11 mm pocket; pack ${Math.round(fs.statSync(path.join(dl, 'truss-cnc-pack.zip')).size / 1024)} KB`;
 });
 
+await step('controls are real parts on plates: a T-style plate, a loaded SVG and a drawn pickguard carry their parts, the routs follow, and what does not fit is named', async () => {
+  const C = 'section[data-sec="controls"]', mark = await state();
+  const back = async () => { for (let i = 0; i < 80; i++) { if (JSON.stringify(await page.evaluate(() => JSON.parse(localStorage.getItem('bcs.gd.design')))) === JSON.stringify(mark)) return; const u = page.locator('button[aria-label="Undo"]'); if (await u.isDisabled()) return; await u.click(); await settle(750); } };
+  await openSec('controls');
+  await page.click('[data-k="plate-t"]');
+  let d = await state();
+  assert(d.plates.length === 1 && d.controls.length === 3 && d.controls.every((c) => c.mount === d.plates[0].id), 'the plate comes with its three parts');
+  assert(d.cavities.length === 1 && d.cavities[0].shape === 'follow' && d.cavities[0].side === 'top', 'and a rout in the top that follows them');
+  assert(!(await findings()).some((x) => x.level === 'warn'), 'everything fits as it comes');
+  // the plate is dragged by its face, and its parts go with it
+  const p0 = d.plates[0], c0 = d.controls[2], grab = { x: p0.x + 13, y: p0.y - 30 };
+  await dragWorld(grab, { x: grab.x + 4, y: grab.y - 6 });
+  d = await state();
+  near(d.plates[0].x - p0.x, 4, 0.7, 'plate x'); near(d.controls[2].x - c0.x, d.plates[0].x - p0.x, 1e-6, 'its part went along'); near(d.controls[2].y - c0.y, d.plates[0].y - p0.y, 1e-6, 'its part went along');
+  // a part dragged by its body, seen through the plate; its exact place can be typed
+  const pot = d.controls[2];
+  await dragWorld({ x: pot.x + 9, y: pot.y }, { x: pot.x + 9, y: pot.y + 10 });
+  d = await state(); near(d.controls[2].y, pot.y + 10, 0.8, 'dragged'); assert(d.plates[0].y < p0.y, 'the plate stayed');
+  assert(await page.locator('[data-k="spacing"] text').count() >= 2, 'the distance to its neighbors is on the drawing');
+  await setField('#ct-y', '-90 mm'); d = await state(); near(d.controls[2].y, -90, 1e-6, 'typed');
+  // a deeper part makes a following rout deeper; one that is too deep for the body is refused in words
+  const deep = () => page.locator(`${C} .card[data-card="cavity"] .s`).first().innerText();
+  const was = await deep(); await setField('#ct-depth', '40 mm'); await settle(300);
+  assert(await deep() !== was, 'the rout got deeper: ' + was + ' to ' + await deep());
+  assert(await page.locator('[data-k="part-cut"]').count() === 1 && /under it/.test(await page.locator('[data-k="part-cut-words"]').innerText()), 'the part is shown cut through the middle');
+  await setField('#ct-depth', '50 mm'); await settle(700);
+  assert((await findings()).some((x) => /Pot is .* too deep/.test(x.title)), 'too deep for the body: ' + (await findings()).map((x) => x.title).join('; '));
+  assert(await page.locator('.stage [data-bad="1"]').count() === 1, 'and marked on the drawing');
+  // 3D: the plate can be lifted off
+  await tab('3D'); await settle(900);
+  assert(await page.locator('#v3-plate').isChecked(), 'a switch for the plate'); await page.locator('#v3-plate').uncheck(); await settle(400); await page.locator('#v3-plate').check();
+  await tab('Design');
+  await back(); d = await state(); assert(JSON.stringify(d) === JSON.stringify(mark), 'undone');
+
+  // a plate drawn elsewhere: 90 x 50 mm, two pot holes, a switch slot, four screws
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="50mm" height="90mm" viewBox="0 0 50 90"><rect width="50" height="90" rx="4"/><circle cx="25" cy="50" r="4.8"/><circle cx="25" cy="76" r="4.8"/><rect x="24" y="8" width="2" height="26"/><circle cx="4" cy="4" r="1.7"/><circle cx="46" cy="4" r="1.7"/><circle cx="4" cy="86" r="1.7"/><circle cx="46" cy="86" r="1.7"/></svg>';
+  await page.setInputFiles('[data-k="plate-input"]', { name: 'my plate.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(svg) });
+  await waitToast(/Added my plate: .* with 6 round holes and 1 other opening/);
+  d = await state(); assert(d.plates[0].holes.length === 6 && d.plates[0].cutouts.length === 1, 'its holes came with it');
+  assert(d.plates[0].holes.filter((h) => h.d > 5).every((h) => h.y < 0), 'the right way up');
+  const kept = d.controls.length; await page.click('[data-k="plate-parts"]'); d = await state();
+  assert(d.controls.length === kept + 3 && d.controls.filter((c) => c.type === 'blade').length === 1, 'two pots and a blade switch in its holes');
+  await page.click('[data-k="plate-rout"]'); d = await state(); assert(d.cavities.some((c) => c.follow === d.plates[0].id), 'a rout for them');
+  await page.setInputFiles('[data-k="plate-input"]', { name: 'open.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="50mm" height="90mm" viewBox="0 0 50 90"><path d="M0 0L20 0L20 20"/></svg>') });
+  await waitToast(/No closed outline was found/);
+  await back();
+
+  // a pickguard around everything, reshaped by its points; the rout turned into points as well
+  await page.click('[data-k="plate-around"]'); d = await state();
+  assert(d.controls.every((c) => c.mount === d.plates[0].id) && !d.cavities.some((c) => c.side === 'back'), 'the controls hang from it and the back cavity gives way to a top rout');
+  await page.click('[data-k="plate-reshape"]'); await settle(300);
+  assert(await page.locator('.stage [data-k="node"]').count() === d.plates[0].outline.nodes.length, 'its points are on the drawing');
+  const p1 = d.plates[0], n1 = p1.outline.nodes[2], at = { x: p1.x + n1.x, y: p1.y + n1.y };
+  await dragWorld(at, { x: at.x + 5, y: at.y - 4 }); d = await state();
+  near(d.plates[0].outline.nodes[2].x, n1.x + 5, 0.8, 'point x'); near(d.plates[0].outline.nodes[2].y, n1.y - 4, 0.8, 'point y');
+  assert(JSON.stringify(d.outline) === JSON.stringify(mark.outline), 'the body did not change');
+  await page.locator(`${C} .card[data-card="cavity"] .head`).first().click();
+  await page.locator(`${C} .card.sel .seg[aria-label="Shape"] button:text-is("Drawn")`).click(); d = await state();
+  assert(d.cavities[0].shape === 'free' && d.cavities[0].outline.nodes.length > 3, 'a drawn rout');
+  assert(await page.locator('.stage [data-k="node"]').count() === d.cavities[0].outline.nodes.length, 'with its own points on the drawing');
+
+  // wires: a channel from the controls to the pickups, dragged by its end
+  assert((await findings()).some((x) => /No path for the wires/.test(x.title)), 'no path yet');
+  await page.click('[data-k="add-channel"]'); d = await state(); const ch = d.channels[0], end = ch.pts[1];
+  await dragWorld(end, { x: end.x, y: end.y + 120 }); d = await state(); near(d.channels[0].pts[1].y, end.y + 120, 0.8, 'its end moved'); near(d.channels[0].pts[0].y, ch.pts[0].y, 1e-6, 'its other end did not');
+
+  // and out to the files: a pattern for the pickguard, and its own vector file
+  await tab('Templates'); await settle(900);
+  assert(await page.locator('text=Pickguard pattern').count() >= 1, 'a pattern sheet');
+  await tab('3D'); await settle(700); await page.click('button:has-text("Save files for CNC")'); await settle(500);
+  const zip = await saveDownload(() => page.locator('.dialog button:has-text("vectors")').first().click());
+  assert(fs.readFileSync(zip).includes('-cnc-plate1.dxf'), 'a file for the pickguard');
+  // kept beside the design it came from, for tools/check_exports.py
+  fs.mkdirSync(path.join(dl, 'plates'), { recursive: true }); fs.renameSync(zip, path.join(dl, 'plates', 'plates.zip')); fs.writeFileSync(path.join(dl, 'plates', 'design.json'), JSON.stringify(await state()));
+  await page.keyboard.press('Escape'); await tab('Design'); await back();
+});
+
 await step('the template preview zooms with the wheel, pans with a drag and refits on double-click', async () => {
   await tab('Templates'); await settle(800);
   const vb = () => page.locator('.sheetwrap svg').evaluate((el) => el.getAttribute('viewBox').split(' ').map(Number));
@@ -1107,7 +1184,7 @@ await step('the sources dialog lists every built-in number with its basis', asyn
   await page.click('.menu button:has-text("Where the numbers come from")');
   await page.waitForSelector('.dialog');
   const text = await page.locator('.dialog').innerText();
-  for (const s of ['Warmoth', 'Fralin', 'Hipshot', 'StewMac', 'Gotoh', 'Wood Database', 'Not tested', 'Neck Angle Calculator', 'Fender-style hardtail']) assert(text.includes(s), 'mentions ' + s);
+  for (const s of ['Warmoth', 'Fralin', 'Hipshot', 'StewMac', 'Gotoh', 'Wood Database', 'Not tested', 'Neck Angle Calculator', 'Fender-style hardtail', 'Blade switch', 'CTS']) assert(text.includes(s), 'mentions ' + s);
   await page.screenshot({ path: path.join(out, 'sources.png') });
   await page.click('.dialog button:has-text("Close")');
 });

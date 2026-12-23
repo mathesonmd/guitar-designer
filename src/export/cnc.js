@@ -125,6 +125,19 @@ export function buildCncVectors(design, g, { units = 'mm' } = {}) {
     if (tr.access) paths.push({ layer: layer(`TOP_TRUSS_ROD_ADJUSTER_POCKET_${sized(tr.access.width, units)}_WIDE_${sized(tr.access.depth, units)}_DEEP`, 'Pocket for the truss rod\u2019s adjuster', tr.access.depth, `${both(tr.access.width)} wide, ${both(tr.access.length)} long${tr.access.r > 0 ? `, corners rounded to ${both(tr.access.r)}` : ''}, at the ${tr.adjust === 'heel' ? 'heel end' : 'headstock end'} of the channel${tr.adjust === 'head' ? '; it is drawn in the plane of the neck\u2019s top face, so on an angled headstock its depth is measured from that plane, not from the headstock\u2019s face' : ''}`, 3), closed: true, verts: S(shift(tr.access.r > 0 ? fitArcs(tr.access.poly, 0.01, true) : tr.access.poly)) });
     files.push({ side: 'neck', name: 'Top face of the neck, before the fretboard is glued on', layers, paths });
   }
+  // Each pickguard or control plate, as a part of its own, in the place it has on the body (so it can be laid over
+  // the top file): its edge, and a hole or opening for everything that comes through it.
+  g.plates.forEach((p, i) => {
+    const layers = [], paths = [], th = p.thickness;
+    const layer = (name, what, note, aci) => { let L = layers.find((q) => q.name === name); if (!L) { L = { name, aci, what, count: 0, depth: th, note }; layers.push(L); } L.count++; return name; };
+    paths.push({ layer: layer('PLATE_OUTLINE', `${p.name}, outline`, `cut right through, last; ${both(th)} thick${p.clearsNeck ? '; cut away around the neck' : ''}`, 1), closed: true, verts: S(fitArcs(p.outer, 0.01, true)) });
+    for (const o of p.open) paths.push({ layer: layer(`THROUGH_${word(o.what)}`, o.what, 'right through', 3), closed: true, verts: S(fitArcs(o.poly, 0.01, true)) });
+    for (const h of p.holes) {
+      const c = { x: h.x * k, y: h.y * k, r: (h.d / 2) * k };
+      paths.push({ layer: layer(`THROUGH_${word(h.what)}_${sized(h.d, units)}_HOLE`, `${h.what} holes`, `${both(h.d)} across, right through`, 5), closed: true, circle: c, verts: [[-1, 0], [0, -1], [1, 0], [0, 1]].map(([ux, uy]) => ({ x: c.x + ux * c.r, y: c.y + uy * c.r, bulge: QUARTER })) });
+    }
+    files.push({ side: `plate${i + 1}`, plate: p.name, name: `${p.name}, seen from the front`, layers, paths });
+  });
   return { units, files, unverified: unverifiedNeckKeys(design), box: g.bbox, pocketOverrun };
 }
 
@@ -164,6 +177,7 @@ export function cncReadme(design, vectors, fileNames) {
       ? '  The back file is mirrored across the centerline: it shows the back as you see it after turning the body over like the page of a book.'
       : '  Nothing in this design is cut from the back, so there is no back file.',
     ...(vectors.files.some((f) => f.side === 'neck') ? ['  The neck file is a separate part: the top face of the neck (the face the fretboard is glued to), x across and', '  y along from the nut line, with the heel toward -y. It carries the truss rod channel, cut from that face before', '  the fretboard goes on. It has its own box and does not line up with the body files. The channel\u2019s sizes are the', '  ones typed into the app: check them against the rod itself before cutting.'] : []),
+    ...(vectors.files.some((f) => f.plate) ? ['  Each plate file is a separate part: a pickguard or control plate seen from the front, in the place it has on the', '  body, so it can be laid over the top file. Its screws are not in the body files: drill for them through the plate.'] : []),
     ...(vectors.files.some((f) => f.side === 'headstock') ? ['  The headstock file is a separate part: its front face laid flat at its true shape, x across and y along from', '  the nut line. It has its own box and does not line up with the body files. Tuner holes go right through,', '  square to the face.'] : []),
     '',
   ];

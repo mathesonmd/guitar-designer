@@ -1,7 +1,8 @@
 // Buildability checks. Everything here is geometry: what the chosen router bit can and cannot cut,
 // how much wood is left between features, and whether parts land on the body.
 // Each finding: { level: 'warn' | 'note' | 'ok', title, detail, at?: {x, y}, ref? }
-import { offset, opening, closing, difference, regionArea, loops, largestOuter } from '../core/clip.js';
+import { partFits, clashes, uncovered, wiring, partType, footprint } from './controls.js';
+import { intersect, offset, opening, closing, difference, regionArea, loops, largestOuter } from '../core/clip.js';
 import { pointInPoly, minDistPolys, distToPoly, bbox } from '../core/poly.js';
 import { unverifiedNeckKeys, neckBasis, neckHalfAt, POCKET_SNAP, isVerified } from './design.js';
 import { methodWords } from './fretboard.js';
@@ -77,6 +78,7 @@ export function runChecks(design, g, solid) {
   /* ---- each cavity vs the cavity bit ---- */
   const nk = design.neck;
   for (const c of g.cuts) {
+    if (c.kind === 'partslot') continue; // a switch's slot is cut with a small bit or a saw, not with the cavity bit
     const ac = achievable(c.poly, tool.cavity, 'inside');
     if (ac.invalid) continue;
     if (!ac.region.length) {
@@ -105,9 +107,9 @@ export function runChecks(design, g, solid) {
   }
 
   /* ---- wood left around and under cavities ---- */
-  const topCuts = g.cuts.filter((c) => c.side === 'top'), backCuts = g.cuts.filter((c) => c.side === 'back');
+  const topCuts = g.cuts.filter((c) => c.side === 'top' && c.kind !== 'partslot'), backCuts = g.cuts.filter((c) => c.side === 'back');
   for (const c of g.cuts) {
-    if (c.kind === 'pocket' || c.kind === 'pickupPart' || c.kind === 'cover') continue;
+    if (c.kind === 'pocket' || c.kind === 'pickupPart' || c.kind === 'cover' || c.kind === 'partslot') continue;
     const inside = c.poly.every((p) => pointInPoly(p, g.outline));
     if (!inside) {
       out.push({ level: 'warn', ref: c.ref || c.id, title: `${c.label} runs off the body`, detail: 'Move it inward or reshape the outline.' });
@@ -138,15 +140,53 @@ export function runChecks(design, g, solid) {
     else if (left < minWall) out.push({ level: 'warn', ref: a.ref || a.id, title: `Only ${L(left)} between ${a.label.toLowerCase()} and ${b.label.toLowerCase()}`, detail: `They overlap from opposite faces. Your minimum wall is ${L(minWall)}.` });
   }
 
-  /* ---- controls need a cavity behind them ---- */
-  for (const h of g.holes.filter((x) => x.kind === 'control')) {
-    const cav = backCuts.find((c) => c.kind === 'cavity' && pointInPoly(h, c.poly));
-    if (!cav) out.push({ level: 'warn', ref: h.ref, at: { x: h.x, y: h.y }, title: `${h.label} has no cavity behind it`, detail: 'Move it over a control cavity, or add a cavity on the back.' });
-    else {
-      const top = T - cav.depth;
-      const wall = distToPoly(h, cav.poly, true).d - h.d / 2;
-      if (wall < 2) out.push({ level: 'warn', ref: h.ref, at: { x: h.x, y: h.y }, title: `${h.label} sits on the cavity wall`, detail: `Its hole is ${L(Math.max(0, wall))} from the edge of the cavity.` });
-      else out.push({ level: 'ok', ref: h.ref, title: `${h.label}: ${L(top)} of wood for the bushing to pass through`, detail: 'Check that this is less than the threaded length of your part.' });
+  /* ---- parts, plates and wiring (model/controls.js) ---- */
+  const fits = partFits(design, g), many = new Map();
+  for (const c of design.controls) { const w = partType(c).word; many.set(w, (many.get(w) || 0) + 1); }
+  for (const f of fits) {
+    const c = f.part, word = partType(c).word, at = { x: c.x, y: c.y }, say = (level, title, detail) => out.push({ level, ref: c.id, at, title, detail });
+    if (f.offPlate) say('error', `${word}: its hole runs off the ${f.plate.name.toLowerCase()}`, 'Move the part in, or make the plate bigger there.');
+    if (f.open) {
+      if (f.host === 'plate') say('warn', `${word} has no rout under it`, `It hangs ${L(c.depth)} below the ${f.plate.name.toLowerCase()}. Add a rout that follows the plate’s parts, or move it over one.`);
+      else say('warn', `${word} has no cavity behind it`, 'Move it over a control cavity, or add a cavity on the back.');
+      continue;
+    }
+    const where = f.cut.label.toLowerCase();
+    if (f.under < -0.005) say('error', `${word} is ${L(-f.under)} too deep for the ${where}`, `It reaches ${L(c.depth)} ${f.host === 'plate' ? 'below the plate' : 'into the cavity'}, and there is ${L(c.depth + f.under)} for it. Make the rout deeper, or use a shallower part.`);
+    if (f.gap < -0.005) {
+      const hole = c.d / 2, wall = f.host === 'body' ? distToPoly(c, f.cut.poly, true).d - hole : 1;
+      say('warn', f.host === 'body' && (wall < 2 || !pointInPoly(c, f.cut.poly)) ? `${word} sits on the cavity wall` : `${word} does not fit beside the wall of the ${where}`, `Its body runs ${L(-f.gap)} into the wood. Move it, or make the rout bigger there.`);
+    }
+    // the threaded neck has to come through the wood or the plate and take a nut
+    if (c.bush > 0 && f.panel >= c.bush) say('warn', `${word}: its threads do not reach through the ${f.host === 'plate' ? 'plate' : 'wood'}`, `${L(f.panel)} to pass through, and ${L(c.bush)} of thread. Leave less wood there, or use a part with a longer bushing.`);
+    else if (f.under >= -0.005 && f.gap >= -0.005) say('ok', f.host === 'body' ? `${word}: ${L(f.panel)} of wood for the bushing to pass through` : `${word} fits under the ${f.plate.name.toLowerCase()}`,
+      `${f.gap < 0.005 ? 'It touches the wall' : `${L(f.gap)} of air beside it`} and ${f.under < 0.005 ? 'touches the floor' : `${L(f.under)} under it`}.${c.bush > 0 ? ` ${L(c.bush - f.panel)} of thread is left for the washer and nut.` : f.host === 'body' ? ' Check that this is less than the threaded length of your part.' : ''} Solder lugs and wires are not in these numbers.`);
+  }
+  const { bodies, knobs } = clashes(design);
+  for (const [a, b] of bodies) out.push({ level: 'error', ref: a.id, at: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, title: `${partType(a).word} and ${partType(b).word.toLowerCase()} run into each other`, detail: 'Their bodies overlap behind the panel. Move them apart, or use smaller parts.' });
+  for (const [a, b, gap] of knobs) if (!bodies.some((q) => q[0] === a && q[1] === b)) out.push({ level: 'note', ref: a.id, title: `Two knobs overlap by ${L(-gap)}`, detail: `The ${partType(a).word.toLowerCase()} and ${partType(b).word.toLowerCase()}, with the knob sizes entered. Move them apart or use smaller knobs.` });
+  for (const v of uncovered(design, g)) {
+    if (v.area > 0) out.push({ level: 'warn', ref: v.cut.ref, at: v.at, title: `${v.cut.label} shows past the ${v.plate.name.toLowerCase()}`, detail: 'Part of the rout is not covered. Move the plate, make it bigger, or make the rout smaller.' });
+    else if (v.lip < 1.5) out.push({ level: 'note', ref: v.cut.ref, title: `Only ${L(v.lip)} of plate rests on wood beside the ${v.cut.label.toLowerCase()}`, detail: 'At its narrowest. Measure your plate and check that its screws still land in wood.' });
+  }
+  for (const p of g.plates) {
+    const past = difference(p.outer, g.outline);
+    if (regionArea(past) > 0.05) out.push({ level: 'warn', ref: p.id, at: past[0].outer[0], title: `${p.name} hangs over the edge of the body`, detail: 'Move it in or reshape it.' });
+    const loose = p.holes.filter((h) => h.what === 'Screw' && topCuts.some((c) => pointInPoly(h, c.poly)));
+    if (loose.length) out.push({ level: 'warn', ref: p.id, at: loose[0], title: `${loose.length === 1 ? 'A screw of' : `${loose.length} screws of`} the ${p.name.toLowerCase()} ${loose.length === 1 ? 'lands' : 'land'} over a rout`, detail: 'There is no wood under it to hold. Change the number of screws or how far in they sit, or move the rout.' });
+    if (p.lost > 20) out.push({ level: 'warn', ref: p.id, title: `${p.name} is cut in two`, detail: 'The neck or the bridge cuts a piece right off it. Only the larger piece is drawn and saved. Reshape its outline.' });
+    if (!p.clearsBridge && g.bridge.outlines.some((o) => regionArea(intersect(o, p.outer)) > 1)) out.push({ level: 'note', ref: p.id, title: `${p.name} runs under the bridge`, detail: `The bridge would sit ${L(p.thickness)} higher there. Reshape the plate, or switch on “Cut it away around the bridge”.` });
+    if (nk.heelStandProud < p.thickness && regionArea(intersect(g.fretboard, p.outer)) > 1) out.push({ level: 'warn', ref: p.id, title: `The end of the fretboard hits the ${p.name.toLowerCase()}`, detail: `It hangs ${L(nk.heelStandProud)} above the body and the plate is ${L(p.thickness)} thick. Reshape the plate, or set the neck higher.` });
+    const under = p.holes.filter((h) => h.what === 'Screw').find((h) => p.parts.some((c) => distToPoly(h, footprint(c)).d < h.d / 2 || pointInPoly(h, footprint(c))));
+    if (under) out.push({ level: 'warn', ref: p.id, at: under, title: `A screw of the ${p.name.toLowerCase()} runs into a part`, detail: 'Move the part or change the screws.' });
+  }
+  for (const v of g.cavities) if (!v.poly) out.push({ level: 'note', ref: v.id, title: `${(design.cavities.find((c) => c.id === v.id) || {}).name || 'A rout'} has no parts to follow`, detail: 'It is drawn once parts are mounted there. Until then it is in no file.' });
+  if (design.controls.length) {
+    const w = wiring(design, g, fits);
+    if (w.main) {
+      const words = [...new Set(w.loose.map((q) => q.label.toLowerCase()))].join(', ').replace(/, ([^,]*)$/, ' and $1');
+      if (w.loose.length) out.push({ level: 'note', ref: w.loose[0].id, title: `No path for the wires between the controls and the ${words}`, detail: `${w.loose.length === 1 ? 'Its rout does' : 'Their routs do'} not open into the control cavity. Add a wiring channel under Controls and routs, or drill one.` });
+      else out.push({ level: 'ok', title: 'Every pickup and control can be wired together', detail: 'Their routs open into one another, directly or through the wiring channels drawn. The path to the output jack is checked when a jack is on the drawing; the ground wire to the bridge is not checked.' });
     }
   }
 

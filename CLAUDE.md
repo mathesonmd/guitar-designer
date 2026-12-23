@@ -25,9 +25,9 @@ from what this app produces, so these rules carry more weight than speed.
 
 ## Before saying a change is done
 
-    npm test                  # 120 geometry and export tests (47 of them build the CAD solid)
+    npm test                  # 144 geometry and export tests (about 50 of them build the CAD solid)
     npm run build
-    node test/interact.mjs    # 37 click-through steps in headless Chromium
+    node test/interact.mjs    # 39 click-through steps in headless Chromium
     node test/viewer.mjs      # 22 checks of the claude.ai artifact build
 
 All must pass. Add a test for every new behavior and for every bug fixed. The two browser scripts need
@@ -157,6 +157,19 @@ confirmed. If the `gmsh` Python package is installed it also opens the STEP file
   `TOP_TRUSS_ROD_ADJUSTER_POCKET_<w>_WIDE_<d>_DEEP`), not in the 3D model. He has not seen that file or
   its layer names: ask before changing them. If he gives the sizes of the rod he uses, they go in as
   `shop` numbers with a source.
+- His four-part list (22 December 2026), all built 23 December. In his words: six-in-line tuners "need to fall in line
+  with the strings. The post of the tuner should align on its treble side with each string's line" (other side when
+  reversed): `src/model/tuners.js`. The back of the neck must "smoothly transition into the heel, only becoming squared
+  off just as they meet the body", and the volute was "almost pyramidal ... rather than a wider, U-shaped area that
+  cradles the rounded area between the thumb and first finger": `neck.js`, drawn as one skin by `neckmesh.js`. The truss
+  rod needs "a way to see the truss rod channel in 2D and 3D to manually adjust it, especially near the adjuster barrel
+  or wheel": `src/ui/TrussView.jsx`, and the channel is cut in the 3D picture. Controls need "exact sizes and depth of
+  pots and switches with a graphical representation", a pickguard that shows "how that would then dictate how the routs
+  ... would need to be placed", and to "upload an SVG of the same and place it": the next entry.
+- Controls, plates and routs (`src/model/controls.js`; README has the design). A part on a plate has its hole in the
+  plate, never in the wood. No S-style pickguard is built in: no published figures were found, so people draw one or
+  load a file. The T-style plate's length, width, thickness and spacings are published; where the parts sit along it is
+  assumed. Solder lugs, wires and an inserted plug are not in the fit numbers, and the screen says so.
 - The nut: he pointed out that "the fretboard designer already has a function to cut a nut slot", then
   asked (23 November 2026) to "read the nut from the Fretboard Designer file and draw it". Built: loading
   a Fretboard Designer build file stores `design.neck.nut` (thickness, a zero fret's gap, where the
@@ -245,7 +258,10 @@ the neck, its face stepped down, with a scoop from the nut); both drawn lines ha
 holes (three a side or six in a line) on the drawing and in the headstock's own vector file; the nut read
 from a Fretboard Designer file and drawn; a truss rod
 channel for a two-way rod with a pocket for its adjuster at either end, from sizes the builder types in,
-on the drawing and in the neck's own vector file; as a trial, the body as a project file for PureCut CNC
+on the drawing, in a cut-away view where it and its adjuster can be dragged to shape, in the 3D picture and in the neck's own vector file; pots, switches and jacks at their real sizes, seen cut through in their rout, with
+checks for what does not fit; pickguards and control plates (around the parts, blank, T-style, drawn, or from an SVG or
+DXF) that carry their parts, with a pattern and a vector file each; routs in the top or back that follow the parts, or
+are drawn; wiring channels and a check that every pickup can be wired; as a trial, the body as a project file for PureCut CNC
 (shapes and depths, no bits or toolpaths); the whole fretboard read from a Fretboard Designer file and drawn
 (frets, slots, dot or block inlays), with the neck and pocket taking its width; a check that the bridge
 reaches the strings (the Neck Angle Calculator's math), naming the pocket depth or angle that would fix it;
@@ -256,7 +272,8 @@ and the first thing to fix.
 Designer), side dots on the drawing, the fretboard's radius and inlays in the 3D picture, a carved top's
 rise in the bridge height check, tremolos, basses, set necks and angled pockets, fanned frets, left-handed bodies,
 carved tops, dragging tuner holes on the drawing, string paths to the tuners, the nut in the 3D picture, a truss rod channel with a curved
-bottom for a one-way rod, the truss rod channel in the 3D picture and the neck's 3D model, the neck's
+bottom for a one-way rod, the truss rod channel in the neck's 3D model (STEP and STL), solder lugs and wires as
+shapes, drilled wiring holes and jack bores in any file, a pickguard's beveled edge, the neck's
 heel screw holes, a sculpted
 heel on the body, a roundover in the STEP and STL along a straight edge between two sharp corners (the
 body's edge behind the heel: left square, said in the save dialog), STEP roundovers larger than the outline's
@@ -280,6 +297,9 @@ the saddle heights; LuthierXpert itself was never run (its website was read); th
 cloud session, not by the owner), but no toolpath or G-code has been made from one.
 
 **Waiting on the owner:**
+- The four-part list (23 December 2026): whether the volute and heel now look right (his earlier designs keep their
+  old 30 mm heel blend; new ones start at 45 mm); his tuners' post size and spacing; his rod's and adjuster's sizes;
+  his own pots, switches, jack and pickguard thickness; whether the plate file and its layer names suit him.
 - The fretboard and the fit checks (22 December 2026): whether a real build file of his loads and looks
   right; whether the neck should take the fretboard's width on loading (it does now, his pocket rule read
   that way); his real saddle heights, fret height and action; whether the Gotoh bridge belongs on the

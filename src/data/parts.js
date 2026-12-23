@@ -24,13 +24,6 @@ export const BITS = [
   { label: '6 mm', mm: 6 }, { label: '8 mm', mm: 8 }, { label: '10 mm', mm: 10 }, { label: '12 mm', mm: 12 },
 ];
 
-// Hole choices for pots, switches and jacks. Match the part you bought: nothing here is a spec.
-export const CONTROL_KINDS = {
-  pot: { label: 'Pot', d: (3 / 8) * IN, clearance: 24 },
-  switch: { label: 'Toggle switch', d: 12, clearance: 20 },
-  jack: { label: 'Output jack', d: (3 / 8) * IN, clearance: 22 },
-};
-export const CONTROL_NOTE = 'Hole sizes are starting values (3/8 in for pots and jacks, 12 mm for toggles). Measure the bushing on your part.';
 
 // Binding channel: a starting size only (basis: assumed). Binding strip comes in many sizes, so the
 // channel has to be set to the strip in hand: its thickness is the channel's width, its height the depth.

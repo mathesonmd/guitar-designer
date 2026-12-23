@@ -1,12 +1,13 @@
 import React, { useRef } from 'react';
+import ControlsPanel from './ControlsPanel.jsx';
 import { Len, Num, Seg, Check, Row, Acc, Basis } from './widgets.jsx';
 import { NECK_PRESETS, NECK_FIELDS } from '../data/necks.js';
 import { BRIDGES, HOLE_DEPTH_GROUPS } from '../data/bridges.js';
 import { PICKUPS } from '../data/pickups.js';
-import { WOODS, BITS, BUSHINGS, BUSHING_LABELS, CONTROL_KINDS, CONTROL_NOTE } from '../data/parts.js';
+import { WOODS, BITS, BUSHINGS, BUSHING_LABELS } from '../data/parts.js';
 import { TUNER_START, TUNER_LAYOUTS } from '../data/neckprofiles.js';
 import { TRUSS_START, NUT_START } from '../model/truss.js';
-import { applyNeckPreset, makeBridge, makePickup, makeControl, makeCavity, neckBasis, makeNeckBack, makeHeadstock, makeSideLine, makeTongueLine, seatOnPocket, saddleRange } from '../model/design.js';
+import { applyNeckPreset, makeBridge, makePickup, neckBasis, makeNeckBack, makeHeadstock, makeSideLine, makeTongueLine, seatOnPocket, saddleRange } from '../model/design.js';
 import { tunersAligned, inlineOutline } from '../model/tuners.js';
 import { INLAY_WORDS } from '../model/fretboard.js';
 import { SETUP_LABELS, SETUP_BASIS, SADDLE_BASIS } from '../data/setup.js';
@@ -18,7 +19,7 @@ import { bevelPlane, bellyDish } from '../model/solid.js';
 
 const DEG = 180 / Math.PI;
 
-export default function Panels({ design, g, sel, setSel, change, onStarter, onAddGhost, onTraceGhost, onImportFretboard, solid }) {
+export default function Panels({ design, g, sel, setSel, change, onStarter, onAddGhost, onTraceGhost, onImportFretboard, onImportPlate, solid }) {
   const u = design.units;
   const fileRef = useRef(null), fbRef = useRef(null);
   // change(fn) records one undo step
@@ -382,52 +383,7 @@ export default function Panels({ design, g, sel, setSel, change, onStarter, onAd
         </div>
       </Acc>
 
-      <Acc id="controls" title="Controls and cavities" hint={`${design.controls.length} + ${design.cavities.length}`}>
-        {design.controls.map((c) => {
-          const on = sel && sel.id === c.id;
-          return (
-            <div className={'card' + (on ? ' sel' : '')} key={c.id}>
-              <div className="head" onClick={() => setSel(on ? null : { kind: 'control', id: c.id })}>
-                <span className="t">{CONTROL_KINDS[c.kind].label}</span><span className="s">{fmtLen(c.d, u)} hole</span>
-                <button className="x" aria-label="Remove control" onClick={(e) => { e.stopPropagation(); delItem('controls', c.id); }}>×</button>
-              </div>
-              {on && <div className="body">
-                <Row label="Hole diameter" basis={<Basis kind="assumed" text={CONTROL_NOTE} />}><Len units={u} value={c.d} min={2} max={30} onChange={(v) => setItem('controls', c.id, { d: v })} /></Row>
-                <Row label="Across"><Len units={u} value={c.x} onChange={(v) => setItem('controls', c.id, { x: v })} /></Row>
-                <Row label="Along"><Len units={u} value={c.y} onChange={(v) => setItem('controls', c.id, { y: v })} /></Row>
-              </div>}
-            </div>
-          );
-        })}
-        {design.cavities.map((c) => {
-          const on = sel && sel.id === c.id;
-          return (
-            <div className={'card' + (on ? ' sel' : '')} key={c.id}>
-              <div className="head" onClick={() => setSel(on ? null : { kind: 'cavity', id: c.id })}>
-                <span className="t">{c.name} (back)</span><span className="s">{fmtLen(c.depth, u)} deep</span>
-                <button className="x" aria-label="Remove cavity" onClick={(e) => { e.stopPropagation(); delItem('cavities', c.id); }}>×</button>
-              </div>
-              {on && <div className="body">
-                <Row label="Length"><Len units={u} value={c.h} min={10} max={300} onChange={(v) => setItem('cavities', c.id, { h: v })} /></Row>
-                <Row label="Width"><Len units={u} value={c.w} min={10} max={300} onChange={(v) => setItem('cavities', c.id, { w: v })} /></Row>
-                <Row label="Corner radius"><Len units={u} value={c.r} min={0} max={150} onChange={(v) => setItem('cavities', c.id, { r: v })} /></Row>
-                <Row label="Turn"><Num value={c.angle * DEG} step={1} digits={1} suffix="°" min={-180} max={180} onChange={(v) => setItem('cavities', c.id, { angle: v / DEG })} /></Row>
-                <Row label="Depth from the back" basis={<Basis kind="shop" text="Starts at body thickness minus 1/4 in: the Black Chapel T-style template routes controls 1.5 in deep in a 1.75 in body." src="shop" />}><Len units={u} value={c.depth} min={1} max={design.body.thickness} onChange={(v) => setItem('cavities', c.id, { depth: v })} /></Row>
-                <Row label=""><Check checked={c.cover} onChange={(v) => setItem('cavities', c.id, { cover: v })}>Recess for a cover plate</Check></Row>
-                {c.cover && <>
-                  <Row label="Ledge width" basis={<Basis kind="assumed" text="How far the recess extends past the cavity for the cover to sit on. A starting value: size it to your cover and screws." />}><Len units={u} value={c.ledge} min={1} max={30} onChange={(v) => setItem('cavities', c.id, { ledge: v })} /></Row>
-                  <Row label="Recess depth" basis={<Basis kind="assumed" text="Match the thickness of your cover material." />}><Len units={u} value={c.coverDepth} min={0.5} max={12} onChange={(v) => setItem('cavities', c.id, { coverDepth: v })} /></Row>
-                </>}
-              </div>}
-            </div>
-          );
-        })}
-        <div className="addrow">
-          {Object.entries(CONTROL_KINDS).map(([k, c]) => <button key={k} className="btn small" onClick={() => { const it = makeControl(k, 100, -40 - design.controls.length * 12); change((d) => ({ ...d, controls: [...d.controls, it] })); setSel({ kind: 'control', id: it.id }); }}>+ {c.label}</button>)}
-          <button className="btn small" onClick={() => { const it = makeCavity(95, -30, design.body.thickness); change((d) => ({ ...d, cavities: [...d.cavities, it] })); setSel({ kind: 'cavity', id: it.id }); }}>+ Back cavity</button>
-        </div>
-        <p className="note">{CONTROL_NOTE}</p>
-      </Acc>
+      <ControlsPanel design={design} g={g} sel={sel} setSel={setSel} change={change} onImportPlate={onImportPlate} />
 
       <Acc id="body" title="Body" hint={`${fmtLen(design.body.thickness, u)} ${unitLabel(u)} thick`}>
         <Row label="Thickness" htmlFor="b-thick" basis={<Basis kind="assumed" text="1-3/4 in is the usual solid-body blank. Set this to your blank." />}><Len id="b-thick" units={u} value={design.body.thickness} min={15} max={80} onChange={(v) => set('body', { thickness: v })} /></Row>

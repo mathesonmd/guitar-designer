@@ -1,6 +1,8 @@
 // The design document: everything a guitar design is made of, in millimeters.
 // Frame: x = 0 on the centerline (+x = treble side, as seen from the front with the neck up),
 // y = 0 on the scale line (exactly one scale length from the nut), +y toward the neck.
+import { makePart, makePlate, makeChannel } from './controls.js';
+import { PART_TYPES, TYPE_FOR_KIND } from '../data/controls.js';
 import { NECK_PRESETS } from '../data/necks.js';
 import { BINDING_START, BELLY_BLEND_START, EDGE_BEVEL_START, PURFLING_START } from '../data/parts.js';
 import { NECK_PROFILES, NECK_SHAPE_START, HEADSTOCK_START, HEADSTOCK_OUTLINE_START } from '../data/neckprofiles.js';
@@ -9,7 +11,7 @@ import { TRUSS_START, cleanTruss, NUT_START, cleanNut } from './truss.js';
 import { BRIDGES } from '../data/bridges.js';
 import { PICKUPS, PICKUP_HOME } from '../data/pickups.js';
 import { SHOP } from '../data/shop.js';
-import { DEFAULT_THICKNESS, WOOD_LEFT_UNDER_CONTROLS, CONTROL_KINDS } from '../data/parts.js';
+import { DEFAULT_THICKNESS, WOOD_LEFT_UNDER_CONTROLS } from '../data/parts.js';
 import { SETUP_START, SADDLE_HEIGHTS } from '../data/setup.js';
 import { cleanFretboard, fretboardInUse } from './fretboard.js';
 
@@ -76,12 +78,12 @@ export function makePickup(type, where) {
 }
 
 export function makeControl(kind, x, y) {
-  return { id: newId('ct'), kind, x, y, d: CONTROL_KINDS[kind].d };
+  return makePart(newId('ct'), TYPE_FOR_KIND[kind], x, y);
 }
 
 export function makeCavity(x, y, thickness) {
   return {
-    id: newId('cv'), name: 'Control cavity', side: 'back', x, y, w: 62, h: 118, r: 14, angle: 0,
+    id: newId('cv'), name: 'Control cavity', side: 'back', shape: 'rect', x, y, w: 62, h: 118, r: 14, angle: 0,
     depth: Math.max(5, thickness - WOOD_LEFT_UNDER_CONTROLS), cover: false, ledge: 6, coverDepth: 3,
   };
 }
@@ -271,6 +273,7 @@ export function defaultDesign() {
     pickups: [makePickup('humbucker', 'bridge'), makePickup('strat', 'middle'), makePickup('strat', 'neck')],
     controls: [makeControl('switch', 108, 3), makeControl('pot', 97, -32), makeControl('pot', 86, -66)],
     cavities: [{ ...makeCavity(98, -28, thickness), angle: -0.3 }],
+    plates: [], channels: [],
     contours: {
       // arm bevel: the line through (x1, y1) and (x2, y2) on the top, running right across the body. It
       // starts fully rolled (roll 1), the shape a flat sander leaves: straight along the line, curved across it.
@@ -319,8 +322,12 @@ export function normalizeDesign(raw) {
     }
     : d.bridge;
   out.pickups = (raw.pickups || d.pickups).filter((p) => PICKUPS[p.type]).map((p) => ({ ...makePickup(p.type), ...p }));
-  out.controls = (raw.controls || d.controls).filter((c) => CONTROL_KINDS[c.kind]);
   out.cavities = (raw.cavities || d.cavities).map((c) => ({ ...makeCavity(0, 0, out.body.thickness), ...c }));
+  // controls from before parts had sizes take the sizes of the usual part of their kind, and keep their own hole
+  out.controls = (raw.controls || d.controls).filter((c) => PART_TYPES[c.type] || TYPE_FOR_KIND[c.kind]).map((c) => { const type = PART_TYPES[c.type] ? c.type : TYPE_FOR_KIND[c.kind] || 'other'; return { ...makePart(c.id, type, c.x, c.y), ...c, type, kind: PART_TYPES[type].kind }; });
+  out.plates = (raw.plates || []).map((p) => { const base = makePlate(p.id); return { ...base, ...p, screws: { ...base.screws, ...(p.screws || {}) } }; });
+  out.channels = (raw.channels || []).filter((c) => Array.isArray(c.pts) && c.pts.length > 1).map((c) => ({ ...makeChannel(c.id, c.pts[0], c.pts[1]), ...c }));
+  for (const c of out.controls) if (c.mount && !out.plates.some((p) => p.id === c.mount)) c.mount = null;
   // a belly cut saved as two points (older files) is turned into center, angle, length and reach
   const rawBelly = (raw.contours || {}).belly || {};
   out.contours = { arm: { ...d.contours.arm, ...((raw.contours || {}).arm || {}) }, belly: { ...d.contours.belly, ...(rawBelly.x1 !== undefined && rawBelly.x === undefined ? bellyParams({ ...d.contours.belly, x: undefined, ...rawBelly }) : rawBelly) } };

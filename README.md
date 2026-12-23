@@ -8,7 +8,7 @@ for cutting pockets and holes on a CNC router, and a 3D model of the body (STEP 
 
     npm install
     npm run build          # writes dist/index.html and dist/artifact.html
-    npm test               # 120 geometry and export tests (Node, no browser)
+    npm test               # 144 geometry and export tests (Node, no browser)
     npm run test:browser   # builds, then clicks through the page in headless Chromium
     python3 tools/check_exports.py   # re-reads the files the click-through saved, with its own parsers
 
@@ -304,7 +304,27 @@ CAD solid; the 3D view draws the same cross-sections.
 - The neck's volume is the shaft by its cross-sections, the transition as the closed shape its sections
   make when joined by straight lines, and the flat part's area times its thickness. The CAD solid must
   match it within 1.5% or it is not saved; in a sweep of 48 randomized headstocks all were within 0.2%.
-- Not built: tuner holes, nut slot, truss rod channel, heel screw holes.
+- Not in the 3D model of the neck: tuner holes, nut slot, truss rod channel, heel screw holes.
+
+## Controls, plates and routs
+
+`src/data/controls.js` holds the parts (pots, switches, jacks: body, depth, hole, threads, each size with its basis and
+source); `src/model/controls.js` does the geometry; `src/ui/ControlsPanel.jsx` is the panel.
+
+- **A part is mounted on something** (`mount`): null is the body's own wood, with the part hanging in a back cavity, so
+  its hole goes through the wood; a plate's id means it hangs in a rout in the top, and its hole is in the plate only.
+- **Plates** (`design.plates`) are a rectangle, a drawn outline (the same point editor as the body), or lines loaded
+  from an SVG or DXF: the biggest closed line is the edge, round ones are holes, the rest are openings. They are cut
+  away around the neck and the bridge, opened for the pickups, and their screws are spaced along what is left.
+- **Routs** (`design.cavities`) are a rectangle, drawn points, or `follow`: one plain shape around the parts mounted on
+  a plate (or in the wood), as deep as the deepest part plus the room asked for.
+- **Wiring channels** (`design.channels`) are cut in the top or back like any rout. A *drilled* one is on the drawing
+  and in the wiring check only.
+- **What fits** (`partFits`, `clashes`, `uncovered`, `wiring`) feeds the build checks, the colors on the drawing and
+  the cut-through picture of the picked part.
+- Each plate gets a pattern under Templates and its own vector file (`...-cnc-plate1.dxf`): `PLATE_OUTLINE`,
+  `THROUGH_PICKUP_OPENING`, `THROUGH_<PART>_SLOT`, `THROUGH_<PART>_<size>_HOLE`, `THROUGH_SCREW_<size>_HOLE`. The owner
+  has not seen these names yet.
 
 ## The truss rod channel
 

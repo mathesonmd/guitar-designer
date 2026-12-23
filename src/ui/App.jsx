@@ -12,7 +12,9 @@ import { BRIDGES } from '../data/bridges.js';
 import { WOODS } from '../data/parts.js';
 import { SOURCES, BASIS_LABEL } from '../data/sources.js';
 import { SETUP_START, SADDLE_HEIGHTS } from '../data/setup.js';
-import { expandOutline, nodesToSvgPath } from '../core/path.js';
+import { TUNER_START } from '../data/neckprofiles.js';
+import { PART_TYPES, PLATE_START } from '../data/controls.js';
+import { expandOutline, nodesToSvgPath, flattenNodes } from '../core/path.js';
 import { fitClosed } from '../core/fit.js';
 import { signedArea, bbox } from '../core/poly.js';
 import { fmtWithUnit } from '../core/units.js';
@@ -22,6 +24,7 @@ import Rail from './Rail.jsx';
 import FitBar from './FitBar.jsx';
 import View3D from './View3D.jsx';
 import SideView from './SideView.jsx';
+import { plateFromLines, joinLines } from '../model/controls.js';
 import TongueView from './TongueView.jsx';
 import TrussView from './TrussView.jsx';
 import Model3DDialog from './Model3DDialog.jsx';
@@ -144,6 +147,19 @@ export default function App() {
     toast(`Outline replaced with ${nodes.length} editable points. Undo brings the old one back.`);
   };
 
+  // A pickguard or control plate drawn elsewhere: the biggest closed line is its edge, the rest are holes and openings.
+  const importPlate = async (file, at) => {
+    try {
+      const text = await readText(file), res = /\.dxf$/i.test(file.name) ? parseDXF(text) : parseSVG(text);
+      const name = file.name.replace(/\.[^.]+$/, ''), p = plateFromLines(newId('pl'), name, joinLines(res.polys), at);
+      if (!p) { toast('No closed outline was found in that file. The plate’s edge has to be one closed line.'); return; }
+      change((d) => ({ ...d, plates: [...d.plates, p] }));
+      setSel({ kind: 'plate', id: p.id });
+      const b = bbox(flattenNodes(p.outline.nodes, true, 0.05));
+      toast(`Added ${name}: ${fmtWithUnit(b.w, design.units)} × ${fmtWithUnit(b.h, design.units)}, with ${p.holes.length} round holes and ${p.cutouts.length} other openings.${res.guessed ? ' The file did not say its units; inches were assumed.' : res.units === 'px' ? ' The file has no real-world units, so 96 pixels per inch was assumed: check its width.' : ''}`, 9000);
+    } catch (e) { toast('That file could not be read as an outline.'); }
+  };
+
   const importFretboard = async (file) => {
     try {
       const j = JSON.parse(await readText(file));
@@ -170,6 +186,8 @@ export default function App() {
     if (ref2 && design.pickups.some((p) => p.id === ref2)) setSel({ kind: 'pickup', id: ref2 });
     else if (ref2 && design.controls.some((p) => p.id === ref2)) setSel({ kind: 'control', id: ref2 });
     else if (ref2 && design.cavities.some((p) => p.id === ref2)) setSel({ kind: 'cavity', id: ref2 });
+    else if (ref2 && design.plates.some((p) => p.id === ref2)) setSel({ kind: 'plate', id: ref2 });
+    else if (ref2 && design.channels.some((p) => p.id === ref2)) setSel({ kind: 'channel', id: ref2 });
     if (f.at) setViewCmd({ type: 'focus', at: f.at, n: Date.now() });
   };
 
@@ -209,7 +227,7 @@ export default function App() {
 
       <div className="main">
         <Panels design={design} g={g} sel={sel} setSel={setSel} change={change} solid={stale ? null : slow.solid}
-          onStarter={() => setDialog('starter')} onAddGhost={addGhost} onTraceGhost={traceGhost} onImportFretboard={importFretboard} />
+          onStarter={() => setDialog('starter')} onAddGhost={addGhost} onTraceGhost={traceGhost} onImportFretboard={importFretboard} onImportPlate={importPlate} />
         <main className="stage">
           <div className="stagebody">
           {/* (lineView: which drawn guide line of the neck is being reshaped in place of the drawing, if any) */}
@@ -280,6 +298,19 @@ function SourcesDialog({ design, onClose }) {
           <tr key={k}><td>{b.label}</td><td>{key(b.basis)}</td><td>{b.note} {b.holeNote}{src(b.src)}</td><td>{b.placementNote}</td></tr>
         ))}
       </tbody></table></div>
+      <h4>Pots, switches and jacks</h4>
+      <p>The starting size of each part behind its panel. Every one can be changed on the guitar; measure the part you bought.</p>
+      <div className="tablewrap"><table><thead><tr><th>Part</th><th>Body</th><th>Depth</th><th>Hole</th></tr></thead><tbody>
+        {Object.entries(PART_TYPES).filter(([k]) => k !== 'other').map(([k, t]) => (
+          <tr key={k}><td>{t.label}</td>
+            <td>{key(t.basis.body[0])} {t.shape === 'round' ? `${fmtWithUnit(t.dia, u)} across` : `${fmtWithUnit(t.l, u)} × ${fmtWithUnit(t.w, u)}`}. {t.basis.body[2]}{src(t.basis.body[1])}</td>
+            <td>{key(t.basis.depth[0])} {fmtWithUnit(t.depth, u)}. {t.basis.depth[2]}{src(t.basis.depth[1])}</td>
+            <td>{key(t.basis.hole[0])} {t.slot ? '' : `${fmtWithUnit(t.d, u)}. `}{t.basis.hole[2]}{src(t.basis.hole[1])}</td></tr>
+        ))}
+      </tbody></table></div>
+      <p>{key('assumed')} Knob sizes, pickguard thickness ({fmtWithUnit(PLATE_START.thickness, u)}), plate screws, the air around parts and the size of a wiring channel are starting values. {key('published')} The T-style control plate’s length, width, thickness and screw spacing. {src(['fenderTPlate', 'tPlate'])}</p>
+      <h4>Tuners</h4>
+      <p>{key('assumed')} The post each string winds on starts at {fmtWithUnit(TUNER_START.post, u)} across, the size in shops’ listings for one Gotoh tuner; other tuners are sold with 6 mm posts. The hole size, the spacing and the distance to the headstock’s edge are starting values. Measure your tuners.</p>
       <h4>String height and bridge height</h4>
       <p>{key('assumed')} The check that the bridge reaches the strings is the Black Chapel Neck Angle Calculator’s math, and it starts from that calculator’s own starting values: fret height {fmtWithUnit(SETUP_START.fretHeight, u)}, string height over the 12th fret {fmtWithUnit(SETUP_START.action12, u)}, string height over the frets at the nut {fmtWithUnit(SETUP_START.nutSlot, u)}. The calculator’s own words for its bridge heights: “starting points from published specs and common practice: measure the actual hardware”. {src('neckAngleCalculator')}</p>
       <div className="tablewrap"><table><thead><tr><th>Bridge</th><th>Row of the calculator’s table</th><th>Lowest saddle top</th><th>Highest</th><th>To aim for</th></tr></thead><tbody>

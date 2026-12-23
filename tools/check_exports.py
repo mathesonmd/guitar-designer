@@ -119,7 +119,7 @@ check(cnt.get(round(nk['screwBodyHole'], 4), 0) == 4, 'four neck screw holes at 
 check(cnt.get(round(design['tooling']['regPin'], 4), 0) == 2 * pins, '%d alignment pin holes at 1/4 in on each of the two sheets' % pins)
 check(cnt.get(3.18, 0) == 9, 'six string holes and three bridge screw marks at 3.18 mm')
 check(cnt.get(round(5 / 16 * IN, 4), 0) == 6, 'six ferrule holes at 5/16 in on the back')
-check(cnt.get(9.525, 0) == 2 and cnt.get(12.0, 0) == 1, 'two pot holes at 3/8 in and one toggle hole at 12 mm')
+check(cnt.get(9.525, 0) == 2 and cnt.get(12.7, 0) == 1, 'two pot holes at 3/8 in and one toggle hole at 1/2 in')
 openings = sorted([(round(bbox(e)[2] - bbox(e)[0], 2), round(bbox(e)[3] - bbox(e)[1], 2)) for e in ins if not is_circle(e)])
 print('  openings (w x h mm):', openings)
 check((round(3.38 * IN, 2), round(1.65 * IN, 2)) in openings, 'humbucker opening is 3.38 x 1.65 in')
@@ -536,5 +536,42 @@ for f in glob.glob(D + '/*-neck.step'):
     def half_at(y): return (nk['nutWidth'] + (nk['heelWidth'] - nk['nutWidth']) * (nk['scale'] - y) / nk['nutToHeel']) / 2
     widest = 2 * (half_at(hy + hR) - hR * math.hypot(1, hk) + hR)   # the rounded corners bulge to here, just short of the full heel width
     check(abs((max(heel_x) - min(heel_x)) - widest) < 2e-3 and all(abs(v[0]) <= half_at(v[1]) + 1e-3 for v in vs if v[1] < hy + nk['pocketLength'] + 1e-6), 'the heel is the pocket\'s shape: %.3f mm at its widest and nowhere wider than the neck\'s taper' % widest)
+# ---------- a pickguard's own file, against the design it came from and against the top file ----------
+pg = os.path.join(D, 'plates', 'plates.zip')
+if not os.path.exists(pg): print('  skip pickguard checks: none was saved')
+else:
+    pd = json.load(open(os.path.join(D, 'plates', 'design.json'))); pz = zipfile.ZipFile(pg); pn = pz.namelist()
+    print('PLATE', pn)
+    def inside(p, e):
+        c = False; n = len(e)
+        for i in range(n):
+            a, b = e[i], e[(i + 1) % n]
+            if (a[1] > p[1]) != (b[1] > p[1]) and p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]: c = not c
+        return c
+    def mm(text): # the file says its unit; everything is compared in millimeters
+        h, polys = parse_dxf(text); k = {'1': IN, '4': 1.0}[h['$INSUNITS']]
+        for q in polys:
+            q['v'] = [[v[0] * k, v[1] * k, v[2]] for v in q['v']]
+            if q.get('circle'): q['c'] = [q['c'][0] * k, q['c'][1] * k]; q['r'] *= k
+        return polys
+    pp = mm(pz.read([n for n in pn if n.endswith('-cnc-plate1.dxf')][0]).decode())
+    tp = mm(pz.read([n for n in pn if n.endswith('-cnc-top.dxf')][0]).decode())
+    note = pz.read('READ-ME.txt').decode()
+    check(all(q['layer'] in note for q in pp), 'every layer of the plate file is explained in the read-me')
+    outs = [expand(q) for q in pp if q['layer'] == 'PLATE_OUTLINE']
+    check(len(outs) == 1 and all(q['closed'] for q in pp), 'one closed outline')
+    edge = outs[0]; circ = [q for q in pp if q.get('circle')]; opens = [q for q in pp if q['layer'] == 'THROUGH_PICKUP_OPENING']
+    check(all(inside(q['c'], edge) and dist_to_poly(q['c'], edge) > q['r'] + 0.5 for q in circ), '%d holes, every one clear of the edge' % len(circ))
+    check(len(opens) == len(pd['pickups']) and all(inside(v, edge) for q in opens for v in expand(q)), '%d pickup openings, all inside the plate' % len(opens))
+    parts = [c for c in pd['controls'] if c.get('mount')]
+    check(len(parts) > 0 and all(any(math.hypot(q['c'][0] - c['x'], q['c'][1] - c['y']) < 5e-4 and abs(q['r'] - c['d'] / 2) < 5e-4 for q in circ) for c in parts), 'a hole for each of its %d parts, at its place and size' % len(parts))
+    check(not any(q.get('circle') and math.hypot(q['c'][0] - c['x'], q['c'][1] - c['y']) < 5 for q in tp for c in parts), 'no hole in the body file for a part that hangs from the plate')
+    rout = [q for q in tp if q['layer'].startswith('TOP_CONTROL_CAVITY')]
+    check(len(rout) == 1, 'one control rout in the top file: ' + ', '.join(q['layer'] for q in rout))
+    r = expand(rout[0]); m = re.search(r'_([\d.]+)(MM|IN)_DEEP', rout[0]['layer']); deep = float(m.group(1)) * (IN if m.group(2) == 'IN' else 1)
+    check(all(inside((c['x'], c['y']), r) and dist_to_poly((c['x'], c['y']), r) > c['dia'] / 2 + 1 for c in parts if c['shape'] == 'round'), 'each round part has over 1 mm of air beside it in the rout')
+    check(all(c['depth'] + 1 < deep for c in parts), 'and over 1 mm under it (%.2f mm deep)' % deep)
+    check(all(inside(v, edge) for v in r), 'the plate covers the whole rout')
+    check(any(q['layer'].startswith('TOP_WIRING_CHANNEL') for q in tp), 'the wiring channel is in the top file')
 print('ALL OK' if ok else 'PROBLEMS FOUND')
 sys.exit(0 if ok else 1)
