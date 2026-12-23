@@ -4,6 +4,7 @@ import React, { useMemo, useState } from 'react';
 import { derive } from '../model/derive.js';
 import { buildBodySolid, buildNeckSolid, holesLeftOut, toSTEP, toSTL, STL_TOLERANCE } from '../export/step.js';
 import { buildCncVectors, cncDXF, cncReadme } from '../export/cnc.js';
+import { buildPureCutProject, pureCutFile, pureCutReadme } from '../export/purecut.js';
 import { makeZip } from '../export/zip.js';
 import { loadCadEngine } from './cadEngine.js';
 import { saveFile, slug, inViewer } from './files.js';
@@ -98,6 +99,16 @@ export default function Model3DDialog({ design, onClose, toast }) {
     setVecResult(res);
     toast(res.message);
   };
+  const [pcResult, setPcResult] = useState(null);
+  const pureCut = useMemo(() => buildPureCutProject(design, vectors), [design, vectors]);
+  const pcCount = (group) => pureCut.parts.filter((q) => q.group === group).reduce((n, q) => n + q.count, 0);
+  const savePureCut = async () => {
+    const base = slug(design.name), name = `${base}-body.camj`;
+    const files = [{ name: 'READ-ME.txt', data: pureCutReadme(design, pureCut, name) }, { name, data: pureCutFile(pureCut) }];
+    const res = await saveFile(`${base}-purecut-project.zip`, new Blob([makeZip(files)], { type: 'application/zip' }));
+    setPcResult(res);
+    toast(res.message);
+  };
   const cutLayers = vectors.files.reduce((n, f) => n + f.layers.filter((L) => !/^(BODY_OUTLINE|GUIDE_)/.test(L.name)).length, 0);
 
   return (
@@ -111,6 +122,8 @@ export default function Model3DDialog({ design, onClose, toast }) {
       <p>Every pocket and hole as a 2D outline at its finished edge and true position, for pocketing and drilling in your CAM program. No bit or template offsets are built in. {vectors.files.some((f) => f.side === 'back') ? 'There is one DXF file for the top and one for the back; the back file is mirrored across the centerline, as the body looks once it is turned over.' : 'Nothing in this design is cut from the back, so there is one DXF file, for the top.'} Each of the {cutLayers} cutting layers is named for what it is and how deep it goes, and a read-me lists them all.</p>
       {vectors.files.some((f) => f.side === 'headstock') && <p className="note">A third file holds the headstock: its front face laid flat at its true shape, with {g.neck.head.tuners.length ? `its ${g.neck.head.tuners.length} tuner holes` : 'no tuner holes (none are switched on)'}. It is a separate part with its own box and does not line up with the body files. Tuner holes are in this file only, not in the 3D model of the neck.</p>}
       {vectors.files.some((f) => f.side === 'neck') && <p className="note">A file for the neck holds the truss rod channel{g.truss.access ? ' and the pocket for its adjuster' : ''}: the top face of the neck, the face the fretboard is glued to, with the nut line at y = 0. It is a separate part with its own box and does not line up with the body files. The channel is in this file only, not in the 3D model of the neck. Its sizes are the ones you typed in: check them against the rod itself.</p>}
+      {g.plates.length > 0 && <p className="note">{g.plates.length === 1 ? 'A file holds' : `${g.plates.length} files hold`} the {g.plates.map((p) => p.name.toLowerCase()).join(' and the ')}: outline, openings and holes, seen from the front, in place on the body. {g.plates.length === 1 ? 'Its' : 'Their'} screw holes are not in the body files: drill for them through the plate. The layer names are new and have not been opened in any program yet.</p>}
+      {g.channels.some((c) => c.side === 'drilled') && <p className="note">Drilled wiring holes run sideways through the wood, so they are on the drawing only: not in the vectors, the templates, or the 3D model.</p>}
       {g.truss && !g.truss.ready && <p className="note">The truss rod channel is switched on but its {g.truss.missing.join(', ')} {g.truss.missing.length === 1 ? 'has' : 'have'} not been entered, so it is not in any file.</p>}
       <p className="note">Holes with no depth entered are in the vectors as circles, on layers marked DEPTH_TO_SUIT. Enter their depths under Bridge and strings. {vectors.pocketOverrun > 0
         ? `The neck pocket runs ${size(vectors.pocketOverrun)} above the body outline’s box, so line the vectors up with the 3D model by the body outline, not by centering both.`
@@ -119,6 +132,21 @@ export default function Model3DDialog({ design, onClose, toast }) {
       <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', marginTop: 10 }}>
         <button className="btn primary" onClick={saveVectors}>Save CNC vectors (.zip)</button>
         {vecResult && <span role="status" style={{ color: vecResult.ok ? 'var(--bone)' : 'var(--torch)', fontSize: 12.5 }}>{vecResult.message}</span>}
+      </div>
+
+      <h4>Project file for PureCut CNC (trial)</h4>
+      <p>PureCut CNC is a free, open-source program that makes toolpaths and G-code. It is made by other people and is not part of the Guitar Designer. This saves the body as a PureCut project: the same shapes as the vectors above, already lying in a block of stock and already cut to their depths, so nothing has to be imported layer by layer and no depth has to be typed again.</p>
+      <ul className="plain">
+        <li>In it: the body outline, {pcCount('Cut from the top')} {pcCount('Cut from the top') === 1 ? 'pocket' : 'pockets'} cut from the top{pureCut.backWork ? `, ${pcCount('Cut from the back')} cut from the back (with a setup that turns the body over like the page of a book)` : ''}, and {pcCount('Right through the body')} {pcCount('Right through the body') === 1 ? 'hole' : 'holes'} right through.</li>
+        {pcCount('Holes with no depth entered: guides only') > 0 && <li>{pcCount('Holes with no depth entered: guides only')} holes have no depth entered, so they go in as guides that cut nothing.</li>}
+        <li>Not in it: any bit, feed, speed or toolpath. You choose those in PureCut.</li>
+        <li>Not in it: the arm bevel, belly cut, roundovers and edge bevel (they are 3D shapes: use the 3D model below), and the neck and headstock.</li>
+        <li>The stock is set to the exact size of the body, {size(g.bbox.w)} by {size(g.bbox.h)} by {size(T)}, because the size of your blank is not known here. Change it to your real blank in PureCut.</li>
+      </ul>
+      <p className="note" style={{ color: 'var(--brass)' }}>Checked so far: files like this one, in millimeters and in inches, opened in PureCut CNC (the version of 20 December 2026) with every shape, depth and the back setup in place. No toolpath or G-code has been made from one, and nothing has been cut. PureCut has not reached version 1.0 and its file format is still changing, so a later version may not open this file; the DXF vectors above are the fallback.</p>
+      <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', marginTop: 10 }}>
+        <button className="btn primary" onClick={savePureCut}>Save PureCut CNC project (.zip)</button>
+        {pcResult && <span role="status" style={{ color: pcResult.ok ? 'var(--bone)' : 'var(--torch)', fontSize: 12.5 }}>{pcResult.message}</span>}
       </div>
 
       <h4>3D model of the body</h4>
@@ -195,6 +223,8 @@ export default function Model3DDialog({ design, onClose, toast }) {
             {g.neck.head && <li>The back is one continuous surface from the heel to the tip of the headstock; it turns from round to flat over the {both(g.neck.head.reach)} past the nut.</li>}
             {g.neck.head && (g.neck.head.tongue
               ? <li>The tongue: the flat of the headstock’s back carried {both(-g.neck.head.tongue.tip)} down the neck behind the nut to a {g.neck.head.tongue.pointed ? 'pointed' : 'round'} tip{g.neck.head.tongue.line ? ', to the outline you drew' : ''}, standing out {both(g.neck.head.rise)} from the crown, with a cove {both(g.neck.head.tongue.cove)} wide outside its edge.</li>
+              : g.neck.head.ridge
+                ? <li>The volute: a U-shaped ridge, standing out {both(g.neck.head.ridge.points[0].out)} at the bottom of the U, {both(Math.abs(g.neck.head.ridge.bottom))} {g.neck.head.ridge.bottom < 0 ? 'behind' : 'past'} the nut, with a ramp on the heel side and a hollow on the headstock side.</li>
               : g.neck.head.rise > 0
                 ? <li>The volute: {g.neck.head.peaked ? 'peaked' : 'smooth'}, standing out {both(g.neck.head.rise)} on the centerline under the nut, reaching {both(g.neck.head.run)} toward the heel and {both(g.neck.head.fall)} toward the headstock.</li>
                 : <li>No volute.</li>)}

@@ -9,8 +9,10 @@ import { bindingChannel, purflingChannel } from './design.js';
 import { buildEdgeBevel } from './edgebevel.js';
 import { buildNeck } from './neck.js';
 import { buildTruss, buildNut } from './truss.js';
+import { buildFretboard } from './fretboard.js';
+import { buildFit } from './fit.js';
 import { PICKUPS } from '../data/pickups.js';
-import { CONTROL_KINDS } from '../data/parts.js';
+import { flatTop, buildPlates, cavityShape, cavityDepth, channelPoly, openings, partType, footprint, followed } from './controls.js';
 
 export function derive(design, { tol = 0.02 } = {}) {
   const outline = outlinePolygon(design.outline, tol);
@@ -19,7 +21,10 @@ export function derive(design, { tol = 0.02 } = {}) {
   const scale = nk.scale;
   const nutY = scale;
   const heelY = scale - nk.nutToHeel; // pocket end wall
-  const boardEndY = heelY - nk.boardPastHeel;
+  // With a Fretboard Designer file in use, the fretboard is the file's: its end, its edges, its frets.
+  const board = buildFretboard(design, { nutY, heelY });
+  const fromFile = !!(board && board.usable);
+  const boardEndY = fromFile ? board.tailY : heelY - nk.boardPastHeel;
 
   // neck width: straight taper from the nut to the heel end
   const neckHalf = (y) => (nk.nutWidth + (nk.heelWidth - nk.nutWidth) * ((nutY - y) / (nutY - heelY))) / 2;
@@ -38,12 +43,13 @@ export function derive(design, { tol = 0.02 } = {}) {
   // where the body edge crosses the centerline above the heel: the mouth of the pocket
   const mouthY = edgeYAbove(outline, 0, heelY);
 
-  const fretboard = [
+  const fretboard = fromFile ? board.face : [
     { x: -neckHalf(boardEndY), y: boardEndY }, { x: neckHalf(boardEndY), y: boardEndY },
     { x: neckHalf(nutY), y: nutY }, { x: -neckHalf(nutY), y: nutY },
   ];
   const frets = [];
-  for (let n = 1; n <= nk.frets; n++) {
+  if (fromFile) for (const f of board.frets) frets.push({ n: f.n, y: f.y, half: f.half });
+  else for (let n = 1; n <= nk.frets; n++) {
     const y = nutY - fretDistance(scale, n);
     frets.push({ n, y, half: neckHalf(y) });
   }
@@ -104,17 +110,27 @@ export function derive(design, { tol = 0.02 } = {}) {
   });
 
   for (const c of design.controls) {
-    holes.push({ id: c.id, kind: 'control', label: CONTROL_KINDS[c.kind].label, side: 'through', x: c.x, y: c.y, d: c.d, ref: c.id });
+    if (c.mount) continue; // it hangs from a plate: its hole is in the plate, not in the wood
+    const o = openings(c, tol), word = partType(c).word;
+    if (o.hole && o.hole.d > 0) holes.push({ id: c.id, kind: 'control', label: word, side: 'through', x: c.x, y: c.y, d: c.d, ref: c.id });
+    if (o.slot) cuts.push({ id: c.id + ':slot', kind: 'partslot', label: `${word} slot`, side: 'top', poly: o.slot, depth: design.body.thickness, ref: c.id });
+    o.screws.forEach((s, i) => { if (s.d > 0) holes.push({ id: `${c.id}:screw${i}`, kind: 'partscrew', label: `${word} screw`, side: 'through', ...s }); });
   }
   const cavities = design.cavities.map((c) => {
-    const poly = place(roundRect(c.w, c.h, c.r, tol / 2), c.x, c.y, c.angle);
-    cuts.push({ id: c.id, kind: 'cavity', label: c.name, side: c.side, poly, depth: c.depth, ref: c.id });
+    const poly = cavityShape(design, c, tol), depth = cavityDepth(design, c);
+    if (!poly) return { id: c.id, poly: null, cover: null, depth, parts: [] }; // a rout that follows its parts, with no part to follow
+    cuts.push({ id: c.id, kind: 'cavity', label: c.name, side: c.side, poly, depth, ref: c.id });
     let cover = null;
-    if (c.cover && c.ledge > 0) {
+    if (c.cover && c.ledge > 0 && c.side === 'back') {
       cover = largestOuter(offset(poly, c.ledge, tol / 2));
       if (cover) cuts.push({ id: c.id + ':cover', kind: 'cover', label: `${c.name} cover recess`, side: c.side, poly: cover, depth: c.coverDepth, ref: c.id });
     }
-    return { id: c.id, poly, cover };
+    return { id: c.id, poly, cover, depth, parts: c.shape === 'follow' ? followed(design, c) : [] };
+  });
+  const channels = (design.channels || []).map((ch) => {
+    const poly = channelPoly(ch, tol);
+    if (ch.side !== 'drilled') cuts.push({ id: ch.id, kind: 'channel', label: ch.name, side: ch.side, poly, depth: ch.depth, ref: ch.id });
+    return { ...ch, poly };
   });
 
   // Where the body edge meets the neck on each side, expressed as a fret number.
@@ -144,14 +160,19 @@ export function derive(design, { tol = 0.02 } = {}) {
   const out = {
     outline, bbox: ob, area, centroid: centroid(outline),
     scale, nutY, heelY, boardEndY, neckHalf, pocketHalf, pocketMouthWidth: 2 * neckHalf(heelY + nk.pocketLength),
-    pocket, pocketTo, mouthY, fretboard, frets, strings, stringXAt, saddleSpread,
+    pocket, pocketTo, mouthY, fretboard, frets, board, strings, stringXAt, saddleSpread,
     bridge, bridgeDef: bdef, pickups, cavities, cuts, holes, binding, bevelEdge, purfling,
     join: { treble: joinFret(1), bass: joinFret(-1) },
     heelToScale: heelY,
   };
+  out.channels = channels;
+  out.flat = design.plates && design.plates.length ? flatTop(design, out, tol) : null;
+  out.plates = buildPlates(design, out, tol);
+  out.parts = design.controls.map((c) => ({ id: c.id, part: c, foot: footprint(c, 0, tol), ...openings(c, tol) }));
   out.neck = buildNeck(design, out);
   out.truss = buildTruss(design, out);
   out.nut = buildNut(design, out);
+  out.fit = buildFit(design, out);
   return out;
 }
 

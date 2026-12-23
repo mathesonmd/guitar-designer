@@ -119,7 +119,7 @@ check(cnt.get(round(nk['screwBodyHole'], 4), 0) == 4, 'four neck screw holes at 
 check(cnt.get(round(design['tooling']['regPin'], 4), 0) == 2 * pins, '%d alignment pin holes at 1/4 in on each of the two sheets' % pins)
 check(cnt.get(3.18, 0) == 9, 'six string holes and three bridge screw marks at 3.18 mm')
 check(cnt.get(round(5 / 16 * IN, 4), 0) == 6, 'six ferrule holes at 5/16 in on the back')
-check(cnt.get(9.525, 0) == 2 and cnt.get(12.0, 0) == 1, 'two pot holes at 3/8 in and one toggle hole at 12 mm')
+check(cnt.get(9.525, 0) == 2 and cnt.get(12.7, 0) == 1, 'two pot holes at 3/8 in and one toggle hole at 1/2 in')
 openings = sorted([(round(bbox(e)[2] - bbox(e)[0], 2), round(bbox(e)[3] - bbox(e)[1], 2)) for e in ins if not is_circle(e)])
 print('  openings (w x h mm):', openings)
 check((round(3.38 * IN, 2), round(1.65 * IN, 2)) in openings, 'humbucker opening is 3.38 x 1.65 in')
@@ -393,7 +393,10 @@ for f in packs:
                 e = expand(pk[0]); b = bbox(e)
                 check(abs(b[1] - heel) < 1e-4, 'neck pocket end wall is on the heel line (y = %.3f)' % heel)
                 low = [q for q in e if q[1] < heel + 1e-3]
-                check(abs((max(q[0] for q in low) - min(q[0] for q in low)) - (nk['heelWidth'] - 2 * nk['heelCornerR'])) < 0.02, 'no offset built in: the pocket end wall is the heel width less its two corner radii')
+                # the pocket's sides follow the neck's taper, so each corner arc meets a wall that leans by the taper's angle
+                lean = math.atan((nk['heelWidth'] - nk['nutWidth']) / 2 / nk['nutToHeel'])
+                flat = nk['heelWidth'] - 2 * nk['heelCornerR'] * math.tan((math.pi / 2 + lean) / 2)
+                check(abs((max(q[0] for q in low) - min(q[0] for q in low)) - flat) < 0.005, 'no offset built in: the pocket end wall is the heel width less its two corners, %.3f mm' % flat)
             for i, pu in enumerate(design['pickups']):
                 check(any(('_%.2fMM_DEEP' % pu['depth']) in l and l.startswith('TOP_') for l in layers), 'pickup %d: a top layer at its depth, %.2f mm' % (i + 1, pu['depth']))
         else:
@@ -469,6 +472,45 @@ for f in glob.glob(D + '/*-cnc-vectors-inch.zip'):
     heel = nk['scale'] - nk['nutToHeel']; s0 = heel + nk['screwFromHeelEnd']; sa = nk['screwAcross'] / 2
     check(len(sc) == 4 and all(abs(p['r'] - r_in) < 1e-5 for p in sc) and any(abs(p['c'][0] - sa / IN) < 1e-4 and abs(p['c'][1] - s0 / IN) < 1e-4 for p in sc), 'inch pack: neck screw circles are %.4f in across, at the neck\'s positions in inches' % (2 * r_in))
     check(any(p['layer'] == 'TOP_NECK_POCKET_%.4fIN_DEEP' % (nk['pocketDepth'] / IN) for p in ipolys), 'inch pack: the neck pocket layer gives its depth in inches (%.4f)' % (nk['pocketDepth'] / IN))
+# ---------- the trial project file for PureCut CNC: read here as plain JSON, against the design and the top DXF ----------
+for f in glob.glob(D + '/*-purecut-project.zip'):
+    pz = zipfile.ZipFile(f); pn = pz.namelist()
+    print('PURECUT', os.path.basename(f), pn)
+    cam = [n for n in pn if n.endswith('.camj')]
+    check(pz.testzip() is None and len(cam) == 1 and 'READ-ME.txt' in pn, 'pack holds one project file and a read-me')
+    P = json.loads(pz.read(cam[0]).decode()); T = design['body']['thickness']; nk = design['neck']
+    check(P['meta']['units'] == 'mm' and P['tools'] == [] and P['operations'] == [], 'project is in millimeters and carries no bits or toolpaths')
+    defs = P['featureDefinitions']; feats = P['features']
+    def circ(ft):
+        pr = defs[ft['definitionId']]['profile']; sg = pr['segments']
+        return (sg[0]['center']['x'], sg[0]['center']['y'], math.hypot(pr['start']['x'] - sg[0]['center']['x'], pr['start']['y'] - sg[0]['center']['y'])) if len(sg) == 1 and sg[0]['type'] == 'circle' else None
+    def verts(ft): pr = defs[ft['definitionId']]['profile']; return [(pr['start']['x'], pr['start']['y'])] + [(q['to']['x'], q['to']['y']) for q in pr['segments']]
+    # where the body's box sits, from the DXF outline of the vector pack saved from the same design
+    packs_mm = glob.glob(D + '/*-cnc-vectors.zip')
+    if packs_mm:
+        cz = zipfile.ZipFile(packs_mm[0]); _, tp = parse_dxf(cz.read([n for n in cz.namelist() if n.endswith('-cnc-top.dxf')][0]).decode())
+        ob = bbox(expand([p for p in tp if p['layer'] == 'BODY_OUTLINE'][0])); x0, y1 = ob[0], ob[3]
+        st = bbox([(0, 0)] + [(q['to']['x'], q['to']['y']) for q in P['stock']['profile']['segments']])
+        check(abs(st[2] - (ob[2] - ob[0])) < 0.02 and abs(st[3] - (ob[3] - ob[1])) < 0.02 and abs(P['stock']['thickness'] - T) < 1e-6, 'stock is the body outline\'s box, %.2f x %.2f, and the body\'s thickness, %.2f mm' % (st[2], st[3], T))
+        heel = nk['scale'] - nk['nutToHeel']; s0 = heel + nk['screwFromHeelEnd']; sa = nk['screwAcross'] / 2
+        cs = [(ft, circ(ft)) for ft in feats if circ(ft)]
+        want = [(sx - x0, y1 - sy) for sy in (s0, s0 + nk['screwAlong']) for sx in (-sa, sa)]
+        hit = [[(ft, c) for ft, c in cs if abs(c[0] - X) < 0.02 and abs(c[1] - Y) < 0.02 and abs(c[2] - nk['screwBodyHole'] / 2) < 1e-4] for X, Y in want]
+        check(all(len(h) == 1 for h in hit) and all(defs[h[0][0]['definitionId']]['operation'] == 'subtract' and abs(h[0][0]['z_top'] - T) < 1e-6 and h[0][0]['z_bottom'] == 0 for h in hit if h), 'four neck screw holes, once each, at the neck numbers\' places and size, cut right through')
+        check(all(any(abs(c[0] - (k['x'] - x0)) < 0.02 and abs(c[1] - (y1 - k['y'])) < 0.02 and abs(c[2] - k['d'] / 2) < 1e-4 for ft, c in cs) for k in design['controls']), 'control holes at their places seen from the top (y turned over, not mirrored)')
+        pk = [ft for ft in feats if ft['name'].startswith('Neck pocket')]
+        check(len(pk) == 1 and abs(pk[0]['z_top'] - T) < 1e-6 and abs(pk[0]['z_bottom'] - (T - nk['pocketDepth'])) < 1e-6 and pk[0]['authoringFace'] == 'top', 'neck pocket runs from the top face down %.2f mm' % nk['pocketDepth'])
+        if pk: check(abs(max(q[1] for q in verts(pk[0])) - (y1 - heel)) < 0.02, 'neck pocket end wall is on the heel line')
+        for c in design['cavities']:
+            if c['side'] != 'back': continue
+            m = [ft for ft in feats if ft['authoringFace'] == 'bottom' and defs[ft['definitionId']]['operation'] == 'subtract' and not circ(ft)]
+            found = False
+            for ft in m:
+                b = bbox(verts(ft))
+                if abs((b[0] + b[2]) / 2 - (c['x'] - x0)) < 0.6 and abs((b[1] + b[3]) / 2 - (y1 - c['y'])) < 0.6 and ft['z_bottom'] == 0 and abs(ft['z_top'] - min(c['depth'], T)) < 1e-6: found = True
+            check(found, 'back: %s in its true place seen from the top, from the back face up %.2f mm' % (c['name'], min(c['depth'], T)))
+        check(any(su['orientation'] == {'axis': 'y', 'angleDeg': 180} for su in P['setups']) == any(c['side'] == 'back' for c in design['cavities']), 'a setup that turns the body over about its long axis, when something is cut from the back')
+    check(not any(defs[ft['definitionId']]['operation'] != 'construction' for ft in feats if 'no depth entered' in ft['name']), 'holes with no depth entered cut nothing')
 # ---------- STEP (3D model of the neck) ----------
 for f in glob.glob(D + '/*-neck.step'):
     N = parse_step(open(f).read()); nkinds = [k for k, _ in N.values()]
@@ -494,5 +536,42 @@ for f in glob.glob(D + '/*-neck.step'):
     def half_at(y): return (nk['nutWidth'] + (nk['heelWidth'] - nk['nutWidth']) * (nk['scale'] - y) / nk['nutToHeel']) / 2
     widest = 2 * (half_at(hy + hR) - hR * math.hypot(1, hk) + hR)   # the rounded corners bulge to here, just short of the full heel width
     check(abs((max(heel_x) - min(heel_x)) - widest) < 2e-3 and all(abs(v[0]) <= half_at(v[1]) + 1e-3 for v in vs if v[1] < hy + nk['pocketLength'] + 1e-6), 'the heel is the pocket\'s shape: %.3f mm at its widest and nowhere wider than the neck\'s taper' % widest)
+# ---------- a pickguard's own file, against the design it came from and against the top file ----------
+pg = os.path.join(D, 'plates', 'plates.zip')
+if not os.path.exists(pg): print('  skip pickguard checks: none was saved')
+else:
+    pd = json.load(open(os.path.join(D, 'plates', 'design.json'))); pz = zipfile.ZipFile(pg); pn = pz.namelist()
+    print('PLATE', pn)
+    def inside(p, e):
+        c = False; n = len(e)
+        for i in range(n):
+            a, b = e[i], e[(i + 1) % n]
+            if (a[1] > p[1]) != (b[1] > p[1]) and p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]: c = not c
+        return c
+    def mm(text): # the file says its unit; everything is compared in millimeters
+        h, polys = parse_dxf(text); k = {'1': IN, '4': 1.0}[h['$INSUNITS']]
+        for q in polys:
+            q['v'] = [[v[0] * k, v[1] * k, v[2]] for v in q['v']]
+            if q.get('circle'): q['c'] = [q['c'][0] * k, q['c'][1] * k]; q['r'] *= k
+        return polys
+    pp = mm(pz.read([n for n in pn if n.endswith('-cnc-plate1.dxf')][0]).decode())
+    tp = mm(pz.read([n for n in pn if n.endswith('-cnc-top.dxf')][0]).decode())
+    note = pz.read('READ-ME.txt').decode()
+    check(all(q['layer'] in note for q in pp), 'every layer of the plate file is explained in the read-me')
+    outs = [expand(q) for q in pp if q['layer'] == 'PLATE_OUTLINE']
+    check(len(outs) == 1 and all(q['closed'] for q in pp), 'one closed outline')
+    edge = outs[0]; circ = [q for q in pp if q.get('circle')]; opens = [q for q in pp if q['layer'] == 'THROUGH_PICKUP_OPENING']
+    check(all(inside(q['c'], edge) and dist_to_poly(q['c'], edge) > q['r'] + 0.5 for q in circ), '%d holes, every one clear of the edge' % len(circ))
+    check(len(opens) == len(pd['pickups']) and all(inside(v, edge) for q in opens for v in expand(q)), '%d pickup openings, all inside the plate' % len(opens))
+    parts = [c for c in pd['controls'] if c.get('mount')]
+    check(len(parts) > 0 and all(any(math.hypot(q['c'][0] - c['x'], q['c'][1] - c['y']) < 5e-4 and abs(q['r'] - c['d'] / 2) < 5e-4 for q in circ) for c in parts), 'a hole for each of its %d parts, at its place and size' % len(parts))
+    check(not any(q.get('circle') and math.hypot(q['c'][0] - c['x'], q['c'][1] - c['y']) < 5 for q in tp for c in parts), 'no hole in the body file for a part that hangs from the plate')
+    rout = [q for q in tp if q['layer'].startswith('TOP_CONTROL_CAVITY')]
+    check(len(rout) == 1, 'one control rout in the top file: ' + ', '.join(q['layer'] for q in rout))
+    r = expand(rout[0]); m = re.search(r'_([\d.]+)(MM|IN)_DEEP', rout[0]['layer']); deep = float(m.group(1)) * (IN if m.group(2) == 'IN' else 1)
+    check(all(inside((c['x'], c['y']), r) and dist_to_poly((c['x'], c['y']), r) > c['dia'] / 2 + 1 for c in parts if c['shape'] == 'round'), 'each round part has over 1 mm of air beside it in the rout')
+    check(all(c['depth'] + 1 < deep for c in parts), 'and over 1 mm under it (%.2f mm deep)' % deep)
+    check(all(inside(v, edge) for v in r), 'the plate covers the whole rout')
+    check(any(q['layer'].startswith('TOP_WIRING_CHANNEL') for q in tp), 'the wiring channel is in the top file')
 print('ALL OK' if ok else 'PROBLEMS FOUND')
 sys.exit(0 if ok else 1)

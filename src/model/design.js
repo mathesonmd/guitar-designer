@@ -1,15 +1,20 @@
 // The design document: everything a guitar design is made of, in millimeters.
 // Frame: x = 0 on the centerline (+x = treble side, as seen from the front with the neck up),
 // y = 0 on the scale line (exactly one scale length from the nut), +y toward the neck.
+import { cleanCurves } from './curves.js';
+import { makePart, makePlate, makeChannel } from './controls.js';
+import { PART_TYPES, TYPE_FOR_KIND } from '../data/controls.js';
 import { NECK_PRESETS } from '../data/necks.js';
 import { BINDING_START, BELLY_BLEND_START, EDGE_BEVEL_START, PURFLING_START } from '../data/parts.js';
-import { NECK_PROFILES, NECK_SHAPE_START, HEADSTOCK_START, HEADSTOCK_OUTLINE_START } from '../data/neckprofiles.js';
+import { NECK_PROFILES, NECK_SHAPE_START, HEADSTOCK_START, HEADSTOCK_OUTLINE_START, RIDGE_START } from '../data/neckprofiles.js';
 import { bellyParams } from './solid.js';
 import { TRUSS_START, cleanTruss, NUT_START, cleanNut } from './truss.js';
 import { BRIDGES } from '../data/bridges.js';
 import { PICKUPS, PICKUP_HOME } from '../data/pickups.js';
 import { SHOP } from '../data/shop.js';
-import { DEFAULT_THICKNESS, WOOD_LEFT_UNDER_CONTROLS, CONTROL_KINDS } from '../data/parts.js';
+import { DEFAULT_THICKNESS, WOOD_LEFT_UNDER_CONTROLS } from '../data/parts.js';
+import { SETUP_START, SADDLE_HEIGHTS } from '../data/setup.js';
+import { cleanFretboard, fretboardInUse } from './fretboard.js';
 
 export const SCHEMA = 'blackchapel.guitar/v1';
 const IN = 25.4;
@@ -74,12 +79,12 @@ export function makePickup(type, where) {
 }
 
 export function makeControl(kind, x, y) {
-  return { id: newId('ct'), kind, x, y, d: CONTROL_KINDS[kind].d };
+  return makePart(newId('ct'), TYPE_FOR_KIND[kind], x, y);
 }
 
 export function makeCavity(x, y, thickness) {
   return {
-    id: newId('cv'), name: 'Control cavity', side: 'back', x, y, w: 62, h: 118, r: 14, angle: 0,
+    id: newId('cv'), name: 'Control cavity', side: 'back', shape: 'rect', x, y, w: 62, h: 118, r: 14, angle: 0,
     depth: Math.max(5, thickness - WOOD_LEFT_UNDER_CONTROLS), cover: false, ledge: 6, coverDepth: 3,
   };
 }
@@ -101,15 +106,41 @@ export function neckBasis(design, key) {
   return typeof v === 'number' && Math.abs(v - nk[key]) < 1e-6 ? std.basis[key] : null;
 }
 
+// The number a "measure before you cut" tick box stands for: a neck number by its own name, the tuner
+// hole's size, or the bridge's height range (its three heights folded into one number).
+export function checkedValue(design, key) {
+  if (key === 'tunerHole') { const t = design.neck.head && design.neck.head.tuners; return t ? t.hole : undefined; }
+  if (key === 'saddleRange') { const r = saddleRange(design); return r ? r.min + r.max * 1e3 + r.target * 1e6 : undefined; }
+  return design.neck[key];
+}
+
 // A number counts as confirmed only while it still has the value that was confirmed.
 export function isVerified(design, key) {
-  const v = (design.verified || {})[key];
-  return typeof v === 'number' && Math.abs(v - design.neck[key]) < 1e-6;
+  const v = (design.verified || {})[key], now = checkedValue(design, key);
+  return typeof v === 'number' && typeof now === 'number' && Math.abs(v - now) < 1e-6;
+}
+
+// String height settings, kept within sensible limits.
+export function cleanSetup(raw) {
+  const r = raw || {}, lim = (v, d, lo, hi) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d);
+  return { fretHeight: lim(r.fretHeight, SETUP_START.fretHeight, 0, 4), action12: lim(r.action12, SETUP_START.action12, 0.2, 8), nutSlot: lim(r.nutSlot, SETUP_START.nutSlot, 0, 3) };
+}
+
+// How high this bridge's saddles can sit above the body's top: the builder's own numbers where entered,
+// otherwise the starting values for the bridge. null when no bridge is chosen.
+export function saddleRange(design) {
+  const std = SADDLE_HEIGHTS[design.bridge.type];
+  if (!std) return null;
+  const h = design.bridge.heights || {}, pick = (k) => (typeof h[k] === 'number' && h[k] > 0 ? h[k] : std[k]);
+  const min = pick('min'), max = Math.max(pick('max'), min + 0.1), target = Math.max(min, Math.min(max, pick('target')));
+  return { min, max, target, row: std.row, own: ['min', 'max', 'target'].some((k) => Math.abs(pick(k) - std[k]) > 1e-6) };
 }
 
 // Neck numbers that come from shop templates or assumptions and have not been confirmed on the real neck.
 export function unverifiedNeckKeys(design) {
+  // (with a fretboard file in use, the fretboard's end is the file's own, not a number to confirm)
   return ['nutToHeel', 'nutWidth', 'heelCornerR', 'screwFromHeelEnd', 'boardPastHeel'].filter((key) => {
+    if (key === 'boardPastHeel' && fretboardInUse(design)) return false;
     const b = neckBasis(design, key);
     return b && (b[0] === 'shop' || b[0] === 'assumed') && !isVerified(design, key);
   });
@@ -124,8 +155,9 @@ export function makeNeckBack(profile) {
 
 // The headstock: angled, with a volute, and an outline to redraw. `open` marks an outline whose two ends
 // are fixed (here, to the corners of the nut) with the points between them free.
+export const makeRidge = () => JSON.parse(JSON.stringify(RIDGE_START));
 export function makeHeadstock() {
-  return { on: true, ...HEADSTOCK_START, outline: { open: true, nodes: HEADSTOCK_OUTLINE_START.map((n) => ({ ...n })) } };
+  return { on: true, ...HEADSTOCK_START, ridge: makeRidge(), outline: { open: true, nodes: HEADSTOCK_OUTLINE_START.map((n) => ({ ...n })) } };
 }
 
 // A drawn side view to start from: the back's line as the volute's numbers give it now, as a handful of
@@ -147,7 +179,7 @@ export function makeTongueLine(shape) {
 }
 
 export function makeBridge(type) {
-  return { type, params: { ...(BRIDGES[type].params || {}) }, depths: {} };
+  return { type, params: { ...(BRIDGES[type].params || {}) }, depths: {}, heights: {} };
 }
 
 // The edge roundovers as they will really be cut: switched off, or too big for the body, comes out as 0.
@@ -237,10 +269,13 @@ export function defaultDesign() {
     neck: { ...applyNeckPreset({}, 'fender22'), back: makeNeckBack('standardThin'), head: makeHeadstock(), truss: { ...TRUSS_START }, nut: { ...NUT_START } },
     strings: { count: 6, nutSpread: 1.375 * IN },
     compensation: { treble: 0.03 * IN, bass: 0.09 * IN },
+    setup: { ...SETUP_START }, // string height: see data/setup.js
+    fretboard: null,           // a Fretboard Designer build file, once one is loaded: see model/fretboard.js
     bridge: makeBridge('hipshot'),
     pickups: [makePickup('humbucker', 'bridge'), makePickup('strat', 'middle'), makePickup('strat', 'neck')],
     controls: [makeControl('switch', 108, 3), makeControl('pot', 97, -32), makeControl('pot', 86, -66)],
     cavities: [{ ...makeCavity(98, -28, thickness), angle: -0.3 }],
+    plates: [], channels: [],
     contours: {
       // arm bevel: the line through (x1, y1) and (x2, y2) on the top, running right across the body. It
       // starts fully rolled (roll 1), the shape a flat sander leaves: straight along the line, curved across it.
@@ -257,6 +292,7 @@ export function defaultDesign() {
       regHoles: [],
     },
     ghosts: [],
+    curves: [], // drafting curves: guide lines to shape outlines against (model/curves.js)
     verified: {}, // neck numbers the user has confirmed on the real neck: { key: the value that was confirmed }
   };
 }
@@ -272,22 +308,32 @@ export function normalizeDesign(raw) {
   out.neck = { ...d.neck, ...(raw.neck || {}) };
   out.neck.back = { ...d.neck.back, ...((raw.neck || {}).back || {}) };
   const rawHead = (raw.neck || {}).head;
-  out.neck.head = { ...d.neck.head, ...(rawHead || {}) };
+  // (a headstock saved before volutes had a shape keeps the smooth one it was drawn with)
+  out.neck.head = { ...d.neck.head, ...(rawHead ? { voluteStyle: 'smooth', ...rawHead } : {}) };
+  const rr = rawHead && rawHead.ridge;
+  out.neck.head.ridge = { ...d.neck.head.ridge, ...(rr && Array.isArray(rr.points) && rr.points.length > 1 ? rr : {}) };
   if (!rawHead || !rawHead.outline || !Array.isArray(rawHead.outline.nodes) || rawHead.outline.nodes.length < 3) out.neck.head.outline = d.neck.head.outline;
   else out.neck.head.outline = { open: true, nodes: rawHead.outline.nodes };
   out.neck.truss = cleanTruss((raw.neck || {}).truss);
   out.neck.nut = cleanNut((raw.neck || {}).nut);
   out.strings = { ...d.strings, ...(raw.strings || {}) };
   out.compensation = { ...d.compensation, ...(raw.compensation || {}) };
+  out.setup = cleanSetup(raw.setup);
+  out.fretboard = cleanFretboard(raw.fretboard);
   out.bridge = raw.bridge && BRIDGES[raw.bridge.type]
     ? {
       type: raw.bridge.type, params: { ...(BRIDGES[raw.bridge.type].params || {}), ...(raw.bridge.params || {}) },
       depths: Object.fromEntries(Object.entries(raw.bridge.depths || {}).filter(([, v]) => typeof v === 'number' && v > 0)),
+      heights: Object.fromEntries(Object.entries(raw.bridge.heights || {}).filter(([k, v]) => ['min', 'max', 'target'].includes(k) && typeof v === 'number' && v > 0)),
     }
     : d.bridge;
   out.pickups = (raw.pickups || d.pickups).filter((p) => PICKUPS[p.type]).map((p) => ({ ...makePickup(p.type), ...p }));
-  out.controls = (raw.controls || d.controls).filter((c) => CONTROL_KINDS[c.kind]);
   out.cavities = (raw.cavities || d.cavities).map((c) => ({ ...makeCavity(0, 0, out.body.thickness), ...c }));
+  // controls from before parts had sizes take the sizes of the usual part of their kind, and keep their own hole
+  out.controls = (raw.controls || d.controls).filter((c) => PART_TYPES[c.type] || TYPE_FOR_KIND[c.kind]).map((c) => { const type = PART_TYPES[c.type] ? c.type : TYPE_FOR_KIND[c.kind] || 'other'; return { ...makePart(c.id, type, c.x, c.y), ...c, type, kind: PART_TYPES[type].kind }; });
+  out.plates = (raw.plates || []).map((p) => { const base = makePlate(p.id); return { ...base, ...p, screws: { ...base.screws, ...(p.screws || {}) } }; });
+  out.channels = (raw.channels || []).filter((c) => Array.isArray(c.pts) && c.pts.length > 1).map((c) => ({ ...makeChannel(c.id, c.pts[0], c.pts[1]), ...c }));
+  for (const c of out.controls) if (c.mount && !out.plates.some((p) => p.id === c.mount)) c.mount = null;
   // a belly cut saved as two points (older files) is turned into center, angle, length and reach
   const rawBelly = (raw.contours || {}).belly || {};
   out.contours = { arm: { ...d.contours.arm, ...((raw.contours || {}).arm || {}) }, belly: { ...d.contours.belly, ...(rawBelly.x1 !== undefined && rawBelly.x === undefined ? bellyParams({ ...d.contours.belly, x: undefined, ...rawBelly }) : rawBelly) } };
@@ -310,6 +356,7 @@ export function normalizeDesign(raw) {
   out.verified = raw.verified && typeof raw.verified === 'object' ? Object.fromEntries(Object.entries(raw.verified).filter(([, v]) => typeof v === 'number')) : {};
   if (!raw.outline || !Array.isArray(raw.outline.nodes) || raw.outline.nodes.length < 2) out.outline = d.outline;
   out.ghosts = Array.isArray(raw.ghosts) ? raw.ghosts : [];
+  out.curves = cleanCurves(raw.curves);
   out.units = raw.units === 'mm' ? 'mm' : 'in';
   // the pocket's sides follow the fretboard's edges; a design saved when the pocket was straight-sided has its
   // corners at the pocket a little off the new edges, so they are seated on them as it opens

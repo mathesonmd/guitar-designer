@@ -76,7 +76,16 @@ input.bad{border-color:var(--torch)}
 .main{display:grid;grid-template-columns:318px minmax(0,1fr) 292px;min-height:0}
 .panel{overflow-y:auto;border-right:1px solid var(--anvil2);background:var(--forge2);min-height:0}
 .rail{overflow-y:auto;border-left:1px solid var(--anvil2);background:var(--forge2);min-height:0}
-.stage{position:relative;min-width:0;min-height:0;background:radial-gradient(120% 120% at 50% 0%,#181410 0%,var(--forge) 70%);overflow:hidden}
+.stage{position:relative;min-width:0;min-height:0;background:radial-gradient(120% 120% at 50% 0%,#181410 0%,var(--forge) 70%);overflow:hidden;display:grid;grid-template-rows:minmax(0,1fr) auto}
+.stagebody{position:relative;min-width:0;min-height:0;overflow:hidden}
+.fitbar{display:flex;align-items:center;gap:6px 14px;flex-wrap:wrap;padding:6px 14px;border-top:1px solid var(--anvil2);background:var(--forge2);font-family:var(--mono);font-size:11px;color:var(--bone)}
+.fitbar .nums{display:flex;flex-wrap:wrap;gap:2px 14px;flex:1 1 320px;min-width:0}
+.fitbar .nums i{font-style:normal;color:var(--bone-dim)}
+.fitbar .st{font-family:inherit;font-size:11px;font-weight:700;letter-spacing:.04em;border-radius:6px;padding:3px 9px;border:1px solid transparent;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fitbar .st.good{color:var(--ok);border-color:var(--ok)}
+.fitbar .st.wait{color:var(--bone-dim);border-color:var(--anvil2)}
+.fitbar button.st.bad{color:var(--torch);border-color:var(--torch);background:transparent;cursor:pointer;max-width:min(100%,460px)}
+.fitbar button.st.bad:hover{background:rgba(255,120,60,.12)}
 .stage svg.draw{display:block;width:100%;height:100%;touch-action:none;cursor:default;user-select:none}
 .stage canvas{display:block;width:100%;height:100%;touch-action:none}
 

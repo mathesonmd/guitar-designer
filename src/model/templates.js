@@ -80,7 +80,7 @@ export function buildTemplates(design, g) {
       drilled.push(h);
       items.push(holeItem(h.x, h.y, Math.max(0.3, h.d / 2 - k), flip));
     }
-    const pins = regHoles.filter(solidAt).map((r) => ({ x: r.x, y: r.y, d: tool.regPin, label: 'Alignment pin', pin: true }));
+    const pins = (o.pins === false ? [] : regHoles).filter(solidAt).map((r) => ({ x: r.x, y: r.y, d: tool.regPin, label: 'Alignment pin', pin: true }));
     for (const r of pins) items.push(holeItem(r.x, r.y, Math.max(0.3, r.d / 2 - k), flip));
     const allHoles = [...drilled, ...pins];
 
@@ -174,7 +174,7 @@ export function buildTemplates(design, g) {
   const dishNote = dish ? [`Belly cut: a shallow cone, inside the engraved curve, ${lenLabel(dish.drop, u)} deep at the edge${dish.blend > 0 ? `, rim rounded to a ${lenLabel(dish.blend, u)} radius` : ''}`] : [];
 
   const ownPocket = tool.pocketSheet === 'own';
-  const topCuts = g.cuts.filter((c) => c.side === 'top' && c.kind !== 'pickupPart' && !(ownPocket && c.kind === 'pocket'));
+  const topCuts = g.cuts.filter((c) => c.side === 'top' && c.kind !== 'partslot' && c.kind !== 'pickupPart' && !(ownPocket && c.kind === 'pocket'));
   const backCuts = g.cuts.filter((c) => c.side === 'back' && c.kind !== 'cover');
   const coverCuts = g.cuts.filter((c) => c.kind === 'cover');
   const topHoles = g.holes.filter((h) => h.side === 'top' || h.side === 'through');
@@ -209,6 +209,13 @@ export function buildTemplates(design, g) {
   }
   if (backCuts.length || backHoles.length || dish) sheets.push(makeSheet({ id: 'back', name: 'Back template', tag: 'BACK (MIRRORED)', side: 'back', cuts: backCuts, holes: backHoles, marks: dishMark, notes: dishNote }));
   if (coverCuts.length) sheets.push(makeSheet({ id: 'cover', name: 'Cover recess template', tag: 'COVER RECESS, BACK (MIRRORED)', side: 'back', cuts: coverCuts, holes: [], toolLines: cavityOnly }));
+
+  // a pattern for each pickguard or control plate, at its finished edge like the others
+  g.plates.forEach((p, i) => {
+    sheets.push(makeSheet({ id: `plate${i + 1}`, name: `${p.name} pattern`, tag: `${p.name.toUpperCase()}, ${lenLabel(p.thickness, u)} THICK`, side: 'top', outer: p.outer,
+      cuts: p.open.map((o, j) => ({ id: `${p.id}:${j}`, kind: 'opening', label: o.what, poly: o.poly, depth: p.thickness })),
+      holes: p.holes.map((h) => ({ x: h.x, y: h.y, d: h.d, label: h.what, kind: 'plate' })), toolLines: [`Openings: ${toolLabel(tool.cavity, u)}`], pins: false }));
+  });
 
   return { sheets, problems, offsets: { outline: oOut, cavity: oCav, kerf: tool.kerf || 0 }, unverified, pocketSheet: ownPocket ? 'own' : 'top' };
 }

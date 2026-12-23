@@ -1,9 +1,11 @@
 // Buildability checks. Everything here is geometry: what the chosen router bit can and cannot cut,
 // how much wood is left between features, and whether parts land on the body.
 // Each finding: { level: 'warn' | 'note' | 'ok', title, detail, at?: {x, y}, ref? }
-import { offset, opening, closing, difference, regionArea, loops, largestOuter } from '../core/clip.js';
+import { partFits, clashes, uncovered, wiring, partType, footprint } from './controls.js';
+import { intersect, offset, opening, closing, difference, regionArea, loops, largestOuter } from '../core/clip.js';
 import { pointInPoly, minDistPolys, distToPoly, bbox } from '../core/poly.js';
-import { unverifiedNeckKeys, neckBasis, neckHalfAt, POCKET_SNAP } from './design.js';
+import { unverifiedNeckKeys, neckBasis, neckHalfAt, POCKET_SNAP, isVerified } from './design.js';
+import { methodWords } from './fretboard.js';
 import { fmtWithUnit } from '../core/units.js';
 
 // The outline a router actually produces for a given template setup.
@@ -76,6 +78,7 @@ export function runChecks(design, g, solid) {
   /* ---- each cavity vs the cavity bit ---- */
   const nk = design.neck;
   for (const c of g.cuts) {
+    if (c.kind === 'partslot') continue; // a switch's slot is cut with a small bit or a saw, not with the cavity bit
     const ac = achievable(c.poly, tool.cavity, 'inside');
     if (ac.invalid) continue;
     if (!ac.region.length) {
@@ -104,9 +107,9 @@ export function runChecks(design, g, solid) {
   }
 
   /* ---- wood left around and under cavities ---- */
-  const topCuts = g.cuts.filter((c) => c.side === 'top'), backCuts = g.cuts.filter((c) => c.side === 'back');
+  const topCuts = g.cuts.filter((c) => c.side === 'top' && c.kind !== 'partslot'), backCuts = g.cuts.filter((c) => c.side === 'back');
   for (const c of g.cuts) {
-    if (c.kind === 'pocket' || c.kind === 'pickupPart' || c.kind === 'cover') continue;
+    if (c.kind === 'pocket' || c.kind === 'pickupPart' || c.kind === 'cover' || c.kind === 'partslot') continue;
     const inside = c.poly.every((p) => pointInPoly(p, g.outline));
     if (!inside) {
       out.push({ level: 'warn', ref: c.ref || c.id, title: `${c.label} runs off the body`, detail: 'Move it inward or reshape the outline.' });
@@ -137,15 +140,56 @@ export function runChecks(design, g, solid) {
     else if (left < minWall) out.push({ level: 'warn', ref: a.ref || a.id, title: `Only ${L(left)} between ${a.label.toLowerCase()} and ${b.label.toLowerCase()}`, detail: `They overlap from opposite faces. Your minimum wall is ${L(minWall)}.` });
   }
 
-  /* ---- controls need a cavity behind them ---- */
-  for (const h of g.holes.filter((x) => x.kind === 'control')) {
-    const cav = backCuts.find((c) => c.kind === 'cavity' && pointInPoly(h, c.poly));
-    if (!cav) out.push({ level: 'warn', ref: h.ref, at: { x: h.x, y: h.y }, title: `${h.label} has no cavity behind it`, detail: 'Move it over a control cavity, or add a cavity on the back.' });
-    else {
-      const top = T - cav.depth;
-      const wall = distToPoly(h, cav.poly, true).d - h.d / 2;
-      if (wall < 2) out.push({ level: 'warn', ref: h.ref, at: { x: h.x, y: h.y }, title: `${h.label} sits on the cavity wall`, detail: `Its hole is ${L(Math.max(0, wall))} from the edge of the cavity.` });
-      else out.push({ level: 'ok', ref: h.ref, title: `${h.label}: ${L(top)} of wood for the bushing to pass through`, detail: 'Check that this is less than the threaded length of your part.' });
+  /* ---- parts, plates and wiring (model/controls.js) ---- */
+  const fits = partFits(design, g), many = new Map();
+  for (const c of design.controls) { const w = partType(c).word; many.set(w, (many.get(w) || 0) + 1); }
+  for (const f of fits) {
+    const c = f.part, word = partType(c).word, at = { x: c.x, y: c.y }, say = (level, title, detail) => out.push({ level, ref: c.id, at, title, detail });
+    if (f.offPlate) say('error', `${word}: its hole runs off the ${f.plate.name.toLowerCase()}`, 'Move the part in, or make the plate bigger there.');
+    if (f.open) {
+      if (f.host === 'plate') say('warn', `${word} has no rout under it`, `It hangs ${L(c.depth)} below the ${f.plate.name.toLowerCase()}. Add a rout that follows the plate’s parts, or move it over one.`);
+      else say('warn', `${word} has no cavity behind it`, 'Move it over a control cavity, or add a cavity on the back.');
+      continue;
+    }
+    const where = f.cut.label.toLowerCase();
+    if (f.under < -0.005) say('error', `${word} is ${L(-f.under)} too deep for the ${where}`, `It reaches ${L(c.depth)} ${f.host === 'plate' ? 'below the plate' : 'into the cavity'}, and there is ${L(c.depth + f.under)} for it. Make the rout deeper, or use a shallower part.`);
+    if (f.gap < -0.005) {
+      const hole = c.d / 2, wall = f.host === 'body' ? distToPoly(c, f.cut.poly, true).d - hole : 1;
+      say('warn', f.host === 'body' && (wall < 2 || !pointInPoly(c, f.cut.poly)) ? `${word} sits on the cavity wall` : `${word} does not fit beside the wall of the ${where}`, `Its body runs ${L(-f.gap)} into the wood. Move it, or make the rout bigger there.`);
+    }
+    // the threaded neck has to come through the wood or the plate and take a nut
+    if (c.bush > 0 && f.panel >= c.bush) say('warn', `${word}: its threads do not reach through the ${f.host === 'plate' ? 'plate' : 'wood'}`, `${L(f.panel)} to pass through, and ${L(c.bush)} of thread. Leave less wood there, or use a part with a longer bushing.`);
+    else if (f.under >= -0.005 && f.gap >= -0.005) say('ok', f.host === 'body' ? `${word}: ${L(f.panel)} of wood for the bushing to pass through` : `${word} fits under the ${f.plate.name.toLowerCase()}`,
+      `${f.gap < 0.005 ? 'It touches the wall' : `${L(f.gap)} of air beside it`} and ${f.under < 0.005 ? 'touches the floor' : `${L(f.under)} under it`}.${c.bush > 0 ? ` ${L(c.bush - f.panel)} of thread is left for the washer and nut.` : f.host === 'body' ? ' Check that this is less than the threaded length of your part.' : ''} Solder lugs and wires are not in these numbers.`);
+  }
+  const { bodies, knobs } = clashes(design);
+  for (const [a, b] of bodies) out.push({ level: 'error', ref: a.id, at: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, title: `${partType(a).word} and ${partType(b).word.toLowerCase()} run into each other`, detail: 'Their bodies overlap behind the panel. Move them apart, or use smaller parts.' });
+  for (const [a, b, gap] of knobs) if (!bodies.some((q) => q[0] === a && q[1] === b)) out.push({ level: 'note', ref: a.id, title: `Two knobs overlap by ${L(-gap)}`, detail: `The ${partType(a).word.toLowerCase()} and ${partType(b).word.toLowerCase()}, with the knob sizes entered. Move them apart or use smaller knobs.` });
+  for (const v of uncovered(design, g)) {
+    if (v.area > 0) out.push({ level: 'warn', ref: v.cut.ref, at: v.at, title: `${v.cut.label} shows past the ${v.plate.name.toLowerCase()}`, detail: 'Part of the rout is not covered. Move the plate, make it bigger, or make the rout smaller.' });
+    else if (v.lip < 1.5) out.push({ level: 'note', ref: v.cut.ref, title: `Only ${L(v.lip)} of plate rests on wood beside the ${v.cut.label.toLowerCase()}`, detail: 'At its narrowest. Measure your plate and check that its screws still land in wood.' });
+  }
+  for (const p of g.plates) {
+    const past = difference(p.outer, g.outline);
+    if (regionArea(past) > 0.05) out.push({ level: 'warn', ref: p.id, at: past[0].outer[0], title: `${p.name} hangs over the edge of the body`, detail: 'Move it in or reshape it, or switch on “Follow the edge of the body” for it.' });
+    const torn = p.holes.filter((h) => !pointInPoly(h, p.outer) || distToPoly(h, p.outer).d < h.d / 2 + 0.5);
+    if (p.cropped && torn.length) out.push({ level: 'warn', ref: p.id, at: torn[0], title: `${torn.length === 1 ? 'A hole' : `${torn.length} holes`} of the ${p.name.toLowerCase()} ${torn.length === 1 ? 'is' : 'are'} off its edge`, detail: 'The plate is cut back to follow the body, and that is where the hole was. Move the plate or the part.' });
+    if (!p.cropped && g.flat && regionArea(difference(p.outer, g.flat.polys)) > 0.05 && !(regionArea(past) > 0.05)) out.push({ level: 'warn', ref: p.id, title: `${p.name} sits over ${g.flat.edge}`, detail: 'It would stand off the wood there. Move it in, or switch on “Follow the edge of the body” for it.' });
+    const loose = p.holes.filter((h) => h.what === 'Screw' && topCuts.some((c) => pointInPoly(h, c.poly)));
+    if (loose.length) out.push({ level: 'warn', ref: p.id, at: loose[0], title: `${loose.length === 1 ? 'A screw of' : `${loose.length} screws of`} the ${p.name.toLowerCase()} ${loose.length === 1 ? 'lands' : 'land'} over a rout`, detail: 'There is no wood under it to hold. Change the number of screws or how far in they sit, or move the rout.' });
+    if (p.lost > 20) out.push({ level: 'warn', ref: p.id, title: `${p.name} is cut in two`, detail: 'The neck, the bridge or the edge of the body cuts a piece right off it. Only the larger piece is drawn and saved. Reshape its outline.' });
+    if (!p.clearsBridge && g.bridge.outlines.some((o) => regionArea(intersect(o, p.outer)) > 1)) out.push({ level: 'note', ref: p.id, title: `${p.name} runs under the bridge`, detail: `The bridge would sit ${L(p.thickness)} higher there. Reshape the plate, or switch on “Cut it away around the bridge”.` });
+    if (nk.heelStandProud < p.thickness && regionArea(intersect(g.fretboard, p.outer)) > 1) out.push({ level: 'warn', ref: p.id, title: `The end of the fretboard hits the ${p.name.toLowerCase()}`, detail: `It hangs ${L(nk.heelStandProud)} above the body and the plate is ${L(p.thickness)} thick. Reshape the plate, or set the neck higher.` });
+    const under = p.holes.filter((h) => h.what === 'Screw').find((h) => p.parts.some((c) => distToPoly(h, footprint(c)).d < h.d / 2 || pointInPoly(h, footprint(c))));
+    if (under) out.push({ level: 'warn', ref: p.id, at: under, title: `A screw of the ${p.name.toLowerCase()} runs into a part`, detail: 'Move the part or change the screws.' });
+  }
+  for (const v of g.cavities) if (!v.poly) out.push({ level: 'note', ref: v.id, title: `${(design.cavities.find((c) => c.id === v.id) || {}).name || 'A rout'} has no parts to follow`, detail: 'It is drawn once parts are mounted there. Until then it is in no file.' });
+  if (design.controls.length) {
+    const w = wiring(design, g, fits);
+    if (w.main) {
+      const words = [...new Set(w.loose.map((q) => q.label.toLowerCase()))].join(', ').replace(/, ([^,]*)$/, ' and $1');
+      if (w.loose.length) out.push({ level: 'note', ref: w.loose[0].id, title: `No path for the wires between the controls and the ${words}`, detail: `${w.loose.length === 1 ? 'Its rout does' : 'Their routs do'} not open into the control cavity. Add a wiring channel under Controls and routs, or drill one.` });
+      else out.push({ level: 'ok', title: 'Every pickup and control can be wired together', detail: 'Their routs open into one another, directly or through the wiring channels drawn. The path to the output jack is checked when a jack is on the drawing; the ground wire to the bridge is not checked.' });
     }
   }
 
@@ -180,7 +224,29 @@ export function runChecks(design, g, solid) {
       out.push({ level: 'ok', ref: 'bridge', title: 'Saddle travel covers your compensation', detail: `Room to spare: ${L(band.y1 - need1)} forward, ${L(need0 - band.y0)} back.` });
     }
   }
-  if (design.bridge.type === 'tom') out.push({ level: 'note', ref: 'bridge', title: 'This bridge needs a neck angle', detail: 'Gotoh calls for a 1-1/2 to 3 degree neck pocket angle with a Tune-o-matic. Work out the angle in the Black Chapel Neck Angle Calculator and cut the pocket floor to it. The pocket outline on the template does not change.' });
+  /* ---- will the bridge reach the strings? (the Neck Angle Calculator's math: see model/fit.js) ---- */
+  const fit = g.fit;
+  if (fit && fit.range) {
+    const r = fit.range, deg = (a) => `${a.toFixed(1)}°`;
+    const from = `Worked from the heel standing ${L(fit.proud)} above the body, a fretboard ${L(fit.board)} thick${fit.fretless ? ', no frets' : `, frets ${L(fit.fretHeight)} high`}, and strings ${L(fit.setup.action12)} over the 12th fret.`;
+    const reach = `This bridge adjusts from ${L(r.min)} to ${L(r.max)} (${r.own ? 'your own heights' : `starting heights for a ${r.row} bridge`}).`;
+    const gotoh = design.bridge.type === 'tom' ? ' Gotoh’s own sheet for this bridge calls for 1-1/2 to 3 degrees.' : '';
+    const flatDepth = fit.pocketDepth > 2 && fit.pocketDepth < T - minWall;
+    if (fit.status === 'ok') {
+      out.push({ level: 'ok', ref: 'bridge', title: `The bridge reaches the strings: its saddles sit ${L(fit.saddle)} above the body`, detail: `${reach} ${from}` });
+    } else if (fit.side === 'low') {
+      const fix = `${flatDepth ? `Either stand the neck ${L(fit.raise)} higher (a flat pocket ${L(fit.pocketDepth)} deep with this heel), or tilt` : 'Tilt'} the pocket back ${deg(fit.angle.target)} (anything from ${deg(Math.max(0, fit.angle.min))} to ${deg(fit.angle.max)} keeps the bridge in its range).${gotoh} An angled pocket is not built here yet: its outline on the templates would not change, but its floor would.`;
+      out.push(fit.status === 'out'
+        ? { level: 'warn', ref: 'bridge', title: `The bridge cannot go low enough: its saddles would need to sit ${L(fit.saddle)} above the body`, detail: `${reach} The strings would sit too high to play. ${fix} ${from}` }
+        : { level: 'note', ref: 'bridge', title: `The bridge is near its lowest setting: its saddles sit ${L(fit.saddle)} above the body`, detail: `${reach} There is little room left to lower the action. ${fix} ${from}` });
+    } else {
+      const fix = `${flatDepth ? `Sink the neck ${L(-fit.raise)} deeper (a flat pocket ${L(fit.pocketDepth)} deep with this heel), or use` : 'Use'} a thinner fretboard, lower frets or a taller bridge.`;
+      out.push(fit.status === 'out'
+        ? { level: 'warn', ref: 'bridge', title: `The bridge cannot go high enough: its saddles would need to sit ${L(fit.saddle)} above the body`, detail: `${reach} The strings would lie on the frets. ${fix} ${from}` }
+        : { level: 'note', ref: 'bridge', title: `The bridge is near its highest setting: its saddles sit ${L(fit.saddle)} above the body`, detail: `${reach} There is little room left to raise the action. ${fix} ${from}` });
+    }
+    if (!isVerified(design, 'saddleRange')) out.push({ level: 'note', ref: 'bridge', verify: 'saddleRange', title: `Measure before you cut: how high this bridge adjusts (${L(r.min)} to ${L(r.max)})`, detail: r.own ? 'Your own heights. Tick this once they are measured on the bridge itself.' : `Starting heights from the Black Chapel Neck Angle Calculator for a ${r.row} bridge, not from this bridge’s maker. Measure the top of a saddle above the body at its lowest and highest setting, and enter them under Bridge and strings.` });
+  }
   if (g.bridgeDef.basis !== 'published' || Object.values(g.bridgeDef.paramBasis || {}).includes('assumed')) {
     out.push({ level: 'note', ref: 'bridge', title: 'Confirm the bridge position against the real part', detail: g.bridgeDef.placementNote });
   }
@@ -192,6 +258,29 @@ export function runChecks(design, g, solid) {
     if (p.route.some((q) => pointInPoly(q, g.pocket))) out.push({ level: 'warn', ref: p.id, title: `${p.def.label} cuts into the neck pocket`, detail: 'Move the pickup toward the bridge.' });
     else if (design.neck.boardPastHeel > 0 && bbox(p.route).y1 > g.boardEndY) out.push({ level: 'note', ref: p.id, title: `${p.def.label} sits under the fretboard overhang`, detail: 'The end of the fretboard covers part of this cavity. Check the pickup clears it.' });
     if (p.def.poleSpread) out.push({ level: 'note', ref: p.id, title: `Strings span ${L(p.stringSpread)} over the ${p.def.label.toLowerCase()}`, detail: `Its outer pole pieces are ${L(p.def.poleSpread)} apart (Fralin).` });
+  }
+
+  /* ---- the fretboard file, and the strings on the fretboard ---- */
+  const bd = g.board;
+  if (bd && !bd.usable) {
+    out.push({ level: 'warn', ref: 'neck', title: `The fretboard file no longer fits this guitar: the ${bd.why} changed`, detail: `The file was made for a ${L(bd.scale)} scale with ${bd.count} frets; this guitar now has ${L(nk.scale)} and ${nk.frets}. Its frets, slots and inlays are not drawn. Set the neck back to the file’s numbers, or change the fretboard in the Fretboard Designer, save its build file and load it again under Neck.` });
+  } else if (bd) {
+    const fb = bd.stored;
+    if (Math.abs(bd.widthNut - nk.nutWidth) > 0.05 || Math.abs(bd.widthHeel - nk.heelWidth) > 0.05) {
+      out.push({ level: 'warn', ref: 'neck', at: { x: nk.heelWidth / 2, y: g.heelY }, title: 'The neck is not as wide as its fretboard', detail: `The fretboard is ${L(bd.widthNut)} wide at the nut and ${L(bd.widthHeel)} at the end of the heel${fb.binding > 0 ? ' (binding included)' : ''}; the neck is ${L(nk.nutWidth)} and ${L(nk.heelWidth)}. The pocket is cut to the neck’s width, so one of them will not fit. Under Neck, press “Make the neck as wide as the fretboard”, or change the fretboard and load its file again.` });
+    } else out.push({ level: 'ok', ref: 'neck', title: 'The neck and its fretboard are the same width', detail: `${L(bd.widthNut)} at the nut and ${L(bd.widthHeel)} at the end of the heel${fb.binding > 0 ? `, with ${L(fb.binding)} of binding on each edge` : ''}. The pocket follows them.` });
+    if (bd.tailY > g.heelY + 0.05) out.push({ level: 'note', ref: 'neck', at: { x: 0, y: g.heelY }, title: `The fretboard stops ${L(bd.tailY - g.heelY)} short of the end of the heel`, detail: 'The end of the heel will show past the end of the fretboard. Lengthen the fretboard in the Fretboard Designer (“space after the last fret”), or shorten “Nut to end of heel”.' });
+    if (fb.strings !== design.strings.count) out.push({ level: 'warn', ref: 'bridge', title: `The fretboard file is for ${fb.strings} strings; this guitar has ${design.strings.count}`, detail: 'Its width and inlays were set out for a different number of strings.' });
+    if (g.bridgeDef.stringSpacing > 0 && Math.abs(fb.saddleSpread - g.saddleSpread) > 0.25) out.push({ level: 'note', ref: 'bridge', title: `The fretboard was drawn for strings ${L(fb.saddleSpread)} apart at the saddles; this bridge spaces them ${L(g.saddleSpread)}`, detail: `The fretboard’s edges follow the outer strings of its own file, so the strings here do not run parallel to its edges. To make the fretboard follow this bridge, set the saddle spread to ${L(g.saddleSpread)} in the Fretboard Designer, save its build file and load it again.` });
+    if (fb.method !== 'et') out.push({ level: 'note', ref: 'neck', title: `The file places its frets by ${methodWords(fb.method)}`, detail: 'They are drawn where the file has them, not by equal temperament.' });
+  }
+  if (g.strings.length > 1 && g.frets.length) {
+    const lastF = g.frets[g.frets.length - 1], nS = g.strings.length - 1;
+    const halfAt = bd && bd.usable ? bd.half : g.neckHalf, mid = bd && bd.usable ? bd.center : () => 0;
+    const margin = (y) => Math.min(halfAt(y) - (g.stringXAt(nS, y) - mid(y)), halfAt(y) + (g.stringXAt(0, y) - mid(y)));
+    const mNut = margin(g.nutY), mLast = margin(lastF.y);
+    if (Math.min(mNut, mLast) < 0) out.push({ level: 'warn', ref: 'bridge', at: { x: g.stringXAt(nS, lastF.y), y: mLast < 0 ? lastF.y : g.nutY }, title: `The outer strings run off the edge of the fretboard ${mLast < 0 ? 'at the last fret' : 'at the nut'}`, detail: `They are ${L(Math.abs(Math.min(mNut, mLast)))} outside it. Bring the strings closer together, or widen the neck.` });
+    else out.push({ level: 'ok', ref: 'bridge', title: `The outer strings sit ${L(mNut)} inside the fretboard’s edge at the nut and ${L(mLast)} at the last fret`, detail: 'No least distance is built in. The Fretboard Designer starts with 0.118 in (3 mm) at each edge.' });
   }
 
   /* ---- alignment pins and the neck pocket template ---- */
@@ -234,7 +323,23 @@ export function runChecks(design, g, solid) {
   } else if (tr) {
     if (tr.beside <= 0) out.push({ level: 'error', ref: 'neck', title: 'The truss rod channel is wider than the neck', detail: 'Make the channel narrower.' });
     if (tr.under && tr.under.t <= 0) out.push({ level: 'error', ref: 'neck', title: 'The truss rod channel cuts through the back of the neck', detail: `It is ${L(tr.depth)} deep, and ${L(tr.under.fromNut)} from the nut the neck has only ${L(tr.under.t + tr.depth)} of wood under the fretboard. Make the channel shallower or the neck thicker.` });
-    else if (tr.under) out.push({ level: 'note', ref: 'neck', title: `${L(tr.under.t)} of wood is left under the truss rod channel at its thinnest`, detail: `That place is ${L(tr.under.fromNut)} from the nut. No least thickness is built in: rod makers say how much wood to leave under their rod, so check this against yours. The back of the headstock past the nut is not measured.` });
+    else if (tr.under) out.push({ level: 'note', ref: 'neck', title: `${L(tr.under.t)} of wood is left under the truss rod channel at its thinnest`, detail: `That place is ${L(tr.under.fromNut)} from the nut. No least thickness is built in: rod makers say how much wood to leave under their rod, so check this against yours.` });
+    const pu = tr.pocketUnder, place = (v) => (Math.abs(v) < 0.05 ? 'at the nut' : `${L(Math.abs(v))} ${v < 0 ? 'past' : 'behind'} the nut`);
+    if (pu && pu.t <= 0) out.push({ level: 'error', ref: 'neck', title: 'The adjuster’s pocket cuts through the back of the neck', detail: `It is deeper than the wood ${place(pu.fromNut)}. Make it shallower, narrower or shorter, or raise the volute.` });
+    else if (pu) out.push({ level: 'note', ref: 'neck', title: `${L(pu.t)} of wood is left under the adjuster’s pocket at its thinnest`, detail: `That place is ${place(pu.fromNut)}${Math.abs(pu.x) > 0.01 ? ', under the pocket’s edge' : ''}, measured to the carved back. This is where necks break: no least thickness is built in, so judge it against necks you trust.` });
+    const ad = tr.adjuster;
+    if (tr.adjPartly) out.push({ level: 'note', ref: 'neck', title: 'The truss rod’s adjuster needs its sizes', detail: 'Enter its diameter and its length (a wheel’s thickness) to see it in the pocket and have its clearance checked.' });
+    if (ad) {
+      const name = ad.kind === 'wheel' ? 'adjusting wheel' : 'adjusting barrel', tight = [];
+      if (ad.loose > 0.01) tight.push(`${L(ad.loose)} of its length lies outside the channel and the pocket`);
+      if (ad.side && ad.side.v < 0) tight.push(`it is ${L(-2 * ad.side.v)} wider than the ${ad.side.of}`);
+      if (ad.below && ad.below.v < 0) tight.push(`it reaches ${L(-ad.below.v)} below the ${ad.below.of}’s floor`);
+      if (tight.length) out.push({ level: 'error', ref: 'neck', title: `The ${name} does not fit where it sits`, detail: `As drawn, ${tight.join('; ')}. Drag the pocket or the adjuster in the truss rod view until it clears.` });
+      else out.push({ level: 'ok', ref: 'neck', title: `The ${name} fits its pocket`, detail: `${ad.side.v < 0.005 ? 'It touches both sides' : `${L(ad.side.v)} of air on each side`} and ${ad.below.v < 0.005 ? 'rests on the floor' : `${L(ad.below.v)} under it`}. Check the sizes against the rod in your hand.` });
+      const board = g.nut ? g.nut.boardEnd : g.nutY;
+      if (ad.above < 0 && (tr.adjust === 'heel' ? ad.y1 > g.boardEndY : ad.y0 < board)) out.push({ level: 'error', ref: 'neck', title: `The ${name} runs into the fretboard`, detail: `It stands ${L(-ad.above)} above the face the fretboard is glued to, and part of it is under the fretboard. Sit it lower, or move it out from under the board.` });
+      if (ad.tool && !ad.tool.straight) out.push({ level: 'note', ref: 'neck', title: `The key has to tip up at least ${ad.tool.tip.toFixed(0)}° to reach the adjuster`, detail: `${ad.tool.out === null ? 'The headstock’s face never drops as low as the adjuster’s middle' : `Along the rod, the key would come out of the wood ${L(ad.tool.out)} past the nut, and the pocket ends before that`}. That angle is to the key’s centerline, with no allowance for its thickness. A longer pocket lowers it.` });
+    }
     if (tr.pastHeel > 0.01 && tr.adjust === 'head') out.push({ level: 'warn', ref: 'neck', title: `The truss rod channel runs ${L(tr.pastHeel)} past the end of the heel`, detail: 'It would be open at the end of the neck. Shorten it, or start it nearer the nut.' });
     if (tr.pastHeel > 0.01 && tr.adjust === 'heel') out.push({ level: 'note', ref: 'neck', title: 'The truss rod channel is open at the end of the heel', detail: `It runs ${L(tr.pastHeel)} past the end of the heel, so the rod is reached from there.` });
     if (tr.adjust === 'heel' && tr.pastHeel <= 0.01 && !(tr.access && tr.accessShort <= 0.01)) out.push({ level: 'note', ref: 'neck', title: 'The rod adjusts at the heel, but nothing opens at the end of the heel', detail: `The channel stops ${L(-tr.pastHeel)} short of the end of the heel${tr.access ? `, and its pocket ${L(tr.accessShort)} short` : ''}. If the adjuster is to be reached from the end of the neck, lengthen one of them.` });
@@ -248,9 +353,13 @@ export function runChecks(design, g, solid) {
     const out2 = tuners.filter((t) => t.gap < 0), tight = tuners.reduce((m, t) => Math.min(m, t.gap), Infinity);
     if (out2.length) out.push({ level: 'error', ref: 'neck', title: `${out2.length === 1 ? 'A tuner hole breaks' : `${out2.length} tuner holes break`} out of the headstock’s outline`, detail: 'Move the holes toward the centerline or along the headstock, or redraw the outline around them.' });
     else out.push({ level: 'ok', ref: 'neck', title: 'Every tuner hole is inside the headstock', detail: `The hole nearest the edge has ${L(tight)} of wood outside it. Check that against the body of your tuner and its washer.` });
+    const bent = tuners.reduce((m, t) => Math.max(m, t.bend), 0), rub = tuners.filter((t) => t.clear < 0.5);
+    if (rub.length) out.push({ level: 'warn', ref: 'neck', title: `${rub.length === 1 ? 'A string runs' : `${rub.length} strings run`} into another string’s tuner post`, detail: `Seen from the front, the string to post ${rub[0].n} on the ${rub[0].side} side ${rub[0].clear < 0 ? 'crosses' : 'all but touches'} post ${rub[0].over}. Line the posts up with the strings, or move the holes.` });
+    if (bent < 0.05) out.push({ level: 'ok', ref: 'neck', title: 'The strings run straight to the tuners', detail: 'Each string keeps one straight line from its saddle, across the nut, to the side of its post.' });
+    else out.push({ level: 'note', ref: 'neck', title: `The strings turn up to ${bent.toFixed(1)}° at the nut`, detail: 'Seen from the front, they do not run in a straight line to their posts. “Line the posts up with the strings” places the holes so that they do.' });
     const hdk = g.neck.head, early = tuners.filter((t) => t.v - t.d / 2 < hdk.reach);
     if (early.length) out.push({ level: 'note', ref: 'neck', title: `${early.length === 1 ? 'A tuner hole sits' : `${early.length} tuner holes sit`} where the back is still carved`, detail: `The back of the headstock is not flat until ${L(hdk.reach)} past the nut (the transition length), so a tuner there has no flat to sit on. Move the first hole farther from the nut, or shorten the transition.` });
-    out.push({ level: 'note', ref: 'neck', verify: 'tunerHole', title: `Measure before you cut: tuner hole (${L(tuners[0].d)} across)`, detail: 'A starting value with no source. Tuner makers publish the hole their tuners need: set it to that.' });
+    if (!isVerified(design, 'tunerHole')) out.push({ level: 'note', ref: 'neck', verify: 'tunerHole', title: `Measure before you cut: tuner hole (${L(tuners[0].d)} across)`, detail: 'A starting value with no source. Tuner makers publish the hole their tuners need: set it to that.' });
   }
 
   /* ---- numbers that still need a tape measure ---- */

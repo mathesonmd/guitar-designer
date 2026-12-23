@@ -8,7 +8,7 @@ for cutting pockets and holes on a CNC router, and a 3D model of the body (STEP 
 
     npm install
     npm run build          # writes dist/index.html and dist/artifact.html
-    npm test               # 100 geometry and export tests (Node, no browser)
+    npm test               # 157 geometry and export tests (Node, no browser)
     npm run test:browser   # builds, then clicks through the page in headless Chromium
     python3 tools/check_exports.py   # re-reads the files the click-through saved, with its own parsers
 
@@ -85,6 +85,27 @@ back when anything is cut there, and a read-me.
 - A hole takes its depth from what the builder enters under Bridge and strings; with none entered its
   layer ends `DEPTH_TO_SUIT`.
 - A binding channel adds its inner edge on a layer naming its width and depth.
+
+**A project file for PureCut CNC, as a trial** (`src/export/purecut.js`): PureCut CNC
+(github.com/PureCutCNC/purecutcnc, Apache 2.0) is an open-source CAM program by another developer that
+makes toolpaths and G-code. It is not part of this app and none of its code is in this repository. The
+save dialog can write the body as a PureCut project (`.camj`, zipped with a read-me): the shapes of the
+CNC vectors, already placed in a block of stock and given their depths.
+
+- PureCut stores everything seen from the top with y running down, and heights from 0 at the bottom
+  face. So work on the back is written in its true place seen from the top (not mirrored), running from
+  0 up to its depth, with a second setup that turns the stock over about its long axis.
+- The body outline is the solid; pockets and holes with a depth are cut; guide lines, the bevel, purfling
+  and binding lines, and holes with no depth entered are guides that cut nothing.
+- No bit, feed, speed or toolpath is written: none has a source here. The stock is the body's own box
+  because the blank's size is not known; the origin and clearance heights are PureCut's own for a new
+  project. The read-me in the zip says each of these.
+- The file is format 3.3, the format of PureCut's own example projects. PureCut is not at version 1.0
+  and now writes 3.7: a later version may stop opening 3.3. The DXF vectors are the fallback.
+- Checked by hand on 21 December 2026 against PureCut at its commit of 20 December (ef404c6): its
+  project reader opened millimeter and inch files; every shape matched what its DXF importer makes from
+  our vector files, point for point; the files opened in the PureCut app itself, top and back. That check
+  is not part of `npm test`, which only checks the file against the design and the vectors.
 
 **The 3D model**, with or without the pockets and holes in it. Without them it carries only the outline
 and the contours, for 3D machining, while the pockets are cut from the vectors.
@@ -208,7 +229,16 @@ CAD solid; the 3D view draws the same cross-sections.
   to nothing, and level, at the neck's edges and along a rounded line toward the heel and toward the
   headstock; each of those sides has its own length, so the two slopes can differ. Smooth is rounded over
   the top; peaked comes to a point. It cannot reach past the end of the transition.
-- A tongue (the third volute shape) is the flat of the headstock's back carried down the back of the
+- **The U ridge** (`voluteStyle: 'ridge'`, what new designs start with; `ridgeSurface` in `neck.js`) is a crest line shaped
+  like a U: its bottom, the high spot, is on the centerline and its arms run into the sides of the headstock. The surface is
+  lofted between three guide lines through the same points: the foot of a ramp toward the heel, the crest, and the end
+  of a hollow cove on the headstock's back. Each point (`head.ridge.points`) says how far out from the centerline it is
+  (`a`, 0 to 1), how far past the nut (`s`), how high (`out`), and the lengths of its ramp and cove. The guides are
+  monotone curves, so they never wiggle between points. The crest always falls on the same point of each cross-section,
+  with extra sections at the bottom of the U, which is what keeps it a crisp line. `src/ui/VoluteView.jsx` shows the neck in 3D
+  with every point draggable; `ridgeEdit.js` holds the changes, shared with the number boxes. A drawn side view does
+  not apply to it. All its starting numbers are assumed.
+- A tongue (the fourth volute shape) is the flat of the headstock's back carried down the back of the
   neck to a round or pointed tip, with a crisp edge, as on a dart or a tongue volute. Behind the nut it
   stands a set height out from the crown; at the nut it is four fifths of the nut's width; past the nut
   it spreads to the headstock's full width within one and a half cove widths. Outside its edge the surface
@@ -283,7 +313,40 @@ CAD solid; the 3D view draws the same cross-sections.
 - The neck's volume is the shaft by its cross-sections, the transition as the closed shape its sections
   make when joined by straight lines, and the flat part's area times its thickness. The CAD solid must
   match it within 1.5% or it is not saved; in a sweep of 48 randomized headstocks all were within 0.2%.
-- Not built: tuner holes, nut slot, truss rod channel, heel screw holes.
+- Not in the 3D model of the neck: tuner holes, nut slot, truss rod channel, heel screw holes.
+
+## Controls, plates and routs
+
+`src/data/controls.js` holds the parts (pots, switches, jacks: body, depth, hole, threads, each size with its basis and
+source); `src/model/controls.js` does the geometry; `src/ui/ControlsPanel.jsx` is the panel.
+
+- **A part is mounted on something** (`mount`): null is the body's own wood, with the part hanging in a back cavity, so
+  its hole goes through the wood; a plate's id means it hangs in a rout in the top, and its hole is in the plate only.
+- **Plates** (`design.plates`) are a rectangle, a drawn outline (the same point editor as the body), or lines loaded
+  from an SVG or DXF: the biggest closed line is the edge, round ones are holes, the rest are openings. They are cut
+  away around the neck and the bridge, opened for the pickups, and their screws are spaced along what is left.
+- **A plate stays on the body** (`body: true`, `flatTop` in `controls.js`): it is cropped to the body's outline, less the top
+  roundover, binding, edge bevel, purfling and the arm bevel's start, less a margin (`edge`, 2 mm, assumed). The drawn
+  outline is kept, so dragging the plate back brings the rest of it back. Plates loaded from a file start with this off.
+- **Routs** (`design.cavities`) are a rectangle, drawn points, or `follow`: one plain shape around the parts mounted on
+  a plate (or in the wood), as deep as the deepest part plus the room asked for.
+- **Wiring channels** (`design.channels`) are cut in the top or back like any rout. A *drilled* one is on the drawing
+  and in the wiring check only.
+- **What fits** (`partFits`, `clashes`, `uncovered`, `wiring`) feeds the build checks, the colors on the drawing and
+  the cut-through picture of the picked part.
+- Each plate gets a pattern under Templates and its own vector file (`...-cnc-plate1.dxf`): `PLATE_OUTLINE`,
+  `THROUGH_PICKUP_OPENING`, `THROUGH_<PART>_SLOT`, `THROUGH_<PART>_<size>_HOLE`, `THROUGH_SCREW_<size>_HOLE`. The owner
+  has not seen these names yet.
+
+## Drafting curves
+
+`src/model/curves.js` (geometry), `src/ui/CurvesPanel.jsx` (panel), handles in `Canvas2D.jsx`. Circles, ellipses, straight
+edges and French-curve edges (`design.curves`) to shape an outline against. A sweep's bend changes at a steady rate from
+one end to the other (a clothoid, the curve of railway transitions); an S does the same through zero. They are mathematics,
+not a copy of any maker's set, and the screen shows both end radii. `followCurve` replaces the stretch of an outline
+between two places where it meets the curve by the curve itself, within 0.03 mm; where the two nearly line up the
+join is made smooth, otherwise it is a corner. Outline points dragged near a curve settle onto it; a curve's ends settle onto an
+outline. Works on the body, the headstock, drawn plates and drawn routs. Curves are saved with the design and are in no file.
 
 ## The truss rod channel
 
@@ -329,9 +392,59 @@ stored as `design.neck.nut`). No nut size is built in: until a file is loaded no
   to its length past the end of the fretboard (so that length is what is left open on the headstock).
   An angled headstock still tilts from the nut line.
 
+## The fretboard, and the checks that tie the guitar together
+
+Asked for on 22 December 2026, after the owner looked at LuthierXpert (a Windows program that draws,
+checks and machines a whole guitar): "match and exceed all they offer", starting with the fretboard and
+the checks its maker calls a solver.
+
+**The fretboard** (`src/model/fretboard.js`). Loading a Fretboard Designer build file now keeps the whole
+file, not only its scale and nut. Nothing about frets, slots or inlays is worked out here: the Fretboard
+Designer has already placed them, and this app puts them on the guitar as the file has them.
+
+- Stored as `design.fretboard`, in millimeters from the nut (`x` across, `s` along toward the bridge):
+  the board's four corners, every fret line, every slot's outline, the face inlays (dots or blocks), the
+  side dots, both radii, the thickness, the slot width, and how much the wood is cut back for binding.
+- The pocket is a direct cutout of the fretboard (the owner's rule), so on loading the neck takes the
+  fretboard's width at the nut and at the end of the heel (binding included), and the body's corners at
+  the pocket move with it. The heel stays the same distance from the bridge.
+- It is used only while it fits: change the scale or the fret count here and the file is set aside, the
+  frets go back to equal temperament from the scale, and a build check says so.
+- A fanned-fret file and a left-handed file are refused in plain words. A file with settings only (no
+  drawing in it) loads as it did before.
+- The Fretboard Designer measures the scale along the outer strings, which lean, so its frets are up to
+  0.06 mm nearer the nut than "scale x ratio" along the centerline. The file's positions are drawn.
+- Editing the fretboard still happens in the Fretboard Designer, and its cutting files still come from
+  there. The panel says so.
+
+**Will the bridge reach the strings** (`src/model/fit.js`). This is the owner's own Neck Angle
+Calculator (the `solve` function inside the Fretboard Designer) run on this guitar: with a flat pocket
+the tops of the saddles must sit at heel height above the body + fretboard thickness + fret height + the
+strings' rise from nut to saddles. That is compared with how high the bridge adjusts. When it does not
+reach, the check names the flat pocket depth and the pocket angle that would fix it. The angle is not
+cut: an angled pocket is not built, and the check says that too.
+
+- The numbers it starts from are that calculator's own starting values (`src/data/setup.js`), tagged
+  `assumed`: fret height 0.045 in, action 0.055 in at the 12th fret, 0.020 in at the nut, and saddle
+  heights per bridge (hardtail 0.38 to 0.60 in, tune-o-matic 0.50 to 0.82 in). The bridge's range is on
+  the measure-before-you-cut list, and the builder can type his own.
+- Checked against the calculator's own code on 400 random guitars: the two agree to fourteen decimal
+  places (saddle height, the angle, the verdict, and the pocket depth fed back through it).
+
+**The other checks** (`src/model/checks.js`): the neck is as wide as its fretboard; the fretboard reaches
+the end of the heel; the outer strings stay on the fretboard at the nut and the last fret; the file was
+drawn for the same number of strings and the same saddle spread as the bridge.
+
+**The line under the drawing** (`src/ui/FitBar.jsx`) shows scale, frets, nut and heel width, nut to
+heel, pocket depth, the height of the fret tops and of the saddle tops, and the first thing to fix (press
+it to go there). It reports the build checks; it does not check anything itself.
+
 ## Not built yet
 
-Tremolos, basses, set necks and angled pockets, fanned frets, left-handed bodies, carved tops,
+Editing frets and inlays here (they come from a Fretboard Designer file), the fretboard's own cutting
+files, side dots on the drawing, the fretboard's radius and inlays in the 3D picture, cutting an angled
+pocket (the angle is worked out and reported only), a carved top's rise in the bridge height check,
+tremolos, basses, set necks and angled pockets, fanned frets, left-handed bodies, carved tops,
 3D models of the neck, roundovers larger than the outline's tightest curve in the STEP file,
 whole-guitar balance (neck and hardware weight), and ordering cut templates.
 
