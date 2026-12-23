@@ -662,7 +662,7 @@ await step('a bevel around the top edge: drag a diamond for width, give a point 
   await page.locator(`.stage [data-k="edgebevel"][data-i="${other}"]`).click();
   await setField('#eb-pt-w', '0');
   const s1b = await state();
-  assert(Math.abs(s1b.outline.nodes[low].bd - 10) < 1e-6 && s1b.outline.nodes[other].bw === 0, 'depth at one point and zero width at another are stored');
+  assert(Math.abs(s1b.outline.nodes[low].bd - 10) < 1e-6 && s1b.outline.nodes[other].bw === 0, `depth at one point and zero width at another are stored (${s1b.outline.nodes[low].bd}, ${s1b.outline.nodes[other].bw}; picked ${await page.locator('.stage [data-k="edgebevel"][data-picked="1"]').count()})`);
   await setField('#eb-roll', '100');
   await page.locator('section[data-sec="body"] label.check:has-text("Purfling channel along the inner line") input').check();
   await settle(500);
@@ -736,6 +736,7 @@ await step('the neck: a back from a thickness profile, a headstock redrawn on th
   assert((await state()).outline.nodes.length === n0len, 'the body outline was not touched');
   await page.keyboard.press('Escape');
   // the side view of the back, drawn: points to drag in place of the volute's numbers
+  assert((await state()).neck.head.voluteStyle === 'ridge', 'a new design starts with the U ridge'); await page.locator('section[data-sec="neck"] button:text-is("Smooth")').click(); await settle(400);
   await page.locator('section[data-sec="neck"] button:has-text("Draw the side view of the back")').click(); await settle(500);
   const sp = page.locator('.stage [data-k="sidept"]');
   assert(await page.locator('.stage [data-k="sideview"]').count() === 1 && await sp.count() === 5, 'the side view opens with five points');
@@ -1177,6 +1178,67 @@ await step('a whole Fretboard Designer file is drawn as the file has it, the nec
   assert(JSON.stringify(await state()) === JSON.stringify(start), 'undo walks all of it back');
   if (JSON.stringify(start) !== JSON.stringify(before)) await page.click('button[aria-label="Undo"]');
   assert(JSON.stringify(await state()) === JSON.stringify(before), 'and the bridge');
+});
+
+// "the volute ... really needs some 3D granular controls ... It is essentially a U-shaped line with the bottom of the U representing the high spot"
+await step('a volute can be shaped by dragging its U ridge in 3D', async () => {
+  const before = await state(), pull = async (sel, dx, dy) => { const b = await page.locator(sel).first().boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2; await page.mouse.move(x, y); await page.mouse.down(); for (let i = 1; i <= 4; i++) await page.mouse.move(x + (dx * i) / 4, y + (dy * i) / 4); await page.mouse.up(); await settle(700); };
+  const pts = async () => (await state()).neck.head.ridge.points;
+  await page.evaluate(() => { for (const b of document.querySelectorAll('section[data-sec="neck"] > h3 button')) if (b.getAttribute('aria-expanded') !== 'true') b.click(); });
+  const hd = page.locator('section[data-sec="neck"]'), had = before.neck.head.on;
+  if (!had) await hd.locator('label:has-text("Headstock") input[type=checkbox], label:has-text("Headstock")').first().click();
+  await page.locator('section[data-sec="neck"] button:text-is("U ridge")').click(); await settle();
+  await page.click('[data-k="volute-view"]'); await page.waitForSelector('[data-k="voluteview"]'); await settle(600);
+  assert(await page.locator('[data-k="ridge"]').count() === 7, 'the center and three points up each arm');
+  const p0 = await pts();
+  await page.click('.viewopts button:text-is("Side")'); await settle(400); await pull('[data-k="lift"][data-i="0"]', 18, 0);
+  const p1 = await pts(); assert(Math.abs(p1[0].out - p0[0].out) > 0.5 && p1[0].s === p0[0].s, `its arrow changes only the height: ${p0[0].out} to ${p1[0].out}`);
+  await page.click('.viewopts button:text-is("Back")'); await settle(400); await pull('[data-k="ridge"][data-i="2"][data-side="r"]', -10, -20);
+  const p2 = await pts(); assert(p2[2].s !== p1[2].s && Math.abs(p2[2].out - p1[2].out) < 0.011 && JSON.stringify(p2[0]) === JSON.stringify(p1[0]), 'a shoulder slides along and across');
+  await pull('[data-k="ramp"][data-i="0"]', 0, 25); await pull('[data-k="cove"][data-i="0"]', 0, -25);
+  const p3 = await pts(); assert(p3[0].ramp > p2[0].ramp && p3[0].cove > p2[0].cove, 'the foot of the ramp and the end of the cove');
+  await page.fill('#rv-out', '6 mm'); await page.press('#rv-out', 'Enter'); await settle(500); assert((await pts()).some((q) => Math.abs(q.out - 6) < 0.01), 'or a typed number');
+  await page.screenshot({ path: path.join(out, 'ridge.png') });
+  await page.click('button:has-text("Done: back to the drawing")'); await settle(400); assert(await page.locator('.stage svg.draw').count() === 1);
+  for (let i = 0; i < 20 && JSON.stringify(await state()) !== JSON.stringify(before); i++) await page.click('button[aria-label="Undo"]');
+  assert(JSON.stringify(await state()) === JSON.stringify(before), 'undo walks all of it back');
+});
+
+// "should also cut out around the body the same way and not run off ... If you drag it up into the horns, it should crop to their shape"
+await step('a plate dragged off the body follows the body’s edge, inside its roundover', async () => {
+  const before = await state();
+  await page.evaluate(() => { for (const b of document.querySelectorAll('section[data-sec="controls"] > h3 button')) if (b.getAttribute('aria-expanded') !== 'true') b.click(); });
+  await page.click('[data-k="plate-blank"]'); await settle(700);
+  const box = () => page.evaluate(() => { const b = [...document.querySelectorAll('path[data-k="plate"]')].pop().getBBox(); return { x0: b.x, x1: b.x + b.width, w: b.width }; }), a = await box();
+  const right = await page.evaluate(() => { const b = document.querySelector('path[data-k="outline"]:not([data-of])').getBBox(); return b.x + b.width; });
+  await page.fill('#pl-x', `${right} mm`); await page.press('#pl-x', 'Enter'); await settle(700);
+  const b = await box();
+  assert(b.x1 < right - 2 + 0.01 && b.w < a.w - 5, `it stops ${(right - b.x1).toFixed(2)} mm inside the body’s widest place`);
+  await page.click('#pl-body'); await settle(700); assert((await box()).x1 > right, 'and the switch lets it run off');
+  for (let i = 0; i < 12 && JSON.stringify(await state()) !== JSON.stringify(before); i++) await page.click('button[aria-label="Undo"]');
+  assert(JSON.stringify(await state()) === JSON.stringify(before), 'undo walks all of it back');
+});
+
+// "some sort of French curve like tools to get organic shapes when placing Bezier curves"
+await step('drafting curves: lay one across an outline and the outline follows it; points settle onto one', async () => {
+  const before = await state();
+  await page.click('.zoomctl button.z'); await page.evaluate(() => { for (const b of document.querySelectorAll('section[data-sec="curves"] > h3 button')) if (b.getAttribute('aria-expanded') !== 'true') b.click(); });
+  await page.click('[data-k="add-curve-circle"]'); await settle(300);
+  const c = (await state()).curves[0]; assert(c.type === 'circle' && c.d === 120);
+  await dragWorld({ x: c.x, y: c.y }, { x: c.x - 45, y: c.y }); const c1 = (await state()).curves[0]; near(c1.x, c.x - 45, 0.6, 'dragged by its middle');
+  await page.click('[data-k="curve-follow"]'); await settle(500);
+  const said = await page.locator('[data-k="curve-said"]').innerText(); assert(/^Done/.test(said), said);
+  const after = await state(), on = after.outline.nodes.filter((n) => Math.abs(Math.hypot(n.x - c1.x, n.y - c1.y) - 60) < 0.05).length; assert(on >= 2, `${on} points of the outline are on the circle`);
+  await page.click('button[aria-label="Undo"]'); assert(JSON.stringify((await state()).outline) === JSON.stringify(before.outline), 'one undo brings the old edge back');
+  // a point dragged near it settles exactly onto it
+  const n = before.outline.nodes.map((q, i) => ({ ...q, i })).sort((p, q) => Math.hypot(p.x - c1.x, p.y - c1.y) - Math.hypot(q.x - c1.x, q.y - c1.y))[0];
+  const ang = Math.atan2(n.y - c1.y, n.x - c1.x), to = { x: c1.x + 62 * Math.cos(ang), y: c1.y + 62 * Math.sin(ang) };
+  const v = await toScreen(before.outline.nodes[0].x, before.outline.nodes[0].y); await page.mouse.click(v.x, v.y); await settle(300);
+  await dragWorld(n, to); const q = (await state()).outline.nodes[n.i]; near(Math.hypot(q.x - c1.x, q.y - c1.y), 60, 0.02, 'settled onto the circle');
+  await page.screenshot({ path: path.join(out, 'curves.png') });
+  for (let i = 0; i < 12 && JSON.stringify(await state()) !== JSON.stringify(before); i++) await page.click('button[aria-label="Undo"]');
+  assert(JSON.stringify(await state()) === JSON.stringify(before), 'undo walks all of it back');
+  await page.keyboard.press('Escape');
 });
 
 await step('the sources dialog lists every built-in number with its basis', async () => {

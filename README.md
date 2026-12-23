@@ -8,7 +8,7 @@ for cutting pockets and holes on a CNC router, and a 3D model of the body (STEP 
 
     npm install
     npm run build          # writes dist/index.html and dist/artifact.html
-    npm test               # 144 geometry and export tests (Node, no browser)
+    npm test               # 157 geometry and export tests (Node, no browser)
     npm run test:browser   # builds, then clicks through the page in headless Chromium
     python3 tools/check_exports.py   # re-reads the files the click-through saved, with its own parsers
 
@@ -229,7 +229,16 @@ CAD solid; the 3D view draws the same cross-sections.
   to nothing, and level, at the neck's edges and along a rounded line toward the heel and toward the
   headstock; each of those sides has its own length, so the two slopes can differ. Smooth is rounded over
   the top; peaked comes to a point. It cannot reach past the end of the transition.
-- A tongue (the third volute shape) is the flat of the headstock's back carried down the back of the
+- **The U ridge** (`voluteStyle: 'ridge'`, what new designs start with; `ridgeSurface` in `neck.js`) is a crest line shaped
+  like a U: its bottom, the high spot, is on the centerline and its arms run into the sides of the headstock. The surface is
+  lofted between three guide lines through the same points: the foot of a ramp toward the heel, the crest, and the end
+  of a hollow cove on the headstock's back. Each point (`head.ridge.points`) says how far out from the centerline it is
+  (`a`, 0 to 1), how far past the nut (`s`), how high (`out`), and the lengths of its ramp and cove. The guides are
+  monotone curves, so they never wiggle between points. The crest always falls on the same point of each cross-section,
+  with extra sections at the bottom of the U, which is what keeps it a crisp line. `src/ui/VoluteView.jsx` shows the neck in 3D
+  with every point draggable; `ridgeEdit.js` holds the changes, shared with the number boxes. A drawn side view does
+  not apply to it. All its starting numbers are assumed.
+- A tongue (the fourth volute shape) is the flat of the headstock's back carried down the back of the
   neck to a round or pointed tip, with a crisp edge, as on a dart or a tongue volute. Behind the nut it
   stands a set height out from the crown; at the nut it is four fifths of the nut's width; past the nut
   it spreads to the headstock's full width within one and a half cove widths. Outside its edge the surface
@@ -316,6 +325,9 @@ source); `src/model/controls.js` does the geometry; `src/ui/ControlsPanel.jsx` i
 - **Plates** (`design.plates`) are a rectangle, a drawn outline (the same point editor as the body), or lines loaded
   from an SVG or DXF: the biggest closed line is the edge, round ones are holes, the rest are openings. They are cut
   away around the neck and the bridge, opened for the pickups, and their screws are spaced along what is left.
+- **A plate stays on the body** (`body: true`, `flatTop` in `controls.js`): it is cropped to the body's outline, less the top
+  roundover, binding, edge bevel, purfling and the arm bevel's start, less a margin (`edge`, 2 mm, assumed). The drawn
+  outline is kept, so dragging the plate back brings the rest of it back. Plates loaded from a file start with this off.
 - **Routs** (`design.cavities`) are a rectangle, drawn points, or `follow`: one plain shape around the parts mounted on
   a plate (or in the wood), as deep as the deepest part plus the room asked for.
 - **Wiring channels** (`design.channels`) are cut in the top or back like any rout. A *drilled* one is on the drawing
@@ -325,6 +337,16 @@ source); `src/model/controls.js` does the geometry; `src/ui/ControlsPanel.jsx` i
 - Each plate gets a pattern under Templates and its own vector file (`...-cnc-plate1.dxf`): `PLATE_OUTLINE`,
   `THROUGH_PICKUP_OPENING`, `THROUGH_<PART>_SLOT`, `THROUGH_<PART>_<size>_HOLE`, `THROUGH_SCREW_<size>_HOLE`. The owner
   has not seen these names yet.
+
+## Drafting curves
+
+`src/model/curves.js` (geometry), `src/ui/CurvesPanel.jsx` (panel), handles in `Canvas2D.jsx`. Circles, ellipses, straight
+edges and French-curve edges (`design.curves`) to shape an outline against. A sweep's bend changes at a steady rate from
+one end to the other (a clothoid, the curve of railway transitions); an S does the same through zero. They are mathematics,
+not a copy of any maker's set, and the screen shows both end radii. `followCurve` replaces the stretch of an outline
+between two places where it meets the curve by the curve itself, within 0.03 mm; where the two nearly line up the
+join is made smooth, otherwise it is a corner. Outline points dragged near a curve settle onto it; a curve's ends settle onto an
+outline. Works on the body, the headstock, drawn plates and drawn routs. Curves are saved with the design and are in no file.
 
 ## The truss rod channel
 

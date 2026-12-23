@@ -23,6 +23,7 @@ import Panels from './Panels.jsx';
 import Rail from './Rail.jsx';
 import FitBar from './FitBar.jsx';
 import View3D from './View3D.jsx';
+import VoluteView from './VoluteView.jsx';
 import SideView from './SideView.jsx';
 import { plateFromLines, joinLines } from '../model/controls.js';
 import TongueView from './TongueView.jsx';
@@ -48,7 +49,7 @@ export default function App() {
   const [, bump] = useState(0);
   const [sel, setSel] = useState(null);
   const [tab, setTab] = useState(readTab);
-  const [show, setShow] = useState({ ghost: true, neck: true, hardware: true, cavities: true, marks: true, grid: true });
+  const [show, setShow] = useState({ ghost: true, curves: true, neck: true, hardware: true, cavities: true, marks: true, grid: true });
   const [dialog, setDialog] = useState(null);
   const [toastMsg, setToast] = useState('');
   const [viewCmd, setViewCmd] = useState(null);
@@ -196,6 +197,7 @@ export default function App() {
 
   const nh = g.neck && g.neck.head;
   const lineView = !sel || !nh ? null : sel.kind === 'side' && nh.side ? 'side' : sel.kind === 'tongue' && nh.tongue && nh.tongue.line ? 'tongue' : null;
+  const voluteView = !!sel && sel.kind === 'volute' && !!nh && !!nh.ridge;
   const trussView = !!sel && sel.kind === 'truss' && !!g.neck && !!g.truss && g.truss.ready;
   return (
     <div className="app">
@@ -234,7 +236,8 @@ export default function App() {
           {tab === 'design' && lineView === 'side' && <SideView design={design} g={g} setSel={setSel} edit={edit} begin={begin} commit={commit} />}
           {tab === 'design' && lineView === 'tongue' && <TongueView design={design} g={g} setSel={setSel} edit={edit} begin={begin} commit={commit} />}
           {tab === 'design' && trussView && <TrussView design={design} g={g} setSel={setSel} edit={edit} begin={begin} commit={commit} />}
-          {tab === 'design' && !lineView && !trussView && <Canvas2D design={design} g={g} sel={sel} setSel={setSel} edit={edit} begin={begin} commit={commit} show={show} findings={stale ? [] : slow.findings} viewCmd={viewCmd} ghosts={ghosts} />}
+          {tab === 'design' && voluteView && <VoluteView design={design} g={g} sel={sel} setSel={setSel} edit={edit} begin={begin} commit={commit} />}
+          {tab === 'design' && !lineView && !trussView && !voluteView && <Canvas2D design={design} g={g} sel={sel} setSel={setSel} edit={edit} begin={begin} commit={commit} show={show} findings={stale ? [] : slow.findings} viewCmd={viewCmd} ghosts={ghosts} />}
           {tab === 'view3d' && slow.solid && <View3D design={slow.of || design} g={slow.g3} solid={slow.solid} onSaveModel={() => setDialog('model3d')} />}
           {tab === 'templates' && <TemplatesView design={design} toast={toast} />}
           {toastMsg && <div className="toast" role="status" aria-live="polite">{toastMsg}</div>}

@@ -25,9 +25,9 @@ from what this app produces, so these rules carry more weight than speed.
 
 ## Before saying a change is done
 
-    npm test                  # 144 geometry and export tests (about 50 of them build the CAD solid)
+    npm test                  # 157 geometry and export tests (about 55 of them build the CAD solid)
     npm run build
-    node test/interact.mjs    # 39 click-through steps in headless Chromium
+    node test/interact.mjs    # 42 click-through steps in headless Chromium
     node test/viewer.mjs      # 22 checks of the claude.ai artifact build
 
 All must pass. Add a test for every new behavior and for every bug fixed. The two browser scripts need
@@ -170,6 +170,15 @@ confirmed. If the `gmsh` Python package is installed it also opens the STEP file
   plate, never in the wood. No S-style pickguard is built in: no published figures were found, so people draw one or
   load a file. The T-style plate's length, width, thickness and spacings are published; where the parts sit along it is
   assumed. Solder lugs, wires and an inserted plug are not in the fit numbers, and the screen says so.
+- 23 December 2026, with a sketch: the volute "is a complex, lofted shape. It is essentially a U-shaped line with the bottom of
+  the U representing the high spot on the volute and the upper arms of the U transitioning into the sides of the headstock", and it
+  "needs some 3D granular controls". His sketch, from the side: a ramp up from the neck, a sharp peak under the nut, a hollow cove
+  onto the headstock's back. Built as the "U ridge" (`ridgeSurface` in `neck.js`, `src/ui/VoluteView.jsx`), the start for new designs;
+  older designs keep the shape they had. Do not let the crest wander between the points of a cross-section, or its line goes ragged.
+- Same message: a pickguard "should also cut out around the body the same way and not run off", "move inward far enough to not sit
+  over the roundover at all with a margin", and in the horns "crop to their shape, minus any roundover": `flatTop` in `controls.js`.
+- Same message: "some sort of French curve like tools ... like construction line guides, only rounded shapes": the drafting curves
+  (`src/model/curves.js`; README). Guide lines only: they must never reach a file. No maker's French-curve set is copied.
 - The nut: he pointed out that "the fretboard designer already has a function to cut a nut slot", then
   asked (23 November 2026) to "read the nut from the Fretboard Designer file and draw it". Built: loading
   a Fretboard Designer build file stores `design.neck.nut` (thickness, a zero fret's gap, where the
@@ -268,7 +277,10 @@ reaches the strings (the Neck Angle Calculator's math), naming the pocket depth 
 checks that the neck, fretboard, strings and bridge agree; a line under the drawing with the key numbers
 and the first thing to fix.
 
-**Not built:** editing frets and inlays here, the fretboard's own cutting files (both stay in the Fretboard
+**Also built, 23 December 2026 (second round):** the U ridge volute with 3D handles; plates that follow the body's edge inside its
+roundover; drafting curves (circle, ellipse, straight edge, sweep, hook, S) that outlines can follow.
+
+**Not built:** drafting curves in the 3D volute view and the truss rod view, a side view drawn over a U ridge; editing frets and inlays here, the fretboard's own cutting files (both stay in the Fretboard
 Designer), side dots on the drawing, the fretboard's radius and inlays in the 3D picture, a carved top's
 rise in the bridge height check, tremolos, basses, set necks and angled pockets, fanned frets, left-handed bodies,
 carved tops, dragging tuner holes on the drawing, string paths to the tuners, the nut in the 3D picture, a truss rod channel with a curved
@@ -297,6 +309,9 @@ the saddle heights; LuthierXpert itself was never run (its website was read); th
 cloud session, not by the owner), but no toolpath or G-code has been made from one.
 
 **Waiting on the owner:**
+- The U ridge (23 December 2026): whether it matches his sketch, whether the 3D handles give him the control he wants, and his
+  numbers for its height, ramp and cove; the pickguard's margin (2 mm, assumed); whether the drafting curves feel like his
+  French curves, and which sizes or shapes he reaches for.
 - The four-part list (23 December 2026): whether the volute and heel now look right (his earlier designs keep their
   old 30 mm heel blend; new ones start at 45 mm); his tuners' post size and spacing; his rod's and adjuster's sizes;
   his own pots, switches, jack and pickguard thickness; whether the plate file and its layer names suit him.

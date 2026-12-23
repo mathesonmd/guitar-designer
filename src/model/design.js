@@ -1,11 +1,12 @@
 // The design document: everything a guitar design is made of, in millimeters.
 // Frame: x = 0 on the centerline (+x = treble side, as seen from the front with the neck up),
 // y = 0 on the scale line (exactly one scale length from the nut), +y toward the neck.
+import { cleanCurves } from './curves.js';
 import { makePart, makePlate, makeChannel } from './controls.js';
 import { PART_TYPES, TYPE_FOR_KIND } from '../data/controls.js';
 import { NECK_PRESETS } from '../data/necks.js';
 import { BINDING_START, BELLY_BLEND_START, EDGE_BEVEL_START, PURFLING_START } from '../data/parts.js';
-import { NECK_PROFILES, NECK_SHAPE_START, HEADSTOCK_START, HEADSTOCK_OUTLINE_START } from '../data/neckprofiles.js';
+import { NECK_PROFILES, NECK_SHAPE_START, HEADSTOCK_START, HEADSTOCK_OUTLINE_START, RIDGE_START } from '../data/neckprofiles.js';
 import { bellyParams } from './solid.js';
 import { TRUSS_START, cleanTruss, NUT_START, cleanNut } from './truss.js';
 import { BRIDGES } from '../data/bridges.js';
@@ -154,8 +155,9 @@ export function makeNeckBack(profile) {
 
 // The headstock: angled, with a volute, and an outline to redraw. `open` marks an outline whose two ends
 // are fixed (here, to the corners of the nut) with the points between them free.
+export const makeRidge = () => JSON.parse(JSON.stringify(RIDGE_START));
 export function makeHeadstock() {
-  return { on: true, ...HEADSTOCK_START, outline: { open: true, nodes: HEADSTOCK_OUTLINE_START.map((n) => ({ ...n })) } };
+  return { on: true, ...HEADSTOCK_START, ridge: makeRidge(), outline: { open: true, nodes: HEADSTOCK_OUTLINE_START.map((n) => ({ ...n })) } };
 }
 
 // A drawn side view to start from: the back's line as the volute's numbers give it now, as a handful of
@@ -290,6 +292,7 @@ export function defaultDesign() {
       regHoles: [],
     },
     ghosts: [],
+    curves: [], // drafting curves: guide lines to shape outlines against (model/curves.js)
     verified: {}, // neck numbers the user has confirmed on the real neck: { key: the value that was confirmed }
   };
 }
@@ -305,7 +308,10 @@ export function normalizeDesign(raw) {
   out.neck = { ...d.neck, ...(raw.neck || {}) };
   out.neck.back = { ...d.neck.back, ...((raw.neck || {}).back || {}) };
   const rawHead = (raw.neck || {}).head;
-  out.neck.head = { ...d.neck.head, ...(rawHead || {}) };
+  // (a headstock saved before volutes had a shape keeps the smooth one it was drawn with)
+  out.neck.head = { ...d.neck.head, ...(rawHead ? { voluteStyle: 'smooth', ...rawHead } : {}) };
+  const rr = rawHead && rawHead.ridge;
+  out.neck.head.ridge = { ...d.neck.head.ridge, ...(rr && Array.isArray(rr.points) && rr.points.length > 1 ? rr : {}) };
   if (!rawHead || !rawHead.outline || !Array.isArray(rawHead.outline.nodes) || rawHead.outline.nodes.length < 3) out.neck.head.outline = d.neck.head.outline;
   else out.neck.head.outline = { open: true, nodes: rawHead.outline.nodes };
   out.neck.truss = cleanTruss((raw.neck || {}).truss);
@@ -350,6 +356,7 @@ export function normalizeDesign(raw) {
   out.verified = raw.verified && typeof raw.verified === 'object' ? Object.fromEntries(Object.entries(raw.verified).filter(([, v]) => typeof v === 'number')) : {};
   if (!raw.outline || !Array.isArray(raw.outline.nodes) || raw.outline.nodes.length < 2) out.outline = d.outline;
   out.ghosts = Array.isArray(raw.ghosts) ? raw.ghosts : [];
+  out.curves = cleanCurves(raw.curves);
   out.units = raw.units === 'mm' ? 'mm' : 'in';
   // the pocket's sides follow the fretboard's edges; a design saved when the pocket was straight-sided has its
   // corners at the pocket a little off the new edges, so they are seated on them as it opens

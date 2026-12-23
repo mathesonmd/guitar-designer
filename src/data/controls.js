@@ -92,10 +92,11 @@ export const FOLLOW_BASIS = {
 };
 
 // Pickguards and control plates.
-export const PLATE_START = { thickness: 2.5, screwD: 3.5, inset: 5, gap: 0.5 };
+export const PLATE_START = { thickness: 2.5, screwD: 3.5, inset: 5, gap: 0.5, edge: 2 };
 export const PLATE_BASIS = {
   thickness: ['assumed', null, 'Pickguard sheet comes in several thicknesses: measure yours.'],
   screws: ['assumed', null, 'A starting layout, evenly spaced around the edge. Set the hole to your screws.'],
+  edge: ['assumed', null, 'How far the plate stops short of the body’s edge, or of its roundover, bevel or binding. A starting value with no source.'],
   gap: ['assumed', null, 'Air between the plate and the neck, and around each pickup.'],
 };
 // The T-style control plate: Fender publishes 6.27 x 1.26 x 0.05 in; StewMac's drawing gives screws 5-7/8 in apart and

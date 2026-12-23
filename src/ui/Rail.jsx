@@ -53,7 +53,7 @@ export default function Rail({ design, g, solid, findings, onGo, onVerify, show,
       </Acc>
 
       <Acc id="show" title="Show" hint="">
-        {[['ghost', 'Reference outlines'], ['neck', 'Neck, frets and strings'], ['hardware', 'Bridge and pickup bodies'], ['cavities', 'Cavities'], ['marks', 'Problem markers'], ['grid', 'Grid']].map(([k, label]) => (
+        {[['ghost', 'Reference outlines'], ['curves', 'Drafting curves'], ['neck', 'Neck, frets and strings'], ['hardware', 'Bridge and pickup bodies'], ['cavities', 'Cavities'], ['marks', 'Problem markers'], ['grid', 'Grid']].map(([k, label]) => (
           <div className="row" key={k}><Check checked={show[k]} onChange={(v) => setShow({ ...show, [k]: v })}>{label}</Check></div>
         ))}
         <p className="note">Dashed shapes are cut from the back. The red line is the scale line: one scale length from the nut.</p>

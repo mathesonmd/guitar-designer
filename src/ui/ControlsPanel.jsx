@@ -116,13 +116,15 @@ export default function ControlsPanel({ design, g, sel, setSel, change, onImport
           {p.screws.n > 0 && <Row label="Screw holes" htmlFor="pl-d"><Len id="pl-d" units={u} value={p.screws.d} min={0.5} max={10} onChange={(v) => set({ screws: { ...p.screws, d: v } })} /></Row>}
           <Row label=""><Check id="pl-pu" checked={p.pickups} onChange={(v) => set({ pickups: v })}>Cut openings for the pickups</Check></Row>
           <Row label=""><Check id="pl-br" checked={p.bridge} onChange={(v) => set({ bridge: v })}>Cut it away around the bridge</Check></Row>
+          <Row label=""><Check id="pl-body" checked={!!p.body} onChange={(v) => set({ body: v })}>Follow the edge of the body</Check></Row>
+          {p.body && <Row label={b && b.edge ? `Margin inside ${b.edge}` : 'Margin inside the body’s edge'} htmlFor="pl-edge" basis={badge(PLATE_BASIS.edge)}><Len id="pl-edge" units={u} value={p.edge} min={0} max={60} onChange={(v) => set({ edge: v })} /></Row>}
           <Row label="Air around pickups, neck, bridge" htmlFor="pl-gap" basis={badge(PLATE_BASIS.gap)}><Len id="pl-gap" units={u} value={p.gap} min={0} max={10} onChange={(v) => set({ gap: v })} /></Row>
           <div className="addrow">
             <button className="btn small" data-k="plate-reshape" onClick={() => { if (!free) change((d) => ({ ...d, plates: d.plates.map((q) => (q.id === p.id ? { ...q, shape: 'free', angle: 0, outline: pointsFor(b.outline, p.x, p.y) } : q)) })); setSel({ kind: 'outline', of: 'plate', id: p.id }); }}>Reshape its outline</button>
             {holes > 0 && <button className="btn small" data-k="plate-parts" onClick={() => change((d) => partsForHoles(d, p.id, newId))}>Put a part in each large hole</button>}
             {!rout && <button className="btn small" data-k="plate-rout" onClick={() => add('cavities', defaultFollow(p.id, newId('cv'), 'Control cavity', design.body.thickness), 'cavity')}>Rout the top to fit its parts</button>}
           </div>
-          <p className="note">Dragging the plate carries its parts along, and any rout that follows them. {b && b.clearsNeck ? 'It is cut away around the neck. ' : ''}{(p.holes || []).length ? `${p.holes.length} holes and ` : ''}{(p.cutouts || []).length ? `${p.cutouts.length} openings came with the file. ` : (p.holes || []).length ? 'no openings came with the file. ' : ''}It is saved as a pattern under Templates and as its own file under Save files for CNC.</p>
+          <p className="note">Dragging the plate carries its parts along, and any rout that follows them. {b && b.clearsNeck ? 'It is cut away around the neck. ' : ''}{b && b.cropped ? `Where it would run off the body it follows the body’s own shape, ${fmtLen(p.edge, u)} inside ${b.edge || 'its edge'}. ` : ''}{(p.holes || []).length ? `${p.holes.length} holes and ` : ''}{(p.cutouts || []).length ? `${p.cutouts.length} openings came with the file. ` : (p.holes || []).length ? 'no openings came with the file. ' : ''}It is saved as a pattern under Templates and as its own file under Save files for CNC.</p>
         </>);
       })}
       <div className="addrow">

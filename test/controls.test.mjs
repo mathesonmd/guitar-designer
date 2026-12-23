@@ -10,7 +10,7 @@ import { PART_TYPES } from '../src/data/controls.js';
 import { SOURCES } from '../src/data/sources.js';
 import * as C from '../src/model/controls.js';
 import { bbox, signedArea, pointInPoly, minDistPolys, circlePoly } from '../src/core/poly.js';
-import { intersect, regionArea } from '../src/core/clip.js';
+import { intersect, difference, regionArea } from '../src/core/clip.js';
 
 const near = (a, b, e, m) => assert.ok(Math.abs(a - b) <= e, `${m}: ${a} vs ${b}`);
 const tStyle = (x = 92, y = -40) => {
@@ -82,7 +82,7 @@ test('a pickguard is cut away around the neck and the bridge, opened for the pic
   for (const h of q.holes) { assert.ok(pointInPoly(h, q.outer)); assert.ok(minDistPolys([h], q.outer).d > h.d / 2, 'a hole keeps off the edge'); }
   assert.ok(titles({ ...d, plates: [{ ...p, bridge: false }] }).some((t) => /runs under the bridge/.test(t)));
   assert.ok(titles({ ...d, neck: { ...d.neck, heelStandProud: 1 }, plates: [{ ...p, x: p.x - 20, y: p.y + 40 }] }).some((t) => /The end of the fretboard hits the pickguard/.test(t)));
-  assert.ok(titles({ ...d, plates: [{ ...p, x: p.x + 60 }] }).some((t) => /hangs over the edge of the body/.test(t)));
+  assert.ok(titles({ ...d, plates: [{ ...p, x: p.x + 60, body: false }] }).some((t) => /hangs over the edge of the body/.test(t)));
 });
 
 test('a plate from a drawing file: its edge, holes and openings, a part for each hole, and its own files', () => {
@@ -135,4 +135,36 @@ test('a drawn rout keeps the shape it was turned from', () => {
   const d = tStyle(), g = derive(d), poly = g.cavities[0].poly, b = bbox(poly);
   const free = { ...d.cavities[0], shape: 'free', x: b.cx, y: b.cy, depth: 35, outline: C.pointsFor(poly, b.cx, b.cy) };
   near(Math.abs(signedArea(C.cavityShape(d, free))), Math.abs(signedArea(poly)), Math.abs(signedArea(poly)) * 0.005, 'area');
+});
+
+// His words (23 December 2026): the pickguard "should also cut out around the body the same way and not run off. And if
+// you specify a body roundover, it should move inward far enough to not sit over the roundover at all with a margin. If
+// you drag it up into the horns, it should crop to their shape, minus any roundover."
+test('a pickguard follows the body: clear of the edge, its roundover, bevel, binding and arm bevel by the margin, horns included', () => {
+  const d0 = defaultDesign(), p = { ...C.plateAround(d0, 'pg'), edge: 2 };
+  const at = (dx, dy, patch = {}, q = {}) => { const d = { ...d0, ...patch, body: { ...d0.body, ...(patch.body || {}) }, plates: [{ ...p, ...q, x: p.x + dx, y: p.y + dy }] }; return { d, g: derive(d, { tol: 0.01 }) }; };
+  // the least distance from the plate's edge to the body's, over a plate that is all inside it
+  const clear = (g) => { const P = g.plates[0]; assert.ok(regionArea(difference(P.outer, g.outline)) < 1e-6, 'nothing past the body'); return minDistPolys(P.outer, g.outline).d; };
+  for (const [name, dx, dy] of [['over the treble side', 60, 0], ['up into the treble horn', 45, 90], ['up into the bass horn', -60, 90], ['off the tail', 0, -160]]) {
+    for (const r of [0, 3.175, 12.7]) {
+      const { g } = at(dx, dy, { body: { roundTopOn: r > 0, roundTop: r } });
+      assert.ok(g.plates[0].cropped, name); assert.ok(Math.abs(clear(g) - (r + 2)) < 0.03, `${name}, ${r} mm roundover: ${clear(g).toFixed(3)} mm in from the edge`);
+      for (const h of g.plates[0].holes.filter((q) => q.what === 'Screw')) assert.ok(minDistPolys([h], g.outline).d > r + 2 + h.d / 2, 'screws follow the new edge');
+    }
+  }
+  const bound = at(60, 0, { body: { binding: { ...d0.body.binding, on: true, width: 1.5, depth: 6 } } });
+  assert.ok(Math.abs(clear(bound.g) - 3.5) < 0.03, 'inside the binding');
+  const bev = at(60, 0, { body: { edgeBevel: { ...d0.body.edgeBevel, on: true, width: 10, drop: 6 } } });
+  assert.ok(regionArea(difference(bev.g.plates[0].outer, bev.g.bevelEdge.innerPoly)) < 1e-6 && Math.abs(minDistPolys(bev.g.plates[0].outer, bev.g.bevelEdge.innerPoly).d - 2) < 0.03, 'inside the edge bevel');
+  const arm = { on: true, x1: 40, y1: 30, x2: 90, y2: -120, drop: 10, roll: 1, blend: 0, bounded: false, fade: 0 }, l = Math.hypot(50, 150);
+  const slope = at(60, 0, { contours: { ...d0.contours, arm } });
+  // (the body's middle is on the other side of the line, so every point keeps the margin back from it)
+  const side = (q) => ((q.x - 40) * 150 + (q.y - 30) * 50) / l, home = Math.sign(side(slope.g.centroid));
+  assert.ok(Math.abs(Math.min(...slope.g.plates[0].outer.map((q) => home * side(q))) - 2) < 0.03, 'short of the arm bevel');
+  // where it was already inside, it is the shape that was drawn; and switched off, it is told on instead
+  const small = at(0, 0, {}, { shape: 'rect', w: 30, h: 30, x: 0, y: 0 }); small.d.plates[0].x = 0; small.d.plates[0].y = -60;
+  assert.equal(derive(small.d).plates[0].cropped, false);
+  assert.ok(titles(at(60, 0, {}, { body: false }).d).some((t) => /hangs over the edge of the body/.test(t)));
+  assert.ok(!titles(at(60, 0).d).some((t) => /hangs over the edge/.test(t)));
+  assert.equal(C.makePlate('x').body, true);
 });

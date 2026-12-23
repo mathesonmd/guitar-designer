@@ -12,7 +12,7 @@ import { buildTruss, buildNut } from './truss.js';
 import { buildFretboard } from './fretboard.js';
 import { buildFit } from './fit.js';
 import { PICKUPS } from '../data/pickups.js';
-import { buildPlates, cavityShape, cavityDepth, channelPoly, openings, partType, footprint, followed } from './controls.js';
+import { flatTop, buildPlates, cavityShape, cavityDepth, channelPoly, openings, partType, footprint, followed } from './controls.js';
 
 export function derive(design, { tol = 0.02 } = {}) {
   const outline = outlinePolygon(design.outline, tol);
@@ -166,6 +166,7 @@ export function derive(design, { tol = 0.02 } = {}) {
     heelToScale: heelY,
   };
   out.channels = channels;
+  out.flat = design.plates && design.plates.length ? flatTop(design, out, tol) : null;
   out.plates = buildPlates(design, out, tol);
   out.parts = design.controls.map((c) => ({ id: c.id, part: c, foot: footprint(c, 0, tol), ...openings(c, tol) }));
   out.neck = buildNeck(design, out);

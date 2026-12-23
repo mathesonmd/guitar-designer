@@ -23,6 +23,9 @@ const onCurve = (g, name) => {
   }
 };
 
+// (new designs start with the ridge volute, tested in ridge.test.mjs; these tests are about the smooth swell)
+const swellDesign = () => { const d = defaultDesign(); d.neck.head.voluteStyle = 'smooth'; return d; };
+
 let oc;
 before(async () => { oc = await start(); rc.setOC(oc); });
 const pct = (a, b) => Math.abs(a / b - 1) * 100;
@@ -70,13 +73,13 @@ test('neck CAD solid: sound, and the same volume as its cross-sections give, for
   const cases = Object.keys(NECK_PROFILES).map((k) => [k, { t1: NECK_PROFILES[k].t1, t12: NECK_PROFILES[k].t12 }]).concat([['fuller shoulders', { fullness: 3 }], ['slimmer shoulders', { fullness: 1.6 }], ['short blend', { blend: 12 }], ['long blend', { blend: 80 }], ['thick fretboard', { board: 8 }]]);
   let last = 0;
   for (const [name, back] of cases) {
-    const d = defaultDesign(); d.neck.head.on = false; d.neck.back = { ...d.neck.back, ...back };
+    const d = swellDesign(); d.neck.head.on = false; d.neck.back = { ...d.neck.back, ...back };
     const n = derive(d, { tol: 0.005 }).neck, r = buildNeckSolid(rc, oc, n, { expectVolume: n.volume });
     assert.equal(r.valid, true, name);
     assert.ok(pct(r.volume, n.volume) < 0.3, `${name}: volume differs by ${pct(r.volume, n.volume).toFixed(3)}%`);
     last = n.volume;
   }
-  const plain = defaultDesign(); plain.neck.head.on = false;
+  const plain = swellDesign(); plain.neck.head.on = false;
   const n = derive(plain, { tol: 0.005 }).neck;
   assert.throws(() => buildNeckSolid(rc, oc, n, { expectVolume: n.volume * 1.05 }), /did not come out right, so it was not saved/);
   assert.ok(last > 250000 && last < 450000, 'a believable amount of wood');
@@ -84,7 +87,7 @@ test('neck CAD solid: sound, and the same volume as its cross-sections give, for
 
 // ---- the angled headstock and the volute ----
 test('headstock: a slab tilted back from the nut, its outline at true shape with both ends on the corners of the nut', () => {
-  const d = defaultDesign(), nk = d.neck;
+  const d = swellDesign(), nk = d.neck;
   nk.head.outline.nodes[0].x = -99; nk.head.outline.nodes[0].y = 7; // wherever the ends are stored, they are drawn on the nut's corners
   const g = derive(d, { tol: 0.005 }), n = g.neck, h = n.head;
   assert.ok(Math.abs(h.nodes[0].x + nk.nutWidth / 2) < 1e-9 && h.nodes[0].y === 0 && Math.abs(h.nodes[h.nodes.length - 1].x - nk.nutWidth / 2) < 1e-9);
@@ -97,7 +100,7 @@ test('headstock: a slab tilted back from the nut, its outline at true shape with
 });
 
 test('neck into headstock: one continuous back that starts as the neck\'s own end and finishes as the flat of the headstock', () => {
-  const d = defaultDesign(), g = derive(d, { tol: 0.005 }), n = g.neck, h = n.head, S = h.sections;
+  const d = swellDesign(), g = derive(d, { tol: 0.005 }), n = g.neck, h = n.head, S = h.sections;
   assert.ok(h.reach === 45 && Math.abs(h.behind - 15) < 1e-9, 'the starting transition length, and the turn starting a third of it behind the nut');
   // at the nut it is the shaft's last cross-section, point for point
   const nut = n.sections[0];
@@ -133,7 +136,7 @@ test('neck into headstock: one continuous back that starts as the neck\'s own en
 });
 
 test('volute: a mound on the crown of the back, highest under the nut, gone at the neck\'s edges, with its own length each side', () => {
-  const make = (change) => { const d = defaultDesign(); d.neck.head = { ...d.neck.head, ...change }; return derive(d, { tol: 0.005 }); };
+  const make = (change) => { const d = swellDesign(); d.neck.head = { ...d.neck.head, ...change }; return derive(d, { tol: 0.005 }); };
   const g = make({}), n = g.neck, h = n.head, none = make({ voluteHeight: 0 }).neck, peak = make({ voluteStyle: 'peak' }).neck;
   assert.ok(h.rise === 4 && h.run === 40 && h.fall === 25, 'starting values: 4 mm high, 40 mm toward the heel, 25 mm toward the headstock');
   // across the neck under the nut: full height on the crown, nothing at the edges, and it arrives there level
@@ -156,7 +159,7 @@ test('volute: a mound on the crown of the back, highest under the nut, gone at t
   assert.ok(Math.abs(tip(n)) < 0.1 && tip(peak) > 5, 'smooth has no point, peaked has one');
   assert.ok(Math.abs(peak.head.bump(0, 0) - 4) < 1e-12 && peak.head.bump(0, 1) === 0 && peak.head.bump(1, 0) === 0 && peak.head.bump(0.5, 0) < h.bump(0.5, 0), 'the peaked one is as high, ends in the same place, and is slimmer on the way');
   // a height of 0 leaves the neck exactly as it is without one
-  const off = defaultDesign(); off.neck.head.on = false;
+  const off = swellDesign(); off.neck.head.on = false;
   const bare = derive(off, { tol: 0.005 }).neck;
   assert.ok(Math.abs(none.at(g.nutY - 40).depth - bare.at(g.nutY - 40).depth) < 1e-9 && none.head.bump(0, 0) === 0);
 });
@@ -167,7 +170,7 @@ test('volute: a mound on the crown of the back, highest under the nut, gone at t
 const inlineHead = () => [[-21, 0, 0, 0, 0, 6, 'c'], [-26, 22, 1, -8, -3, 8, 's'], [-33, 55, -1, -14, 2, 18, 's'], [-6, 125, -12, -26, 10, 22, 's'], [30, 176, -14, 2, 8, -1, 's'], [46, 164, -6, 4, 2, -6, 's'], [37, 110, 2, 18, 0, -22, 's'], [21, 40, 2, 18, -2, -14, 's'], [21, 0, 0, 8, 0, 0, 'c']].map(([x, y, ix, iy, ox, oy, k]) => ({ x, y, ix, iy, ox, oy, k }));
 test('the back runs into the heel with no fold and no step, staying round until just before it meets the body', () => {
   for (const blend of [30, 45, 90]) for (const fullness of [2, 2.8]) {
-    const d = defaultDesign(); d.neck.back = { ...d.neck.back, blend, fullness };
+    const d = swellDesign(); d.neck.back = { ...d.neck.back, blend, fullness };
     const n = derive(d, { tol: 0.005 }).neck, S = n.sections.filter((q) => q.y <= n.shaftEnd + blend + 1), m = S[0].p3.length;
     // no fold: every point moves a little between neighboring sections (the old shape threw points from the sides to the bottom in the last millimeter)
     let far = 0; for (let i = 1; i < S.length; i++) for (let j = 0; j < m; j++) far = Math.max(far, Math.hypot(S[i].p3[j][0] - S[i - 1].p3[j][0], S[i].p3[j][2] - S[i - 1].p3[j][2]) / Math.abs(S[i].y - S[i - 1].y));
@@ -180,7 +183,7 @@ test('the back runs into the heel with no fold and no step, staying round until 
 });
 
 test('the volute is a wide swell with a U-shaped foot, its shoulders fill out with it, and nothing marks the nut line', () => {
-  const make = (head, back = {}) => { const d = defaultDesign(); d.neck.head = { ...d.neck.head, ...head }; d.neck.back = { ...d.neck.back, ...back }; return derive(d, { tol: 0.005 }); };
+  const make = (head, back = {}) => { const d = swellDesign(); d.neck.head = { ...d.neck.head, ...head }; d.neck.back = { ...d.neck.back, ...back }; return derive(d, { tol: 0.005 }); };
   const g = make({}), h = g.neck.head;
   // half its height still stands over 80% of the neck's width, and over whatever share is asked for
   assert.ok(Math.abs(h.bump(0, 0.8) - 2) < 1e-9 && h.bump(0, 0.5) > 3.4, 'the starting volute holds half its height out to 80% of the width');
@@ -207,7 +210,7 @@ test('the volute is a wide swell with a U-shaped foot, its shoulders fill out wi
 });
 
 test('headstock CAD solid: sound, and the same volume as its cross-sections give, for a range of angles, volutes and outlines', () => {
-  const off = defaultDesign(); off.neck.head.on = false;
+  const off = swellDesign(); off.neck.head.on = false;
   const bare = derive(off, { tol: 0.005 }).neck.volume;
   const cases = [['starting headstock', {}], ['peaked volute', { voluteStyle: 'peak' }], ['17 degrees', { angle: 17 }], ['10 degrees, thinner', { angle: 10, thickness: 13 }], ['no volute', { voluteHeight: 0 }], ['big peaked volute', { voluteHeight: 8, voluteLength: 60, voluteAhead: 45, voluteStyle: 'peak' }],
     ['25 degrees, short transition', { angle: 25, transition: 20 }], ['long transition, thick', { transition: 80, thickness: 19 }], ['a transition that ends exactly on an outline point', { transition: 38 }],
@@ -219,7 +222,7 @@ test('headstock CAD solid: sound, and the same volume as its cross-sections give
     ['round tongue', { voluteStyle: 'tongue', voluteHeight: 2, voluteLength: 28 }], ['pointed tongue, narrow cove', { voluteStyle: 'tongue', tongueTip: 'point', voluteHeight: 3, voluteLength: 35, tongueCove: 4 }], ['level tongue, wide cove', { voluteStyle: 'tongue', voluteHeight: 0, voluteLength: 20, tongueCove: 14 }],
     ['lopsided outline', (d) => { const ns = d.neck.head.outline.nodes; ns[2] = { ...ns[2], x: -55, y: 120 }; ns[4] = { ...ns[4], x: 15, y: 210 }; }]];
   for (const [name, change] of cases) {
-    const d = defaultDesign();
+    const d = swellDesign();
     if (typeof change === 'function') change(d); else d.neck.head = { ...d.neck.head, ...change };
     const n = derive(d, { tol: 0.005 }).neck, r = buildNeckSolid(rc, oc, n, { expectVolume: n.volume });
     assert.equal(r.valid, true, name);
@@ -232,7 +235,7 @@ test('headstock CAD solid: sound, and the same volume as its cross-sections give
 
 test('the saved neck is the shape the 3D view draws: one surface within 0.4 mm of the cross-sections, a flat headstock back, level tops', () => {
   for (const [name, change] of [['smooth volute', {}], ['peaked volute', { voluteStyle: 'peak' }], ['25 degrees, short transition', { angle: 25, transition: 20 }], ['tongue', { voluteStyle: 'tongue', voluteHeight: 2, voluteLength: 28 }], ['flat headstock', { kind: 'flat' }]]) {
-    const d = defaultDesign(); d.neck.head = { ...d.neck.head, ...change };
+    const d = swellDesign(); d.neck.head = { ...d.neck.head, ...change };
     const g = derive(d, { tol: 0.005 }), n = g.neck, h = n.head, r = buildNeckSolid(rc, oc, n, { expectVolume: n.volume });
     const { vertices: V } = r.shape.mesh({ tolerance: 0.05, angularTolerance: 0.3 });
     // (a tongue's edge moves sideways quickly as it spreads, so it is compared against sections five times closer together)
@@ -262,8 +265,8 @@ test('the saved neck is the shape the 3D view draws: one surface within 0.4 mm o
 });
 
 test('tongue: the headstock\'s flat carried down the neck to a tip, level across, with a crisp edge and a cove into the neck\'s round back', () => {
-  const make = (change) => { const d = defaultDesign(); d.neck.head = { ...d.neck.head, voluteStyle: 'tongue', voluteHeight: 2, voluteLength: 28, ...change }; return derive(d, { tol: 0.005 }); };
-  const g = make({}), n = g.neck, h = n.head, t = h.tongue, nutHalf = defaultDesign().neck.nutWidth / 2;
+  const make = (change) => { const d = swellDesign(); d.neck.head = { ...d.neck.head, voluteStyle: 'tongue', voluteHeight: 2, voluteLength: 28, ...change }; return derive(d, { tol: 0.005 }); };
+  const g = make({}), n = g.neck, h = n.head, t = h.tongue, nutHalf = swellDesign().neck.nutWidth / 2;
   assert.ok(t && t.tip === -28 && t.cove === 8 && !t.pointed, 'tip 28 mm behind the nut, the starting cove, a round tip');
   // its outline: nothing before the tip, four fifths of the nut's width at the nut, the headstock's full width soon after
   assert.ok(t.halfOf(-28, 1) === 0 && t.halfOf(-40, 1) === 0 && Math.abs(t.halfOf(0, 1) - 0.8 * nutHalf) < 1e-9 && Math.abs(t.halfOf(0, -1) - 0.8 * nutHalf) < 1e-9);
@@ -297,7 +300,7 @@ test('tongue: the headstock\'s flat carried down the neck to a tip, level across
   const level = make({ voluteHeight: 0 }).neck;
   assert.ok(Math.abs(level.at(g.nutY - 10).depth - bare.depth) < 1e-9 && level.head.tongue);
   // an older file's volute settings still open as they were
-  assert.equal(normalizeDesign({ schema: 'blackchapel.guitar/v1', outline: defaultDesign().outline, neck: { scale: 647.7, head: { on: true, angle: 14, thickness: 15, voluteHeight: 4, voluteLength: 40, voluteStyle: 'peak', transition: 45 } } }).neck.head.tongueCove, 8);
+  assert.equal(normalizeDesign({ schema: 'blackchapel.guitar/v1', outline: swellDesign().outline, neck: { scale: 647.7, head: { on: true, angle: 14, thickness: 15, voluteHeight: 4, voluteLength: 40, voluteStyle: 'peak', transition: 45 } } }).neck.head.tongueCove, 8);
 });
 
 test('side view drawn: a smooth line through the points, level where it leaves and rejoins the plain back, sharp only at a corner', () => {
@@ -320,7 +323,7 @@ test('side view drawn: a smooth line through the points, level where it leaves a
 });
 
 test('side view drawn: it takes the place of the volute\'s numbers, starts close to them, and reshapes the neck', () => {
-  const d = defaultDesign(), plain = derive(d, { tol: 0.005 }), ph = plain.neck.head;
+  const d = swellDesign(), plain = derive(d, { tol: 0.005 }), ph = plain.neck.head;
   const start = makeSideLine(ph);
   assert.deepEqual(start.map((p) => [p.s, p.out]), [[-40, 0], [-20, 2.25], [0, 4], [12.5, 2.25], [25, 0]], 'five points to start from, taken from the volute as it is');
   d.neck.head.side = { on: true, points: start };
@@ -334,14 +337,14 @@ test('side view drawn: it takes the place of the volute\'s numbers, starts close
   assert.ok(h.swell(0, 1) === 0 && h.swell(0, 0.99) < 0.02 && Math.abs(h.swell(0, 0) - 4) < 1e-9);
   assert.ok(h.swell(-39, 0) > 0 && h.swell(-39, 0.4) === 0 && h.swell(-20, 0.4) > 0, 'the foot reaches farthest down the neck on the centerline');
   // a line that is lopsided about its highest point still gives a surface with no step where its two sides meet
-  const lop = defaultDesign(); lop.neck.head.side = { on: true, points: [{ s: -70, out: 0 }, { s: -30, out: 2 }, { s: -3, out: 5 }, { s: 9, out: 2.5 }, { s: 22, out: 0 }] };
+  const lop = swellDesign(); lop.neck.head.side = { on: true, points: [{ s: -70, out: 0 }, { s: -30, out: 2 }, { s: -3, out: 5 }, { s: 9, out: 2.5 }, { s: 22, out: 0 }] };
   const lh = derive(lop, { tol: 0.005 }).neck.head;
   for (const across of [0.1, 0.3, 0.6, 0.9]) assert.ok(Math.abs(lh.swell(-3.001, across) - lh.swell(-2.999, across)) < 0.01, `no step across the highest point, ${across} of the way to the edge`);
   for (let sv = -70; sv <= 22; sv += 1) assert.ok(Math.abs(lh.swell(sv, 0) - lh.side.out(sv)) < 1e-9, 'on the centerline it is the drawn line');
   onCurve(derive(lop, { tol: 0.005 }), 'lopsided drawn line'); onCurve(g, 'drawn from the numbers');
-  const steep = defaultDesign(); steep.neck.head = { ...steep.neck.head, angle: 20, side: { on: true, points: [{ s: -50, out: 0 }, { s: -10, out: 6, ho: [12, 3] }, { s: 8, out: 5, k: 'c' }, { s: 30, out: 0 }] } };
+  const steep = swellDesign(); steep.neck.head = { ...steep.neck.head, angle: 20, side: { on: true, points: [{ s: -50, out: 0 }, { s: -10, out: 6, ho: [12, 3] }, { s: 8, out: 5, k: 'c' }, { s: 30, out: 0 }] } };
   onCurve(derive(steep, { tol: 0.005 }), 'a steep headstock with hand-set handles');
-  const lvl = defaultDesign(); lvl.neck.head = { ...lvl.neck.head, kind: 'flat', side: { on: true, points: [{ s: -40, out: 0 }, { s: 0, out: 3 }, { s: 20, out: 0 }] } };
+  const lvl = swellDesign(); lvl.neck.head = { ...lvl.neck.head, kind: 'flat', side: { on: true, points: [{ s: -40, out: 0 }, { s: 0, out: 3 }, { s: 20, out: 0 }] } };
   onCurve(derive(lvl, { tol: 0.005 }), 'a flat headstock');
   assert.ok(lh.swell(-3, 1) === 0 && lh.swell(-60, 0.7) === 0 && lh.swell(15, 0.9) === 0);
   d.neck.head.side = { on: true, points: [{ s: -60, out: 0 }, { s: -25, out: 5 }, { s: 0, out: 4 }, { s: 12.5, out: 2.25 }, { s: 25, out: 0 }] };
@@ -354,7 +357,7 @@ test('side view drawn: it takes the place of the volute\'s numbers, starts close
   const off = derive(d, { tol: 0.005 }).neck;
   assert.ok(!off.head.side && Math.abs(off.at(g.nutY - 20).depth - plain.neck.at(g.nutY - 20).depth) < 1e-12 && d.neck.head.side.points.length === 5);
   // a tongue: the drawn line is the height of its flat, and its first point is the tip
-  const t = defaultDesign(); t.neck.head = { ...t.neck.head, voluteStyle: 'tongue', voluteHeight: 2, voluteLength: 28 };
+  const t = swellDesign(); t.neck.head = { ...t.neck.head, voluteStyle: 'tongue', voluteHeight: 2, voluteLength: 28 };
   const ts = makeSideLine(derive(t, { tol: 0.005 }).neck.head);
   const tEnd = derive(t, { tol: 0.005 }).neck.head.lineEnd; // where the last leaning section's centerline meets the back: a drawn line ends by there
   assert.ok(Math.abs(tEnd - (45 * Math.cos(14 * Math.PI / 180) - 15 * Math.sin(14 * Math.PI / 180) - 1)) < 1e-9);
@@ -362,7 +365,7 @@ test('side view drawn: it takes the place of the volute\'s numbers, starts close
   t.neck.head.side = { on: true, points: [{ s: -35, out: 1 }, { s: 0, out: 3 }, { s: 43, out: 0 }] };
   const tn = derive(t, { tol: 0.005 }).neck;
   onCurve(derive(t, { tol: 0.005 }), 'a tongue with its side view drawn');
-  assert.ok(tn.head.swell(-60, 0) === 0 && Math.abs(tn.at(tn.nutY - 60).depth - derive(defaultDesign(), { tol: 0.005 }).neck.at(tn.nutY - 60).depth + 0) < 1e-9, 'behind the tongue\'s tip and its cove the neck is untouched');
+  assert.ok(tn.head.swell(-60, 0) === 0 && Math.abs(tn.at(tn.nutY - 60).depth - derive(swellDesign(), { tol: 0.005 }).neck.at(tn.nutY - 60).depth + 0) < 1e-9, 'behind the tongue\'s tip and its cove the neck is untouched');
   assert.ok(tn.head.tongue.tip === -35 && Math.abs(tn.head.tongue.proud(-35) - 1) < 1e-12 && Math.abs(tn.head.tongue.proud(0) - 3) < 1e-12 && tn.head.tongue.proud(43) === 0);
   // an older file has no drawn side view
   assert.deepEqual(normalizeDesign({ schema: 'blackchapel.guitar/v1', outline: d.outline, neck: { scale: 647.7, head: { on: true, angle: 14 } } }).neck.head.side, { on: false, points: [] });
@@ -384,7 +387,7 @@ test('tongue outline drawn: half the width at each place, from a round or pointe
   for (let s = -30; s < -14; s += 0.25) assert.ok(line.half(s + 0.25) > line.half(s) - 1e-9, 'the round tip widens steadily');
   assert.equal(tongueOutline([{ s: -10, w: 0 }]), null);
   // in the neck: the drawn outline sets the tip and the width, and past its last point the tongue spreads to full width
-  const d = defaultDesign(); d.neck.head = { ...d.neck.head, voluteStyle: 'tongue', voluteHeight: 2, voluteLength: 28 };
+  const d = swellDesign(); d.neck.head = { ...d.neck.head, voluteStyle: 'tongue', voluteHeight: 2, voluteLength: 28 };
   const start = makeTongueLine(derive(d, { tol: 0.005 }).neck.head);
   assert.deepEqual(start.map((p) => [p.s, p.k]), [[-28, 's'], [-14, 's'], [0, 's']]); assert.ok(start[0].w === 0 && Math.abs(start[2].w - 0.8 * d.neck.nutWidth / 2) < 0.01);
   d.neck.head.tongueLine = { on: true, points: [{ s: -22, w: 0 }, { s: -12, w: 12 }, { s: 0, w: 13 }, { s: 12, w: 13 }] };
@@ -399,7 +402,7 @@ test('tongue outline drawn: half the width at each place, from a round or pointe
 });
 
 test('flat headstock: level with the neck, its face stepped down, a scoop from the nut, and the back curving down to meet it', () => {
-  const d = defaultDesign(); d.neck.head = { ...d.neck.head, kind: 'flat', voluteHeight: 0 };
+  const d = swellDesign(); d.neck.head = { ...d.neck.head, kind: 'flat', voluteHeight: 0 };
   const g = derive(d, { tol: 0.005 }), n = g.neck, h = n.head, S = h.sections;
   assert.ok(h.level && h.ang === 0 && h.sin === 0 && h.cos === 1 && h.drop === 5 && h.scoop === 22 && h.reach === 45, 'starting values: face 5 mm down, scoop 22 mm');
   // the face: at the neck's top at the nut, 5 mm down from the end of the scoop on, and level from there
@@ -419,7 +422,7 @@ test('flat headstock: level with the neck, its face stepped down, a scoop from t
   d.neck.head = { ...d.neck.head, scoop: 50, transition: 30 };
   assert.equal(derive(d, { tol: 0.005 }).neck.head.reach, 55);
   // an angled headstock has no drop and no scoop, and an older file opens as angled
-  const a = derive(defaultDesign(), { tol: 0.005 }).neck.head;
+  const a = derive(swellDesign(), { tol: 0.005 }).neck.head;
   assert.ok(!a.level && a.drop === 0 && a.scoop === 0);
   assert.equal(normalizeDesign({ schema: 'blackchapel.guitar/v1', outline: d.outline, neck: { scale: 647.7, head: { on: true, angle: 14 } } }).neck.head.kind, 'angled');
 });
@@ -463,13 +466,13 @@ test('drawn lines have handles: a point\'s own handles set the direction and rea
   const tp = tongueOutline([{ s: -30, w: 0, ho: [6, 2] }, { s: -14, w: 12 }, { s: 0, w: 16 }]);
   assert.ok(tp.round === false && tp.half(-29.9) < 0.1 && Math.abs(tp.half(-14) - 12) < 1e-9);
   // and it reshapes the neck
-  const d = defaultDesign(); d.neck.head.side = { on: true, points: own.points.map((p) => stored(p, 'out')) };
+  const d = swellDesign(); d.neck.head.side = { on: true, points: own.points.map((p) => stored(p, 'out')) };
   const h = derive(d, { tol: 0.005 }).neck.head;
   assert.ok(Math.abs(h.swell(4, 0) - own.out(4)) < 1e-9 && h.side.points[2].ho[0] === 8);
 });
 
 test('tuner holes: rows on straight lines, placed on either kind of headstock, with the wood left outside each', () => {
-  const d = defaultDesign();
+  const d = swellDesign();
   assert.deepEqual(derive(d, { tol: 0.005 }).neck.head.tuners, [], 'none until a layout is chosen');
   d.neck.head.tuners = { ...d.neck.head.tuners, layout: '3+3' };
   const g = derive(d, { tol: 0.005 }), h = g.neck.head, t = h.tuners;
@@ -492,7 +495,7 @@ test('tuner holes: rows on straight lines, placed on either kind of headstock, w
 // treble side of the posts (tuners on the bass side), and it is all mirrored with the tuners on the treble side.
 test('six in a line: every string runs straight from its saddle, across the nut, to the right side of its post', () => {
   for (const kind of ['flat', 'angled']) for (const side of ['bass', 'treble']) for (const post of [6, 6.35, 10]) for (const bridge of ['hipshot', 'tom']) {
-    const d = defaultDesign(); d.neck.head = { ...d.neck.head, kind, tuners: { ...d.neck.head.tuners, layout: '6', side, first: 32, pitch: 25, post } }; d.bridge = { ...d.bridge, type: bridge };
+    const d = swellDesign(); d.neck.head = { ...d.neck.head, kind, tuners: { ...d.neck.head.tuners, layout: '6', side, first: 32, pitch: 25, post } }; d.bridge = { ...d.bridge, type: bridge };
     const g = derive(d, { tol: 0.005 }), h = g.neck.head, t = h.tuners, s = side === 'bass' ? 1 : -1;
     assert.deepEqual(t.map((q) => q.string), side === 'bass' ? [0, 1, 2, 3, 4, 5] : [5, 4, 3, 2, 1, 0], 'the string nearest the tuners goes to the post nearest the nut');
     for (const q of t) {
@@ -509,7 +512,7 @@ test('six in a line: every string runs straight from its saddle, across the nut,
     assert.ok(o.open && o.nodes[0].x < 0 && o.nodes[o.nodes.length - 1].x > 0);
   }
   // the two distances from the centerline take over when lining up is switched off; three a side lines up only when asked
-  const d = defaultDesign(); d.neck.head.tuners = { ...d.neck.head.tuners, layout: '6', align: false, inFirst: 8, inLast: 26, first: 32, pitch: 25 };
+  const d = swellDesign(); d.neck.head.tuners = { ...d.neck.head.tuners, layout: '6', align: false, inFirst: 8, inLast: 26, first: 32, pitch: 25 };
   const t = derive(d).neck.head.tuners; assert.ok(Math.abs(t[0].x + 8) < 1e-9 && Math.abs(t[5].x + 26) < 1e-9 && t[5].bend > 5);
   d.neck.head.tuners = { ...d.neck.head.tuners, layout: '3+3', align: undefined }; assert.ok(Math.abs(derive(d).neck.head.tuners[0].x + 8) < 1e-9);
   d.neck.head.tuners.align = true; assert.ok(derive(d).neck.head.tuners.every((q) => q.bend < 1e-9 && q.aligned));

@@ -171,10 +171,13 @@ export function runChecks(design, g, solid) {
   }
   for (const p of g.plates) {
     const past = difference(p.outer, g.outline);
-    if (regionArea(past) > 0.05) out.push({ level: 'warn', ref: p.id, at: past[0].outer[0], title: `${p.name} hangs over the edge of the body`, detail: 'Move it in or reshape it.' });
+    if (regionArea(past) > 0.05) out.push({ level: 'warn', ref: p.id, at: past[0].outer[0], title: `${p.name} hangs over the edge of the body`, detail: 'Move it in or reshape it, or switch on “Follow the edge of the body” for it.' });
+    const torn = p.holes.filter((h) => !pointInPoly(h, p.outer) || distToPoly(h, p.outer).d < h.d / 2 + 0.5);
+    if (p.cropped && torn.length) out.push({ level: 'warn', ref: p.id, at: torn[0], title: `${torn.length === 1 ? 'A hole' : `${torn.length} holes`} of the ${p.name.toLowerCase()} ${torn.length === 1 ? 'is' : 'are'} off its edge`, detail: 'The plate is cut back to follow the body, and that is where the hole was. Move the plate or the part.' });
+    if (!p.cropped && g.flat && regionArea(difference(p.outer, g.flat.polys)) > 0.05 && !(regionArea(past) > 0.05)) out.push({ level: 'warn', ref: p.id, title: `${p.name} sits over ${g.flat.edge}`, detail: 'It would stand off the wood there. Move it in, or switch on “Follow the edge of the body” for it.' });
     const loose = p.holes.filter((h) => h.what === 'Screw' && topCuts.some((c) => pointInPoly(h, c.poly)));
     if (loose.length) out.push({ level: 'warn', ref: p.id, at: loose[0], title: `${loose.length === 1 ? 'A screw of' : `${loose.length} screws of`} the ${p.name.toLowerCase()} ${loose.length === 1 ? 'lands' : 'land'} over a rout`, detail: 'There is no wood under it to hold. Change the number of screws or how far in they sit, or move the rout.' });
-    if (p.lost > 20) out.push({ level: 'warn', ref: p.id, title: `${p.name} is cut in two`, detail: 'The neck or the bridge cuts a piece right off it. Only the larger piece is drawn and saved. Reshape its outline.' });
+    if (p.lost > 20) out.push({ level: 'warn', ref: p.id, title: `${p.name} is cut in two`, detail: 'The neck, the bridge or the edge of the body cuts a piece right off it. Only the larger piece is drawn and saved. Reshape its outline.' });
     if (!p.clearsBridge && g.bridge.outlines.some((o) => regionArea(intersect(o, p.outer)) > 1)) out.push({ level: 'note', ref: p.id, title: `${p.name} runs under the bridge`, detail: `The bridge would sit ${L(p.thickness)} higher there. Reshape the plate, or switch on “Cut it away around the bridge”.` });
     if (nk.heelStandProud < p.thickness && regionArea(intersect(g.fretboard, p.outer)) > 1) out.push({ level: 'warn', ref: p.id, title: `The end of the fretboard hits the ${p.name.toLowerCase()}`, detail: `It hangs ${L(nk.heelStandProud)} above the body and the plate is ${L(p.thickness)} thick. Reshape the plate, or set the neck higher.` });
     const under = p.holes.filter((h) => h.what === 'Screw').find((h) => p.parts.some((c) => distToPoly(h, footprint(c)).d < h.d / 2 || pointInPoly(h, footprint(c))));

@@ -223,6 +223,8 @@ export default function Model3DDialog({ design, onClose, toast }) {
             {g.neck.head && <li>The back is one continuous surface from the heel to the tip of the headstock; it turns from round to flat over the {both(g.neck.head.reach)} past the nut.</li>}
             {g.neck.head && (g.neck.head.tongue
               ? <li>The tongue: the flat of the headstock’s back carried {both(-g.neck.head.tongue.tip)} down the neck behind the nut to a {g.neck.head.tongue.pointed ? 'pointed' : 'round'} tip{g.neck.head.tongue.line ? ', to the outline you drew' : ''}, standing out {both(g.neck.head.rise)} from the crown, with a cove {both(g.neck.head.tongue.cove)} wide outside its edge.</li>
+              : g.neck.head.ridge
+                ? <li>The volute: a U-shaped ridge, standing out {both(g.neck.head.ridge.points[0].out)} at the bottom of the U, {both(Math.abs(g.neck.head.ridge.bottom))} {g.neck.head.ridge.bottom < 0 ? 'behind' : 'past'} the nut, with a ramp on the heel side and a hollow on the headstock side.</li>
               : g.neck.head.rise > 0
                 ? <li>The volute: {g.neck.head.peaked ? 'peaked' : 'smooth'}, standing out {both(g.neck.head.rise)} on the centerline under the nut, reaching {both(g.neck.head.run)} toward the heel and {both(g.neck.head.fall)} toward the headstock.</li>
                 : <li>No volute.</li>)}

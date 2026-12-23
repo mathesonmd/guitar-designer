@@ -87,34 +87,38 @@ export function backCurve(halfWidth, depth, n, count = 48, right = halfWidth) {
 //               to trace finely, where the shape turns sharply
 // Each side ends with a straight edge from where the back stops up to the top corner: the headstock's
 // sawn edge where the section is trimmed, and a bare EDGE of the curve itself where it is not.
-const EDGE = 0.05, FLAT_STEPS = 6, OUTER_STEPS = 18;
-function sampled(left, depth, n, right, shift, to3, limit, flat) {
+// On a ridge volute the inner stretch is not a flat but the hollow inside the ridge (`flat.curved`), traced along
+// the surface, and the ridge itself is the point where it ends, so the ridge is a crisp line in the same way.
+const EDGE = 0.05, FLAT_STEPS = 6, OUTER_STEPS = 18, RIDGE_STEPS = 12; // (inner and outer always add up to 24)
+//   over        how far above the section's top the curve is drawn from (it is then sawn off at the top): see `over` in station()
+function sampled(left, depth, n, right, shift, to3, limit, flat, over = 0) {
+  const inner = flat && flat.curved ? RIDGE_STEPS : FLAT_STEPS, outerSteps = FLAT_STEPS + OUTER_STEPS - inner;
   const FINE = 150, c = 2 ** (-1 / n); // the curve is traced by x across its crown and by z down its sides
   const dist = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
   const half = (w, sign, wide, near) => {
-    const base = (x) => ({ x: sign * x, z: -depth * (1 - Math.min(1, x / w) ** n) ** (1 / n) });
+    const base = (x) => ({ x: sign * x, z: over - (depth + over) * (1 - Math.min(1, x / w) ** n) ** (1 / n) });
     const moved = (p) => { if (shift) shift(p, sign); return p; };
     const crown = moved(base(0));
     // the flat: from the crown out to its edge, kept a little inside the section's own edge
     let f = Math.max(EDGE, Math.min(wide || 0, w - 4 * EDGE));
     if (limit) f = Math.max(EDGE, Math.min(f, limit(to3({ x: sign * f, z: crown.z }), sign) - 2 * EDGE));
     // (a tongue is level right across, so its edge is as deep as its crown)
-    const lip = wide > 0 ? { x: sign * f, z: crown.z } : moved(base(f));
+    const curved = !!(flat && flat.curved), lip = wide > 0 && !curved ? { x: sign * f, z: crown.z } : moved(base(f));
     // the rest: traced finely from the flat's edge to the section's edge
     const xs = [];
     for (let i = 0; i <= FINE; i++) { const x = (c * w * i) / FINE; if (x > f + 1e-9) xs.push(x); }
     for (const x of near || []) if (x > f + 1e-9 && x < c * w) xs.push(x);
     xs.sort((a, b) => a - b);
     const run = [lip, ...xs.map((x) => moved(base(x)))];
-    for (let i = 1; i <= FINE; i++) { const z = c * (1 - i / FINE), x = w * (1 - z ** n) ** (1 / n); if (x > f + 1e-9) run.push(moved({ x: sign * x, z: -depth * z })); }
+    for (let i = 1; i <= FINE; i++) { const z = c * (1 - i / FINE), x = w * (1 - z ** n) ** (1 / n); if (x > f + 1e-9) run.push(moved({ x: sign * x, z: over - (depth + over) * z })); }
     let q = run.map(to3), end = run.length - 1, corner = { x: sign * w, z: 0 }, trimmed = false;
     const cutAt = (i, t) => { // keep up to a point part way along the step from i to i + 1
       const p = { x: run[i].x + (run[i + 1].x - run[i].x) * t, z: run[i].z + (run[i + 1].z - run[i].z) * t };
       run.length = i + 1; run.push(p); q = run.map(to3);
     };
     if (limit) {
-      const over = (i) => sign * q[i][0] - limit(q[i], sign);
-      for (let i = 0; i < end; i++) if (over(i + 1) > 0) { const a = over(i), b = over(i + 1); cutAt(i, a >= 0 ? 0 : -a / (b - a)); trimmed = true; break; }
+      const past = (i) => sign * q[i][0] - limit(q[i], sign);
+      for (let i = 0; i < end; i++) if (past(i + 1) > 0) { const a = past(i), b = past(i + 1); cutAt(i, a >= 0 ? 0 : -a / (b - a)); trimmed = true; break; }
       end = run.length - 1;
       if (trimmed) corner = { x: sign * limit(to3({ x: run[end].x, z: 0 }), sign), z: 0 };
     }
@@ -125,14 +129,27 @@ function sampled(left, depth, n, right, shift, to3, limit, flat) {
     const len = [0];
     for (let i = 1; i < q.length; i++) len.push(len[i - 1] + dist(q[i], q[i - 1]));
     const outer = [];
-    for (let k = 0, i = 0; k <= OUTER_STEPS; k++) {
-      const want = (len[len.length - 1] * k) / OUTER_STEPS;
+    for (let k = 0, i = 0; k <= outerSteps; k++) {
+      const want = (len[len.length - 1] * k) / outerSteps;
       while (i < q.length - 2 && len[i + 1] < want) i++;
       const t = Math.max(0, Math.min(1, (want - len[i]) / (len[i + 1] - len[i] || 1))), a = q[i], b = q[i + 1], l = dist(a, b) || 1, dir = [(b[0] - a[0]) / l, (b[1] - a[1]) / l, (b[2] - a[2]) / l];
       outer.push({ p: { x: run[i].x + (run[i + 1].x - run[i].x) * t, z: run[i].z + (run[i + 1].z - run[i].z) * t }, p3: a.map((v, j) => v + (b[j] - v) * t), a: dir, b: dir });
     }
     // the flat itself: straight from the crown to its edge
     const c3 = to3(crown), l3 = to3(lip), fl = dist(c3, l3) || 1, fdir = l3.map((v, j) => (v - c3[j]) / fl), out = [];
+    if (curved) {
+      const N = 72, tr = [];
+      for (let i = 0; i <= N; i++) tr.push(i === N ? { ...lip } : moved(base((f * i) / N)));
+      const t3 = tr.map(to3), at = [0]; for (let i = 1; i <= N; i++) at.push(at[i - 1] + dist(t3[i], t3[i - 1]));
+      const dirOf = (i) => { const l = dist(t3[i], t3[i + 1]) || 1; return t3[i + 1].map((v, j) => (v - t3[i][j]) / l); };
+      for (let k = 0, i = 0; k < inner; k++) {
+        const want = (at[N] * k) / inner; while (i < N - 1 && at[i + 1] < want) i++;
+        const t = Math.max(0, Math.min(1, (want - at[i]) / (at[i + 1] - at[i] || 1))), d = dirOf(i);
+        out.push({ p: { x: tr[i].x + (tr[i + 1].x - tr[i].x) * t, z: tr[i].z + (tr[i + 1].z - tr[i].z) * t }, p3: t3[i].map((v, j) => v + (t3[i + 1][j] - v) * t), a: d, b: d });
+      }
+      outer[0].a = dirOf(N - 1);
+      return { out: [...out, ...outer], corner };
+    }
     for (let k = 0; k < FLAT_STEPS; k++) { const t = k / FLAT_STEPS; out.push({ p: { x: crown.x + (lip.x - crown.x) * t, z: crown.z + (lip.z - crown.z) * t }, p3: c3.map((v, j) => v + (l3[j] - v) * t), a: fdir, b: fdir }); }
     outer[0].a = fdir; // at the flat's edge the curve arrives along the flat and leaves along the rest
     return { out: [...out, ...outer], corner }; // crown to edge; a = direction arriving (from the crown side), b = leaving
@@ -249,12 +266,77 @@ export function tongueOutline(points, { min = -150, max = 78 } = {}) {
   return { points: pts, used: curve.used, half, from: pts[0].s, to: pts[last].s, round: pts[0].ho ? Math.abs(pts[0].ho[0]) < 0.3 * Math.abs(pts[0].ho[1]) : round };
 }
 
+// The ridge volute, in the owner's words: "a U-shaped line with the bottom of the U representing the high spot on
+// the volute and the upper arms of the U transitioning into the sides of the headstock". Four guide lines run
+// across the back, and the surface is lofted between them:
+//   the ridge itself (where it is along the neck, and how far it stands out), highest at the bottom of the U;
+//   the foot of the ramp, on the heel side, where the neck's plain back begins to climb to the ridge;
+//   the end of the cove, on the headstock side, where the hollow below the ridge has run out into the headstock's back.
+// Each guide passes through stations: { a, s, out, ramp, cove }: a = how far across (0 the centerline, 1 the
+// edge), s = the ridge's place along from the nut (+ toward the headstock), out = its height above the plain back,
+// ramp and cove = how far the ramp and the cove reach from the ridge, along the neck. Between stations the guides
+// are smooth curves that never overshoot, and cross the centerline square to it.
+//   opts: { treble: stations of the treble side when it differs, rampCurve, coveCurve: 1 straight, higher more
+//   hollow, round: how much the ridge is rounded over, end: how far along the surface may be changed }
+export function ridgeSurface(points, { treble = null, rampCurve = 1.4, coveCurve = 2, round = 0, end = 60 } = {}) {
+  const num = (v, lo, hi, d) => Math.max(lo, Math.min(hi, Number.isFinite(+v) ? +v : d));
+  const clean = (list, center) => {
+    const p = (list || []).map((q) => ({ a: num(q.a, 0, 1, 0), s: num(q.s, -60, 60, 0), out: num(q.out, 0, 15, 0), ramp: num(q.ramp, 2, 100, 15), cove: num(q.cove, 2, 80, 15) })).sort((x, y) => x.a - y.a);
+    for (let i = p.length - 1; i > 0; i--) if (p[i].a - p[i - 1].a < 0.04) p.splice(i > 1 ? i - 1 : i, 1);
+    if (p.length < 2) return null;
+    p[0].a = 0; p[p.length - 1].a = 1;
+    if (center) p[0] = { ...center };
+    // the arms only ever run toward the headstock, and everything is over by `end`
+    p.forEach((q, i) => { const last = p.length - 1 - i; if (i) q.s = Math.max(q.s, p[i - 1].s + 0.6); q.s = Math.min(q.s, end - 2 - 0.6 * last); q.cove = Math.min(q.cove, end - q.s); });
+    return p;
+  };
+  const l = clean(points); if (!l) return null;
+  const r = treble ? clean(treble, l[0]) || l : l;
+  const guide = (p, key) => {
+    const n = p.length, h = [], d = []; for (let i = 0; i < n - 1; i++) { h.push(p[i + 1].a - p[i].a); d.push((p[i + 1][key] - p[i][key]) / h[i]); }
+    const m = p.map((q, i) => (i === 0 ? 0 : i === n - 1 ? d[n - 2] : d[i - 1] * d[i] <= 0 ? 0 : (3 * (h[i - 1] + h[i])) / ((2 * h[i] + h[i - 1]) / d[i - 1] + (h[i] + 2 * h[i - 1]) / d[i])));
+    if (n > 2) m[n - 1] = Math.sign(d[n - 2]) * Math.max(0, Math.min(3 * Math.abs(d[n - 2]), Math.sign(d[n - 2]) * (1.5 * d[n - 2] - 0.5 * m[n - 2])));
+    return (a) => {
+      let i = 0; while (i < n - 2 && a > p[i + 1].a) i++;
+      const t = Math.max(0, Math.min(1, (a - p[i].a) / h[i])), u = 1 - t;
+      return u * u * (1 + 2 * t) * p[i][key] + t * u * u * h[i] * m[i] + t * t * (3 - 2 * t) * p[i + 1][key] - t * t * u * h[i] * m[i + 1];
+    };
+  };
+  const make = (p) => ({ points: p, s: guide(p, 's'), out: guide(p, 'out'), ramp: guide(p, 'ramp'), cove: guide(p, 'cove') });
+  const side = { l: make(l), r: r === l ? null : make(r) }; if (!side.r) side.r = side.l;
+  const rc = num(rampCurve, 1, 4, 1.4), cc = num(coveCurve, 1, 4, 2), rr = num(round, 0, 10, 0);
+  // how far the surface stands out at a place: `a` across, `sv` along from the nut
+  const out = (a, sv, key = 'l') => {
+    const g = side[key], w = Math.max(0, Math.min(1, a)), H = g.out(w); if (!(H > 0)) return 0;
+    const at = sv - g.s(w), len = at < 0 ? g.ramp(w) : g.cove(w), pull = Math.min(rr, len / 3), d = Math.abs(at);
+    // rounding over the ridge leaves it as high as it was, and both sides still end where they ended
+    const far = Math.sqrt(len * len + pull * pull) - pull, u = (Math.sqrt(d * d + pull * pull) - pull) / far;
+    return u >= 1 ? 0 : H * (1 - u) ** (at < 0 ? rc : cc);
+  };
+  // how far across the ridge has got at a place along the neck: 0 before the bottom of the U, 1 past the ends of its arms
+  const acrossAt = (sv, key) => {
+    const g = side[key]; if (sv <= g.s(0)) return 0; if (sv >= g.s(1)) return 1;
+    let lo = 0, hi = 1; for (let k = 0; k < 40; k++) { const m = (lo + hi) / 2; if (g.s(m) < sv) lo = m; else hi = m; }
+    return (lo + hi) / 2;
+  };
+  let from = Infinity, crest = 0;
+  for (const g of [side.l, side.r]) for (let i = 0; i <= 60; i++) { from = Math.min(from, g.s(i / 60) - g.ramp(i / 60)); crest = Math.max(crest, g.out(i / 60)); }
+  return { points: l, treble: r === l ? null : r, side, out, acrossAt, from, crest, bottom: l[0].s, rampCurve: rc, coveCurve: cc, round: rr };
+}
+
 // Area of that cross-section (the back curve closed by the flat top).
 const sectionArea = (pts) => Math.abs(signedArea(pts.map((p) => ({ x: p.x, y: p.z }))));
 
 // Returns null when the design has no neck shape. Otherwise:
 //   { top, heelBottom, heelDepth, shaftEnd, sections: [{ y, half, depth, n, pts }], heel: polygon, volume, ... }
+// The last few necks are kept: most changes are to something else, and one change asks for the same neck several times.
+const kept = new Map();
 export function buildNeck(design, g) {
+  const key = JSON.stringify([design.neck, design.body.thickness, g.heelY, g.nutY, g.pocketTo(g.heelY + design.neck.pocketLength), g.strings]);
+  if (!kept.has(key)) { if (kept.size >= 6) kept.delete(kept.keys().next().value); kept.set(key, shapeNeck(design, g)); }
+  return kept.get(key);
+}
+function shapeNeck(design, g) {
   const nk = design.neck, b = nk.back;
   if (!b) return null;
   const T = design.body.thickness;
@@ -292,7 +374,7 @@ export function buildNeck(design, g) {
     const thick = Math.max(6, Math.min(30, h.thickness)), rise = Math.max(0, Math.min(15, h.voluteHeight)), run = Math.max(5, Math.min(120, h.voluteLength));
     // the volute's length on the headstock side of the nut (it has to be gone by the end of the transition)
     const fallAsked = Math.max(5, Math.min(120, h.voluteAhead));
-    const peaked = h.voluteStyle === 'peak', flatStyle = h.voluteStyle === 'tongue';
+    const peaked = h.voluteStyle === 'peak', flatStyle = h.voluteStyle === 'tongue', ridged = h.voluteStyle === 'ridge';
     // the outline at its true shape, its ends pinned to the corners of the nut
     const nodes = h.outline.nodes.map((q) => ({ ...q })), last = nodes.length - 1;
     nodes[0] = { ...nodes[0], x: -nk.nutWidth / 2, y: 0 }; nodes[last] = { ...nodes[last], x: nk.nutWidth / 2, y: 0 };
@@ -339,8 +421,11 @@ export function buildNeck(design, g) {
     // It gives how far the back stands out along the centerline; away from the centerline that falls off
     // the same way the mound does, so its foot is still a rounded line and it still arrives level at the
     // neck's edges. (For a tongue the drawn line is the height of the tongue's flat instead.)
-    const side = h.side && h.side.on ? sideLine(h.side.points, { freeStart: flatStyle, max: lineEnd }) : null;
+    const side = !ridged && h.side && h.side.on ? sideLine(h.side.points, { freeStart: flatStyle, max: lineEnd }) : null;
+    const rg = ridged ? h.ridge || {} : null;
+    const ridge = rg ? ridgeSurface(rg.points, { treble: rg.apart ? rg.treble : null, rampCurve: rg.rampCurve, coveCurve: rg.coveCurve, round: rg.round, end: lineEnd }) : null;
     const swell = (sv, acrossRaw) => {
+      if (ridged) return ridge ? ridge.out(acrossRaw, sv) : 0;
       if (flatStyle) return 0; // a tongue is not a mound: its height is handled with its flat
       if (!side) return bump(sv < 0 ? -sv / run : sv / fall, acrossRaw);
       const across = spreadOut(acrossRaw);
@@ -360,8 +445,8 @@ export function buildNeck(design, g) {
     // rises. (In full at 4 mm of height, the starting volute; in proportion below that; past the nut it
     // carries on from what it has there.)
     const VOLUTE_FULL = 3.4;
-    let crest = 0; if (!flatStyle) for (let q = side ? side.from : -run; q <= lineEnd; q += 0.5) crest = Math.max(crest, swell(q, 0));
-    const fullAt = (sv) => (flatStyle ? fullness : fuller(fullness, Math.max(fullness, VOLUTE_FULL), Math.max(0, swell(Math.min(0, sv), 0)) / Math.max(4, crest)));
+    let crest = 0; if (!flatStyle && !ridged) for (let q = side ? side.from : -run; q <= lineEnd; q += 0.5) crest = Math.max(crest, swell(q, 0));
+    const fullAt = (sv) => (flatStyle || ridged ? fullness : fuller(fullness, Math.max(fullness, VOLUTE_FULL), Math.max(0, swell(Math.min(0, sv), 0)) / Math.max(4, crest)));
     // the outline's reach to the bass and treble sides at a place along the face
     const widths = (v) => {
       if (v <= 1e-9) return { l: nk.nutWidth / 2, r: nk.nutWidth / 2 };
@@ -391,9 +476,10 @@ export function buildNeck(design, g) {
     // hard line across it.
     const REACH = 6, grid = 0.25, lead2 = Math.max(behind, 2 * REACH), most = { l: [], r: [] };
     { let l = nutHalf, r = nutHalf; for (let v = 0; v <= reach + 4 * REACH; v += grid) { const w = widths(Math.min(v, length)); l = Math.max(l, w.l); r = Math.max(r, w.r); most.l.push(l - nutHalf); most.r.push(r - nutHalf); } }
+    const fromRow = (row, q) => { const i = Math.min(row.length - 1, Math.max(0, q) / grid), j = Math.floor(i), t = i - j; return t ? row[j] + (row[j + 1] - row[j]) * t : row[j]; };
     // how far outside the nut's own width the back is drawn from at a place along the neck, on one side
     const roomy = (sv, key) => {
-      const row = most[key], at = (q) => (q <= 0 ? 0 : row[Math.min(row.length - 1, Math.ceil(q / grid))]);
+      const row = most[key], at = (q) => fromRow(row, q);
       let sum = 0, weight = 0;
       for (let k = -12; k <= 12; k++) { const c = Math.cos((k * Math.PI) / 26) ** 2; sum += c * at(sv + REACH + (k * REACH) / 12); weight += c; }
       return sum / weight;
@@ -468,6 +554,30 @@ export function buildNeck(design, g) {
       };
       tongue = { line, tip, cove, spread, atNut, pointed: pw < 2, halfOf, inside, away, proud, coveAt, depthAt, flatAt, from: tip - cove - 1 };
     }
+    // The ridge volute's edge, where its arms run out, is the edge of the neck, and past the nut the edge of the
+    // headstock. (Evened out over a few millimeters, so an outline that waists in does not pull the ridge about.)
+    const arms = {};
+    if (ridge) for (const key of ['l', 'r']) {
+      arms[key] = [];
+      for (let q = -REACH; q <= reach + REACH + grid; q += grid) {
+        let sum = 0, weight = 0;
+        for (let k = -12; k <= 12; k++) { const c = Math.cos((k * Math.PI) / 26) ** 2; sum += c * fromRow(most[key], q + (k * REACH) / 12); weight += c; }
+        arms[key].push(sum / weight);
+      }
+    }
+    const armHalf = (sv, key, half = nutHalf) => half + fromRow(arms[key], sv + REACH);
+    // Where, across a section, the ridge crosses it. Two stretches do not follow it: past the arms' ends there is
+    // nothing to follow; and round the bottom of the U the ridge runs almost along the section, so chasing it would
+    // make the points leap sideways from one section to the next and tear the skin. There closely spaced sections
+    // draw it instead (`startAt`: how far across it has got before it is steep enough to follow).
+    const startAt = {};
+    if (ridge) for (const key of ['l', 'r']) { let a = 0.15; while (a < 0.6 && ridge.side[key].s(a + 0.01) - ridge.side[key].s(a) < 0.0028 * nutHalf) a += 0.01; startAt[key] = a; }
+    const ridgeBreak = (sv, key) => {
+      const a0 = startAt[key], end = sv - ridge.side[key].s(1);
+      if (a0 >= 0.6) return 0.6;
+      if (end > 0) return 0.97 - 0.37 * ease(end / 12);
+      return Math.max(a0, Math.min(0.97, ridge.acrossAt(sv, key)));
+    };
     // how far the back stands out on the centerline at a place along the neck: the tongue's flat, or the volute's crown
     const centerOut = (sv) => (tongue ? (sv < tongue.tip ? tongue.depthAt(0, sv, 0, 0, nutHalf) : tongue.proud(sv)) : swell(sv, 0));
     const station = (v) => {
@@ -496,8 +606,29 @@ export function buildNeck(design, g) {
       const w = widths(Math.min(v, reach)), n = fuller(fullAt(0), SQUARE, ease(v / reach));
       const el = nutHalf + roomy(v, 'l'), er = nutHalf + roomy(v, 'r'), wl = drawn(v, 'l', nutHalf, n), wr = drawn(v, 'r', nutHalf, n);
       const to3 = (p) => [p.x, oy + p.z * st, oz + p.z * ct];
+      // The face bends at the nut (it tilts away, or dips into the scoop), and a round back measured from it would
+      // bend with it along the neck's sides. So it is measured from a line that leaves the nut straight and only
+      // comes down to the face farther on, and is cut off at the face.
+      const over = ridge && v > 0 && v < reach ? Math.min((v * tan + ramp(v)) * (1 - ease(v / (0.9 * reach))), 0.7 * edgeShare(v) * base) : 0;
       const shift = tongue ? (p) => { p.z = -tongue.depthAt(p.x, v, -p.z, base, p.x < 0 ? w.l : w.r, lift); } : (p) => { p.z -= scale * swell(sHit, Math.abs(p.x) / (p.x < 0 ? el : er)); };
-      const { pts, p3, din, dout } = sampled(wl, base, n, wr, shift, to3, limitAt(v), tongue ? tongue.flatAt(v) : null);
+      let move = shift, flat = tongue ? tongue.flatAt(v) : null;
+      if (ridge && v < reach) {
+        // This section leans, so each of its points is at its own place along the neck: `along` for a point z deep.
+        // A point pushed out along the lean also slides along the plain back; `k` allows for that.
+        const along = (z) => oy + z * st - g.nutY, slope = (zBack(g.nutY + sHit + 0.05) - zBack(g.nutY + sHit - 0.05)) / 0.1, k = 1 / Math.max(0.3, ct - slope * st);
+        const slip = lift - k * ridge.out(0, sHit); // (the little that is left over on the centerline, so the crown is exact)
+        const pushed = (z, a, key) => { let q = z; const put = () => z - k * ridge.out(a(q), along(q), key) - slip * (1 - Math.min(1, a(q))) ** 2; for (let i = 0; i < 14; i++) { const was = q; q = put(); if (Math.abs(q - was) < 1e-9) break; } return q; };
+        const key = (sign) => (sign < 0 ? 'l' : 'r');
+        move = (p, sign) => { const x = Math.abs(p.x); p.z = pushed(p.z, (q) => x / armHalf(along(q), key(sign)), key(sign)); };
+        const cross = (sign, w) => { // the place across this section where the ridge passes through it
+          const kk = key(sign), sOf = (x) => { const p = { x: sign * x, z: over - (base + over) * (1 - Math.min(1, x / w) ** n) ** (1 / n) }; move(p, sign); return along(p.z); };
+          let x = 0; const f = (q) => q - ridgeBreak(sOf(q), kk) * armHalf(sOf(q), kk);
+          let lo = 0, hi = w; for (let i = 0; i < 34; i++) { x = (lo + hi) / 2; if (f(x) < 0) lo = x; else hi = x; }
+          return x;
+        };
+        flat = { curved: true, l: cross(-1, wl), r: cross(1, wr) };
+      } else if (ridge) flat = { curved: true, l: 0.6 * w.l, r: 0.6 * w.r };
+      const { pts, p3, din, dout } = sampled(wl, base, n, wr, move, to3, limitAt(v), flat, over);
       if (v >= reach) {
         // the end of the transition is the flat part's own section, exactly
         squareOff(pts, p3, din, dout, w.l, w.r, thick, to3);
@@ -507,6 +638,25 @@ export function buildNeck(design, g) {
     // a section every STRIP through the transition
     const count = Math.max(8, Math.round(reach / STRIP)), vs = [];
     for (let k = 0; k <= count; k++) vs.push((reach * k) / count);
+    // The ridge turns fastest at the bottom of its U, so there it gets sections of its own, one of them exactly at the bottom.
+    const extra = [];
+    if (ridge) {
+      const ends = ['l', 'r'].map((key) => ridge.side[key].s(startAt[key])), far = Math.max(ridge.side.l.s(1), ridge.side.r.s(1));
+      for (const q of [-0.6, -0.4, -0.2]) extra.push(ridge.bottom + q);
+      let q = ridge.bottom;
+      while (q < far) { // no point moves sideways more than about 0.8 mm from one section to the next
+        extra.push(q);
+        let step = 0.2;
+        if (q >= Math.max(...ends)) { step = 1; for (const key of ['l', 'r']) while (step > 0.2 && (ridgeBreak(q + step, key) - ridgeBreak(q, key)) * nutHalf > 0.8) step -= 0.1; }
+        q += step;
+      }
+      const vFor = (sv) => { // the section whose crown is at that place along the neck
+        let lo = 0, hi = reach; for (let k = 0; k < 40; k++) { const v = (lo + hi) / 2, th = ang * ease(v / fan), st = Math.sin(th), ct = Math.cos(th), oy = v * cos, oz = top - v * sin - ramp(v); let a = 0, b = 90; for (let j = 0; j < 40; j++) { const t = (a + b) / 2, y = oy - t * st; if (oz - t * ct > zBack(g.nutY + y) - ridge.out(0, y)) a = t; else b = t; } if (oy - ((a + b) / 2) * st < sv) lo = v; else hi = v; }
+        return (lo + hi) / 2;
+      };
+      for (const q of extra) if (q > 0.1) { const v = vFor(q); for (let i = vs.length - 2; i > 0; i--) if (Math.abs(vs[i] - v) < 0.12) vs.splice(i, 1); if (v > 0.12 && v < reach - 0.2) vs.push(v); }
+      vs.sort((a, b) => a - b);
+    }
     // (worked out only when something asks for them: the drawing of the outline does not need them)
     let made = null;
     const sectionsOf = () => made || (made = vs.map((v) => station(v)));
@@ -523,7 +673,7 @@ export function buildNeck(design, g) {
     const tuners = buildTuners(h.tuners, { strings: g.strings, cos, poly, length });
     // a point of the headstock past the transition: x across, v along its face from the nut, w down into it from its face
     const spot = (x, v, w) => (level ? { x, y: g.nutY + v, z: top - ramp(v) - w } : place(x, v, w));
-    head = { fullAt, wide, drawn, roomy, edgeShare, lead: lead2, lineEnd, tuners, spot, centerOut, side, swell, backFrom: Math.max(tongue ? -tongue.from : side ? -side.from : run, lead2), tongue, ang, sin, cos, tan, thick, rise, run, fall, peaked, reach, behind, ahead, backZ: zBack, bump, widths, at: (v) => station(v), nodes, poly, slab, length, place, get sections() { return sectionsOf(); }, faceZ: (y) => top - (y - g.nutY) * tan - ramp(y - g.nutY), level, drop, scoop, scoopFrom: lead, line };
+    head = { ridge, ridgeBreak, armHalf, ridgeYs: extra.filter((q) => q < -0.1), fullAt, wide, drawn, roomy, edgeShare, lead: lead2, lineEnd, tuners, spot, centerOut, side, swell, backFrom: Math.max(ridged ? (ridge ? -ridge.from + 1 : 0) : tongue ? -tongue.from : side ? -side.from : run, lead2), tongue, ang, sin, cos, tan, thick, rise: ridged ? (ridge ? ridge.crest : 0) : rise, run, fall, peaked, reach, behind, ahead, backZ: zBack, bump, widths, at: (v) => station(v), nodes, poly, slab, length, place, get sections() { return sectionsOf(); }, faceZ: (y) => top - (y - g.nutY) * tan - ramp(y - g.nutY), level, drop, scoop, scoopFrom: lead, line };
   }
   const at = (y) => {
     // Into the heel: the back deepens to the heel's depth and its curve is drawn wider and wider, sawn off at
@@ -534,15 +684,17 @@ export function buildNeck(design, g) {
     const half = halfAt(y);
     const to3 = (p) => [p.x, y, top + p.z];
     const sv = y - g.nutY, tg = head && head.tongue && sv > head.tongue.from ? head.tongue : null;
+    const rd = head && head.ridge && sv > -head.backFrom ? head.ridge : null;
+    const ridgeFlat = head && head.ridge ? { curved: true, l: head.ridgeBreak(sv, 'l') * head.armHalf(sv, 'l', half), r: head.ridgeBreak(sv, 'r') * head.armHalf(sv, 'r', half) } : null;
     const flare = head && sv > -head.lead ? head : null; // the last stretch before the nut, already squaring up for the headstock
     const el = half + (flare ? head.roomy(sv, 'l') : 0), er = half + (flare ? head.roomy(sv, 'r') : 0);
-    const shift = tg ? (p) => { p.z = -tg.depthAt(p.x, sv, -p.z, depth, half); } : head ? (p) => { p.z -= head.swell(sv, Math.abs(p.x) / (p.x < 0 ? el : er)); } : null;
+    const shift = tg ? (p) => { p.z = -tg.depthAt(p.x, sv, -p.z, depth, half); } : rd ? (p, sign) => { const key = sign < 0 ? 'l' : 'r'; p.z -= rd.out(Math.abs(p.x) / head.armHalf(sv, key, half), sv, key); } : head ? (p) => { p.z -= head.swell(sv, Math.abs(p.x) / (p.x < 0 ? el : er)); } : null;
     // half the width each side is drawn at, and whether the cut that leaves at the neck's side is tall enough to
     // be an edge yet: judged by its own height, so the edge starts as nothing and never appears all at once
     const heelTo = Math.min(4 * half, drawnWide(half, n, share)), key = { [-1]: 'l', 1: 'r' };
     const side = (sign) => { const w = Math.max(heelTo, flare ? head.drawn(sv, key[sign], half, n) : 0); return depth * (1 - (half / w) ** n) ** (1 / n) > 2 * EDGE ? w : half; };
     const L = side(-1), R = side(1);
-    const { pts, p3, din, dout } = sampled(L, depth, n, R, shift, to3, L > half || R > half ? (q, sign) => ((sign < 0 ? L : R) > half ? half : Infinity) : null, tg ? tg.flatAt(sv) : null);
+    const { pts, p3, din, dout } = sampled(L, depth, n, R, shift, to3, L > half || R > half ? (q, sign) => ((sign < 0 ? L : R) > half ? half : Infinity) : null, tg ? tg.flatAt(sv) : ridgeFlat);
     if (y <= shaftEnd + 1e-9) squareOff(pts, p3, din, dout, half, half, heelDepth, to3); // the heel block's own section, exactly
     return { y, half, base: depth, depth: tg ? tg.depthAt(0, sv, depth, depth, half) : depth + (head ? head.swell(sv, 0) : 0), n, pts, p3, din, dout };
   };
@@ -554,7 +706,9 @@ export function buildNeck(design, g) {
   if (head) {
     from = g.nutY - head.backFrom;
     const k = Math.round((g.nutY - from) / STRIP);
-    for (let i = 0; i < k; i++) ys.push(g.nutY - ((g.nutY - from) * i) / k);
+    const own = head.ridgeYs.map((q) => g.nutY + q).filter((y) => y > from + 0.2);
+    for (let i = 0; i < k; i++) { const y = g.nutY - ((g.nutY - from) * i) / k; if (!i || !own.some((q) => Math.abs(q - y) < 0.12)) ys.push(y); }
+    ys.push(...own); ys.sort((a, b) => b - a);
   }
   const plain = [y1, y12].filter((y) => y < from - 1 && y > blendTop + 1);
   for (let y = from; y > blendTop + 1e-6; y -= 10) plain.push(y);

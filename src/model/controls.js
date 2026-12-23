@@ -9,6 +9,7 @@ import { flattenNodes, transformNodes } from '../core/path.js';
 import { fitClosed } from '../core/fit.js';
 import { PART_TYPES, FOLLOW_START, PLATE_START, T_PLATE, CHANNEL_START } from '../data/controls.js';
 import { PICKUPS } from '../data/pickups.js';
+import { edgeRounds } from './design.js';
 
 /* ---------------- parts ---------------- */
 export const partType = (c) => PART_TYPES[c.type] || PART_TYPES.other;
@@ -28,7 +29,29 @@ export function openings(c, tol = 0.02) {
 
 /* ---------------- plates ---------------- */
 const localPlate = (p, tol) => (p.shape === 'free' && p.outline ? flattenNodes(p.outline.nodes, true, tol) : roundRect(p.w, p.h, p.r, tol));
+// The part of the body's top a plate can lie flat on: the body's outline, moved in past whatever takes its top edge (a
+// roundover, a binding channel, or a bevel and its purfling line), and short of the arm bevel. No margin is in it yet.
+//   { polys, edge: how the edge is made, for the notes on screen }
+export function flatTop(design, g, tol = 0.02) {
+  const r = edgeRounds(design).top;
+  let polys = [g.outline], edge = null;
+  if (g.bevelEdge) { polys = g.purfling && g.purfling.inner.length ? g.purfling.inner : [g.bevelEdge.innerPoly]; edge = g.purfling ? 'the purfling line' : 'the edge bevel'; }
+  else if (g.binding) { polys = g.binding.inner; edge = 'the binding'; }
+  else if (r > 0) { polys = offset([g.outline], -r, tol / 2).map((e) => e.outer); edge = 'the roundover'; }
+  const c = design.contours && design.contours.arm, l = c && c.on && c.drop > 0 ? Math.hypot(c.x2 - c.x1, c.y2 - c.y1) : 0;
+  if (l > 1e-6) { // everything beyond the arm bevel's line (between its ends when it is kept between them)
+    const tx = (c.x2 - c.x1) / l, ty = (c.y2 - c.y1) / l, m = g.centroid; let nx = ty, ny = -tx;
+    if ((m.x - c.x1) * nx + (m.y - c.y1) * ny > 0) { nx = -nx; ny = -ny; }
+    const far = c.bounded ? 0 : 3000, a = { x: c.x1 - tx * far, y: c.y1 - ty * far }, b = { x: c.x2 + tx * far, y: c.y2 + ty * far };
+    polys = difference(polys, [[a, b, { x: b.x + nx * 3000, y: b.y + ny * 3000 }, { x: a.x + nx * 3000, y: a.y + ny * 3000 }]]).map((e) => e.outer);
+    edge = edge ? `${edge} and the arm bevel` : 'the arm bevel';
+  }
+  return { polys, edge };
+}
 export function buildPlates(design, g, tol = 0.02) {
+  // the flat top less a margin, worked out once for each margin asked for
+  const inside = new Map(), flat = (design.plates || []).some((p) => p.body) ? flatTop(design, g, tol) : null;
+  const keepIn = (m) => { const k = Math.max(0, m || 0); if (!inside.has(k)) inside.set(k, k > 0 ? offset(flat.polys, -k, tol / 2).map((e) => e.outer) : flat.polys); return inside.get(k); };
   return (design.plates || []).map((p) => {
     const a = p.angle || 0, raw = place(localPlate(p, tol), p.x, p.y, a), outline = signedArea(raw) < 0 ? raw.reverse() : raw;
     const spot = (q) => place([q], p.x, p.y, a)[0];
@@ -51,11 +74,13 @@ export function buildPlates(design, g, tol = 0.02) {
     // and the same around the bridge, when asked
     const hits = (polys) => { const big = polys.length ? offset(polys, p.gap, tol / 2) : []; return big.length && regionArea(intersect(outline, big)) > 0.02 ? big : []; };
     const neck = hits([g.pocket]), bridge = p.bridge ? hits(union(g.bridge.outlines)) : [];
-    const shape = difference(difference(outline, neck), bridge), outer = largestOuter(shape) || outline;
+    // and it follows the body: whatever would hang over the edge, or sit on its roundover, is cut off
+    const kept = p.body ? intersect(outline, keepIn(p.edge)) : null, cropped = !!kept && Math.abs(signedArea(outline)) - regionArea(kept) > 0.05;
+    const shape = difference(difference(cropped ? kept.map((e) => e.outer) : outline, neck), bridge), outer = largestOuter(shape) || outline;
     const lost = regionArea(shape) - Math.abs(signedArea(outer)); // pieces cut right off the plate
     for (const s of edgeScrews(outer, p.screws)) holes.push({ ...s, what: 'Screw' });
     const region = difference(outer, open.map((o) => o.poly));
-    return { id: p.id, name: p.name, thickness: p.thickness, outline, outer, region, holes, open, parts, clearsNeck: neck.length > 0, clearsBridge: bridge.length > 0, lost };
+    return { id: p.id, name: p.name, thickness: p.thickness, outline, outer, region, holes, open, parts, clearsNeck: neck.length > 0, clearsBridge: bridge.length > 0, cropped, edge: flat ? flat.edge : null, lost };
   });
 }
 // Screw holes spaced evenly around a plate, `inset` in from its edge, starting at the end of its longest reach.
@@ -79,7 +104,7 @@ export function edgeScrews(outline, s) {
 }
 
 export function makePlate(id, patch = {}) {
-  return { id, name: 'Pickguard', shape: 'rect', x: 0, y: 0, angle: 0, w: 60, h: 120, r: 10, outline: null, thickness: PLATE_START.thickness, holes: [], cutouts: [], screws: { n: 0, inset: PLATE_START.inset, d: PLATE_START.screwD }, pickups: true, bridge: true, gap: PLATE_START.gap, ...patch };
+  return { id, name: 'Pickguard', shape: 'rect', x: 0, y: 0, angle: 0, w: 60, h: 120, r: 10, outline: null, thickness: PLATE_START.thickness, holes: [], cutouts: [], screws: { n: 0, inset: PLATE_START.inset, d: PLATE_START.screwD }, pickups: true, bridge: true, gap: PLATE_START.gap, body: true, edge: PLATE_START.edge, ...patch };
 }
 export function makePart(id, type, x, y, patch = {}) {
   return { id, kind: PART_TYPES[type].kind, type, x, y, angle: 0, mount: null, ...partSizes(type), ...patch };
@@ -143,7 +168,7 @@ export function plateFromLines(id, name, polys, at) {
   }
   const outline = pointsFor(big, b.cx, b.cy, 0.08);
   if (outline.nodes.length < 3) return null;
-  return makePlate(id, { name, shape: 'free', x: at.x, y: at.y, outline, holes, cutouts, pickups: false });
+  return makePlate(id, { name, shape: 'free', x: at.x, y: at.y, outline, holes, cutouts, pickups: false, body: false });
 }
 // Put a part in each hole of a plate that is big enough for one, and a blade switch in each narrow slot. The holes and
 // slots it uses become the parts' own. Which part goes in which hole is a guess from the hole's size.
