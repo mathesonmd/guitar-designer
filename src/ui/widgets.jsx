@@ -90,8 +90,8 @@ export function Check({ checked, onChange, children, id }) {
 
 export function Row({ label, htmlFor, children, wide, basis }) {
   return (
-    <div className={'row' + (wide ? ' wide' : '')}>
-      <label htmlFor={htmlFor}>{label}{basis}</label>
+    <div className={'row' + (wide ? ' wide' : '') + (label ? '' : ' solo')}>
+      {label && <label htmlFor={htmlFor}><span>{label}</span>{basis}</label>}
       <div className="ctl">{children}</div>
     </div>
   );
@@ -103,38 +103,36 @@ const memory = {
 };
 export { memory };
 
-// Collapsible panel section; remembers whether it was open.
-export function Acc({ id, title, hint, defaultOpen = false, children, open: forced, onToggle }) {
-  const [openState, setOpen] = useState(() => memory.get('bcs.gd.acc.' + id, defaultOpen));
-  const open = forced !== undefined ? forced : openState;
-  const toggle = () => { const n = !open; setOpen(n); memory.set('bcs.gd.acc.' + id, n); if (onToggle) onToggle(n); };
-  return (
-    <section className="sec" data-sec={id}>
-      <h3><button type="button" aria-expanded={open} onClick={toggle}><span>{title}</span><span className="hint">{hint} {open ? '−' : '+'}</span></button></h3>
-      {open && <div className="rows">{children}</div>}
-    </section>
-  );
+// Places a bubble beside the thing it explains and opens it on hover, focus or tap. It stays open while
+// the pointer is on the bubble itself, so a long one can be scrolled and a link in it pressed.
+export function usePop(w) {
+  const ref = useRef(null), timer = useRef(0);
+  const [pos, setPos] = useState(null);
+  const show = () => {
+    clearTimeout(timer.current);
+    const r = ref.current.getBoundingClientRect(), panel = ref.current.closest('.panel'), side = panel ? panel.getBoundingClientRect().right + 8 : Infinity;
+    // beside the settings, over the drawing, where there is room: the boxes it explains stay in view
+    if (side + w < window.innerWidth - 12) { const top = Math.max(12, Math.min(r.top - 10, window.innerHeight - 280)); setPos({ left: side, top, maxHeight: window.innerHeight - top - 12 }); return; }
+    const x = Math.max(12, Math.min(window.innerWidth - w - 12, r.left - 20));
+    const below = window.innerHeight - r.bottom > Math.min(320, window.innerHeight / 2);
+    setPos(below ? { left: x, top: r.bottom + 6, maxHeight: window.innerHeight - r.bottom - 18 } : { left: x, bottom: window.innerHeight - r.top + 6, maxHeight: r.top - 18 });
+  };
+  const hide = () => { clearTimeout(timer.current); timer.current = setTimeout(() => setPos(null), 260); };
+  useEffect(() => () => clearTimeout(timer.current), []);
+  return { ref, pos, open: !!pos, on: { onMouseEnter: show, onMouseLeave: hide, onFocus: show, onBlur: hide, onKeyDown: (e) => { if (e.key === 'Escape') setPos(null); } } };
 }
 
 // Small round badge that says where a number came from; opens a note with the source.
+// A plain "i" for a number with a source; an amber "!" for one to measure on the real part.
 export function Basis({ kind, text, src }) {
-  const [pos, setPos] = useState(null);
-  const ref = useRef(null);
-  const show = () => {
-    const r = ref.current.getBoundingClientRect();
-    const w = 300, x = Math.max(12, Math.min(window.innerWidth - w - 12, r.left - 20));
-    const below = r.bottom + 220 < window.innerHeight;
-    setPos(below ? { left: x, top: r.bottom + 8 } : { left: x, bottom: window.innerHeight - r.top + 8 });
-  };
+  const { ref, pos, on } = usePop(300);
   const sources = (Array.isArray(src) ? src : src ? [src] : []).map((k) => SOURCES[k]).filter(Boolean);
-  const letter = { published: 'P', scaled: 'D', shop: 'S', assumed: '!' }[kind] || 'i';
   return (
-    <i ref={ref} className={'basis ' + (kind || '')} tabIndex={0} role="button" aria-label={`${BASIS_LABEL[kind] || 'About this value'}. ${text || ''}`}
-      onMouseEnter={show} onMouseLeave={() => setPos(null)} onFocus={show} onBlur={() => setPos(null)}>
-      {letter}
+    <i ref={ref} className={'basis ' + (kind || '')} tabIndex={0} role="button" aria-label={`${BASIS_LABEL[kind] || 'About this value'}. ${text || ''}`} {...on} onClick={(e) => e.preventDefault()}>
+      {kind === 'assumed' ? '!' : 'i'}
       {pos && (
         <span className="pop" style={pos} role="tooltip">
-          <span className={'k basis-' + kind} style={{ color: kind === 'published' ? 'var(--ok)' : kind === 'assumed' ? 'var(--torch)' : kind === 'shop' ? 'var(--brass)' : 'var(--ghost)' }}>{BASIS_LABEL[kind] || 'About this value'}</span>
+          <span className={'k ' + (kind || '')}>{BASIS_LABEL[kind] || 'About this value'}</span>
           {text}
           {sources.map((s) => <span className="src" key={s.title}>Source: {s.title}</span>)}
         </span>
@@ -161,7 +159,7 @@ export function Dialog({ title, onClose, children, wide }) {
   );
 }
 
-export function Menu({ label, children, primary }) {
+export function Menu({ label, children, primary, plus, title, keep }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
   useEffect(() => {
@@ -172,8 +170,8 @@ export function Menu({ label, children, primary }) {
   }, [open]);
   return (
     <div className="menuwrap" ref={ref}>
-      <button type="button" className={'btn' + (primary ? ' primary' : '')} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{label} ▾</button>
-      {open && <div className="menu" role="menu" onClick={() => setOpen(false)}>{children}</div>}
+      <button type="button" className={'btn' + (primary ? ' primary' : '') + (plus ? ' small add' : '')} title={title} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{label}{plus ? <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 2v8M2 6h8" /></svg> : <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5l3-3" /></svg>}</button>
+      {open && <div className="menu" role="menu" onClick={() => { if (!keep) setOpen(false); }}>{children}</div>}
     </div>
   );
 }

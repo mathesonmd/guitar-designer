@@ -1,5 +1,7 @@
 import React, { useRef } from 'react';
-import { Len, Num, Seg, Check, Row, Acc, Basis } from './widgets.jsx';
+import { Len, Num, Seg, Check, Row, Basis } from './widgets.jsx';
+import { Group, Tip, TipArea, AddMenu } from './panelkit.jsx';
+import { SOURCES } from '../data/sources.js';
 import { fmtWithUnit, fmtLen } from '../core/units.js';
 import { PART_TYPES, FOLLOW_BASIS, PLATE_BASIS, CHANNEL_KINDS } from '../data/controls.js';
 import { newId, makeCavity } from '../model/design.js';
@@ -51,7 +53,7 @@ export default function ControlsPanel({ design, g, sel, setSel, change, onImport
           <span className="t">{title}</span><span className="s">{side}</span>
           <button className="x" aria-label={`Remove ${title.toLowerCase()}`} onClick={(e) => { e.stopPropagation(); remove(key, it.id); }}>×</button>
         </div>
-        {on && <div className="body">{body()}</div>}
+        {on && <TipArea className="body" about={{ control: 'this part', plate: 'this plate', cavity: 'this rout', channel: 'this channel' }[kind]}>{body()}</TipArea>}
       </div>
     );
   };
@@ -66,8 +68,8 @@ export default function ControlsPanel({ design, g, sel, setSel, change, onImport
   const startPlate = (p, parts, extra) => { change((d) => ({ ...d, plates: [...d.plates, p], ...extra(d, parts) })); setSel({ kind: 'plate', id: p.id }); };
 
   return (
-    <Acc id="controls" title="Controls, plates and routs" hint={`${design.controls.length} parts`}>
-      <h4 className="sub">Parts</h4>
+    <>
+      <Group id="ctl-parts" title="Pots, switches and jacks" fixed action={<AddMenu>{Object.entries(PART_TYPES).map(([k, q]) => <button key={k} role="menuitem" data-add={k} onClick={() => newPart(k)}>{q.label}</button>)}</AddMenu>}>
       {design.controls.map((c) => {
         const t = partType(c), fit = fits.find((f) => f.id === c.id), P = t.basis, bad = fit && (fit.offPlate || fit.open || fit.gap < -0.005 || fit.under < -0.005), set = (patch) => setItem('controls', c.id, patch);
         const host = plates.find((p) => p.id === c.mount);
@@ -93,10 +95,18 @@ export default function ControlsPanel({ design, g, sel, setSel, change, onImport
           <div className="addrow"><button className="btn small" onClick={() => add('controls', { ...c, id: newId('ct'), y: c.y - 32 }, 'control')}>Copy this part</button></div>
         </>);
       })}
-      <div className="addrow">{Object.entries(PART_TYPES).map(([k, t]) => <button key={k} className="btn small" data-add={k} onClick={() => newPart(k)}>+ {t.label}</button>)}</div>
-      <p className="note">Each part is drawn at its real size behind the panel. A new part goes on the plate you have selected, or into the wood. Sizes are for one maker’s part: hover the badges, and measure yours. Solder lugs and wires are not drawn.</p>
+      {!design.controls.length && <p className="note">No parts yet. Press Add.</p>}
+      <Tip>Each part is drawn at its real size behind the panel. A new part goes on the plate you have selected, or into the wood. Sizes are for one maker’s part: see the round marks, and measure yours. Solder lugs and wires are not drawn.</Tip>
 
-      <h4 className="sub">Pickguards and control plates</h4>
+      </Group>
+
+      <Group id="ctl-plates" title="Pickguards and plates" hint={plates.length || ''} open={!!(sel && plates.some((p) => p.id === sel.id)) || undefined} action={<><input ref={file} data-k="plate-input" type="file" accept=".svg,.dxf" hidden onChange={(e) => { if (e.target.files[0]) onImportPlate(e.target.files[0], middle()); e.target.value = ''; }} /><AddMenu>
+        <button role="menuitem" data-k="plate-around" onClick={() => { const p = plateAround(design, newId('pl')); startPlate(p, null, (d) => ({ controls: d.controls.map((c) => (c.mount ? c : { ...c, mount: p.id })), cavities: [...d.cavities.filter((c) => c.side !== 'back' || c.shape === 'free'), defaultFollow(p.id, newId('cv'), 'Control cavity', d.body.thickness)] })); }}>Pickguard around the parts</button>
+        <button role="menuitem" data-k="plate-blank" onClick={() => { const m = middle(), p = makePlate(newId('pl'), { name: 'Control plate', x: m.x, y: m.y, w: 34, h: 140, r: 10, pickups: false }); startPlate(p, null, () => ({})); }}>Blank plate</button>
+        <button role="menuitem" data-k="plate-file" onClick={() => file.current.click()}>From an SVG or DXF</button>
+        <button role="menuitem" data-k="plate-t" onClick={() => { const m = middle(), t = tStylePlate(newId, m.x, m.y - 5); startPlate(t.plate, t.parts, (d) => ({ controls: t.parts, cavities: [...d.cavities.filter((c) => c.shape === 'free'), defaultFollow(t.plate.id, newId('cv'), 'Control cavity', d.body.thickness)] })); }}>T-style control plate</button>
+      </AddMenu></>}>
+      {!plates.length && <p className="note">Hang the controls from a pickguard or plate, not the wood.</p>}
       {plates.map((p) => {
         const set = (patch) => setItem('plates', p.id, patch), b = g.plates.find((q) => q.id === p.id), size = b ? bbox(b.outline) : { w: 0, h: 0 }, free = p.shape === 'free', rout = topRouts.find((c) => c.shape === 'follow' && c.follow === p.id);
         const holes = (p.holes || []).filter((h) => h.d >= 5.8 && h.d <= 14).length + (p.cutouts || []).length;
@@ -124,19 +134,19 @@ export default function ControlsPanel({ design, g, sel, setSel, change, onImport
             {holes > 0 && <button className="btn small" data-k="plate-parts" onClick={() => change((d) => partsForHoles(d, p.id, newId))}>Put a part in each large hole</button>}
             {!rout && <button className="btn small" data-k="plate-rout" onClick={() => add('cavities', defaultFollow(p.id, newId('cv'), 'Control cavity', design.body.thickness), 'cavity')}>Rout the top to fit its parts</button>}
           </div>
-          <p className="note">Dragging the plate carries its parts along, and any rout that follows them. {b && b.clearsNeck ? 'It is cut away around the neck. ' : ''}{b && b.cropped ? `Where it would run off the body it follows the body’s own shape, ${fmtLen(p.edge, u)} inside ${b.edge || 'its edge'}. ` : ''}{(p.holes || []).length ? `${p.holes.length} holes and ` : ''}{(p.cutouts || []).length ? `${p.cutouts.length} openings came with the file. ` : (p.holes || []).length ? 'no openings came with the file. ' : ''}It is saved as a pattern under Templates and as its own file under Save files for CNC.</p>
+          <Tip>Dragging the plate carries its parts along, and any rout that follows them. {b && b.clearsNeck ? 'It is cut away around the neck. ' : ''}{b && b.cropped ? `Where it would run off the body it follows the body’s own shape, ${fmtLen(p.edge, u)} inside ${b.edge || 'its edge'}. ` : ''}{(p.holes || []).length ? `${p.holes.length} holes and ` : ''}{(p.cutouts || []).length ? `${p.cutouts.length} openings came with the file. ` : (p.holes || []).length ? 'no openings came with the file. ' : ''}It is saved as a pattern with the routing templates and as its own file with the CNC files.</Tip>
         </>);
       })}
-      <div className="addrow">
-        <button className="btn small" data-k="plate-around" onClick={() => { const p = plateAround(design, newId('pl')); startPlate(p, null, (d) => ({ controls: d.controls.map((c) => (c.mount ? c : { ...c, mount: p.id })), cavities: [...d.cavities.filter((c) => c.side !== 'back' || c.shape === 'free'), defaultFollow(p.id, newId('cv'), 'Control cavity', d.body.thickness)] })); }}>+ Pickguard around the parts</button>
-        <button className="btn small" data-k="plate-blank" onClick={() => { const m = middle(), p = makePlate(newId('pl'), { name: 'Control plate', x: m.x, y: m.y, w: 34, h: 140, r: 10, pickups: false }); startPlate(p, null, () => ({})); }}>+ Blank plate</button>
-        <button className="btn small" data-k="plate-file" onClick={() => file.current.click()}>+ From an SVG or DXF</button>
-        <button className="btn small" data-k="plate-t" onClick={() => { const m = middle(), t = tStylePlate(newId, m.x, m.y - 5); startPlate(t.plate, t.parts, (d) => ({ controls: t.parts, cavities: [...d.cavities.filter((c) => c.shape === 'free'), defaultFollow(t.plate.id, newId('cv'), 'Control cavity', d.body.thickness)] })); }}>+ T-style control plate</button>
-        <input ref={file} data-k="plate-input" type="file" accept=".svg,.dxf" hidden onChange={(e) => { if (e.target.files[0]) onImportPlate(e.target.files[0], middle()); e.target.value = ''; }} />
-      </div>
-      <p className="note">“Pickguard around the parts” draws a plain pickguard around everything on the guitar, hangs the controls from it and routs the top for them in place of the back cavity. The T-style plate replaces the controls and their cavity. <Basis kind="published" text="Fender publishes the plate as 6.27 × 1.26 × 0.05 in; StewMac’s drawing gives screws 5-7/8 in apart and pots about 2-11/32 in apart. Where the parts sit along the plate and its rounded ends are starting values." src={['fenderTPlate', 'tPlate']} /> Undo brings everything back. Fender and Telecaster are trademarks of their owner; this app is not connected with them.</p>
+      
+      <Tip>“Pickguard around the parts” draws a plain pickguard around everything on the guitar, hangs the controls from it and routs the top for them in place of the back cavity. The T-style plate replaces the controls and their cavity. Fender publishes the plate as 6.27 × 1.26 × 0.05 in; StewMac’s drawing gives screws 5-7/8 in apart and pots about 2-11/32 in apart. Where the parts sit along the plate and its rounded ends are starting values. Sources: {['fenderTPlate', 'tPlate'].map((k) => SOURCES[k].title).join('; ')}. Undo brings everything back. Fender and Telecaster are trademarks of their owner; this app is not connected with them.</Tip>
 
-      <h4 className="sub">Routs for the controls</h4>
+      </Group>
+
+      <Group id="ctl-routs" title="Control cavities" hint={design.cavities.length || ''} open={!!(sel && design.cavities.some((c) => c.id === sel.id)) || undefined} defaultOpen action={<AddMenu>
+        <button role="menuitem" onClick={() => add('cavities', makeCavity(95, -30, design.body.thickness), 'cavity')}>Back cavity</button>
+        <button role="menuitem" data-k="rout-follow" onClick={() => add('cavities', { ...defaultFollow(null, newId('cv'), 'Control cavity', design.body.thickness), depth: makeCavity(0, 0, design.body.thickness).depth, room: 6 }, 'cavity')}>Back cavity that follows the parts</button>
+        <button role="menuitem" onClick={() => add('cavities', { ...makeCavity(95, -30, design.body.thickness), side: 'top', w: 36, h: 100, r: 8 }, 'cavity')}>Top rout</button>
+      </AddMenu>}>
       {design.cavities.map((c) => {
         const set = (patch) => setItem('cavities', c.id, patch), v = g.cavities.find((q) => q.id === c.id), follow = c.shape === 'follow', free = c.shape === 'free', top = c.side === 'top', auto = follow && c.follow !== 'body' && c.deepest;
         return card('cavities', 'cavity', c, `${c.name} (${top ? 'top' : 'back'})`, v && v.poly ? `${fmtLen(v.depth, u)} deep` : 'no parts', () => <>
@@ -167,16 +177,19 @@ export default function ControlsPanel({ design, g, sel, setSel, change, onImport
             <Row label="Recess depth" basis={<Basis kind="assumed" text="Match the thickness of your cover material." />}><Len units={u} value={c.coverDepth} min={0.5} max={12} onChange={(q) => set({ coverDepth: q })} /></Row>
           </>}
           {free && <div className="addrow"><button className="btn small" onClick={() => setSel({ kind: 'outline', of: 'cavity', id: c.id })}>Reshape its outline</button></div>}
-          <p className="note">{follow ? 'One plain rout around every part mounted there. Move a part and it changes with it. Choose Drawn to turn it into points you can drag.' : free ? 'Drag its points on the drawing, or drag inside it to move it.' : 'Drag it on the drawing to move it.'}</p>
+          <Tip>{follow ? 'One plain rout around every part mounted there. Move a part and it changes with it. Choose Drawn to turn it into points you can drag.' : free ? 'Drag its points on the drawing, or drag inside it to move it.' : 'Drag it on the drawing to move it.'}</Tip>
         </>);
       })}
-      <div className="addrow">
-        <button className="btn small" onClick={() => add('cavities', makeCavity(95, -30, design.body.thickness), 'cavity')}>+ Back cavity</button>
-        <button className="btn small" data-k="rout-follow" onClick={() => add('cavities', { ...defaultFollow(null, newId('cv'), 'Control cavity', design.body.thickness), depth: makeCavity(0, 0, design.body.thickness).depth, room: 6 }, 'cavity')}>+ Back cavity that follows the parts</button>
-        <button className="btn small" onClick={() => add('cavities', { ...makeCavity(95, -30, design.body.thickness), side: 'top', w: 36, h: 100, r: 8 }, 'cavity')}>+ Top rout</button>
-      </div>
+      
 
-      <h4 className="sub">Wiring channels</h4>
+      </Group>
+
+      <Group id="ctl-wires" title="Wiring channels" hint={design.channels.length || ''} open={!!(sel && design.channels.some((c) => c.id === sel.id)) || undefined} action={<button className="btn small add" data-k="add-channel" onClick={() => {
+        const main = g.cavities.find((c) => c.poly), a = main ? { x: bbox(main.poly).cx, y: bbox(main.poly).cy } : { x: 80, y: -20 }, near = design.pickups.length ? design.pickups.reduce((m, p) => (p.y < m.y ? p : m)) : { x: 0, y: 40 };
+        const top = !main || design.cavities.find((c) => c.id === main.id).side === 'top';
+        add('channels', makeChannel(newId('ch'), a, { x: near.x, y: near.y }, top ? 'top' : 'drilled'), 'channel');
+      }}>Add<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 2v8M2 6h8" /></svg></button>}>
+      {!design.channels.length && <p className="note">None yet.</p>}
       {design.channels.map((c) => {
         const set = (patch) => setItem('channels', c.id, patch), drilled = c.side === 'drilled';
         return card('channels', 'channel', c, c.name, `${fmtLen(c.w, u)} ${drilled ? 'hole' : 'wide'}`, () => <>
@@ -185,15 +198,12 @@ export default function ControlsPanel({ design, g, sel, setSel, change, onImport
           <Row label={drilled ? 'Drill size' : 'Width'} htmlFor="ch-w" basis={<Basis kind="assumed" text="A starting size. It has to pass your wires and, if routed, your bit." />}><Len id="ch-w" units={u} value={c.w} min={2} max={60} onChange={(v) => set({ w: v })} /></Row>
           <Row label={drilled ? 'Middle of the hole, below the top' : `Depth from the ${c.side}`} htmlFor="ch-d" basis={<Basis kind="assumed" text="A starting size: set it to reach the routs it joins." />}><Len id="ch-d" units={u} value={c.depth} min={1} max={design.body.thickness} onChange={(v) => set({ depth: v })} /></Row>
           <div className="addrow"><button className="btn small" onClick={() => { const a = c.pts[c.pts.length - 2], b = c.pts[c.pts.length - 1]; set({ pts: [...c.pts.slice(0, -1), { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, b] }); }} disabled={drilled}>Add a bend</button>{c.pts.length > 2 && <button className="btn small" onClick={() => set({ pts: [c.pts[0], c.pts[c.pts.length - 1]] })}>Make it straight</button>}</div>
-          <p className="note">{drilled ? 'A drilled hole runs sideways through the wood. It is on the drawing and in the wiring check only: it is not in the templates, the vectors or the 3D model. An end past the body’s edge is a hole drilled in from the side.' : 'Drag the squares at its ends and bends. It is cut like any other rout, in every file.'}</p>
+          <Tip>{drilled ? 'A drilled hole runs sideways through the wood. It is on the drawing and in the wiring check only: it is not in the templates, the vectors or the 3D model. An end past the body’s edge is a hole drilled in from the side.' : 'Drag the squares at its ends and bends. It is cut like any other rout, in every file.'}</Tip>
         </>);
       })}
-      <div className="addrow"><button className="btn small" data-k="add-channel" onClick={() => {
-        const main = g.cavities.find((c) => c.poly), a = main ? { x: bbox(main.poly).cx, y: bbox(main.poly).cy } : { x: 80, y: -20 }, near = design.pickups.length ? design.pickups.reduce((m, p) => (p.y < m.y ? p : m)) : { x: 0, y: 40 };
-        const top = !main || design.cavities.find((c) => c.id === main.id).side === 'top';
-        add('channels', makeChannel(newId('ch'), a, { x: near.x, y: near.y }, top ? 'top' : 'drilled'), 'channel');
-      }}>+ Wiring channel</button></div>
-      <p className="note">The build checks say which pickups and parts have no path for their wires to the controls.</p>
-    </Acc>
+      
+      <Tip>The build checks say which pickups and parts have no path for their wires to the controls.</Tip>
+    </Group>
+    </>
   );
 }

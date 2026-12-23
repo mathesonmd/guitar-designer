@@ -11,6 +11,7 @@ import { fmtWithUnit } from '../core/units.js';
 import { useSize } from './widgets.jsx';
 
 const HINT = 30; // room under the preview for the hint line
+const SHOWN = [...LAYERS].reverse(); // the outline's filled shape goes under everything that is cut or engraved in it
 const COLORS = { ENGRAVE: 'var(--bone-dim)', CUT_INSIDE: 'var(--ghost)', CUT_OUTSIDE: 'var(--torch)' };
 
 export function buildPack(design) {
@@ -125,8 +126,8 @@ export default function TemplatesView({ design, toast }) {
           onPointerUp={() => { drag.current = null; }} onDoubleClick={() => setVb(null)}>
           {prep.sheets.map((s) => (
             <g key={s.id}>
-              {LAYERS.map((L) => s.paths.filter((p) => p.layer === L.name).map((p, i) => (
-                <path key={L.name + i} d={pathData(p.verts, p.closed, prep.height)} fill={L.name === 'CUT_OUTSIDE' ? 'rgba(237,230,216,.045)' : L.name === 'CUT_INSIDE' ? 'var(--forge)' : 'none'}
+              {SHOWN.map((L) => s.paths.filter((p) => p.layer === L.name).map((p, i) => (
+                <path key={L.name + i} d={pathData(p.verts, p.closed, prep.height)} fill={L.name === 'CUT_OUTSIDE' ? 'var(--body)' : L.name === 'CUT_INSIDE' ? 'var(--forge)' : 'none'}
                   stroke={COLORS[L.name]} strokeWidth={L.name === 'ENGRAVE' ? 0.9 : 1.4} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
               )))}
               <text x={s.x + s.w / 2} y={prep.height - 2.5} textAnchor="middle" fontSize="5.5" fill="var(--bone-dim)" fontFamily="var(--font)">{s.name}</text>
@@ -149,10 +150,10 @@ export default function TemplatesView({ design, toast }) {
           <span><i style={{ background: 'var(--bone-dim)' }} />Engrave: centerline, labels, scale bar</span>
         </div>
         <div style={{ flexBasis: '100%', color: 'var(--bone-dim)', fontSize: 11.5, lineHeight: 1.55 }}>
-          {prep.sheets.map((s) => `${s.name}: ${fmtWithUnit(s.w, design.units)} × ${fmtWithUnit(s.h, design.units)}`).join('   ·   ')}
+          <span title={prep.sheets.map((s) => s.name).join(', ')}>{prep.sheets.map((s) => `${s.name}: ${fmtWithUnit(s.w, design.units)} × ${fmtWithUnit(s.h, design.units)}`).join('   ·   ')}</span>
           {inViewer() && <span> · The pack holds the DXF, SVG, both PDFs, a read-me and the design file.</span>}
           {templates.problems.map((p, i) => <div key={i} style={{ color: 'var(--torch)' }}>{p}</div>)}
-          {templates.unverified.length > 0 && <div style={{ color: 'var(--brass)' }}>{templates.unverified.length} neck {templates.unverified.length === 1 ? 'dimension is' : 'dimensions are'} still unconfirmed and will be engraved as CHECK notes. Confirm them under Build checks.</div>}
+          {templates.unverified.length > 0 && <div style={{ color: 'var(--check)' }}>{templates.unverified.length} neck {templates.unverified.length === 1 ? 'dimension is' : 'dimensions are'} still unconfirmed and will be engraved as CHECK notes. Confirm them in the build checks (bottom left).</div>}
         </div>
       </div>
     </div>

@@ -7,7 +7,7 @@ import { TRUSS_START, backUnder } from '../model/truss.js';
 // middle of the neck (seen from its bass side, heel to the left), the neck's top face below it at the same
 // scale so the two line up, and a cut straight across at a place that can be slid along. Every edge drags.
 // The wood comes from the same cross-sections the 3D picture and the CAD solid are built from.
-const C = { wood: 'rgba(226,185,138,.16)', line: 'var(--bone-dim, #9b9388)', cut: 'var(--ember, #e2642f)', part: 'var(--steel, #9aa0a6)', brass: 'var(--brass, #c8a45c)', ink: '#151210', board: 'rgba(110,74,50,.55)' };
+const C = { wood: 'var(--body)', line: 'var(--bone-dim)', cut: 'var(--torch)', part: 'var(--steel, #9aa0a6)', brass: 'var(--brass)', ink: 'var(--ink)', board: 'rgba(110,74,50,.55)' };
 
 export default function TrussView({ design, g, setSel, edit, begin, commit }) {
   const wrap = useRef(null), svg = useRef(null), drag = useRef(null), held = useRef(null);

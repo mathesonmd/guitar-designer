@@ -53,8 +53,8 @@ const toast = async (re) => { for (let i = 0; i < 40; i++) { const t = await pag
 const box = await page.evaluate(() => { const a = document.querySelector('.app').getBoundingClientRect(); return { w: a.width, h: a.height, iw: innerWidth, ih: innerHeight, sw: document.documentElement.scrollWidth, sh: document.documentElement.scrollHeight }; });
 check(Math.abs(box.w - box.iw) < 1 && Math.abs(box.h - box.ih) < 1 && box.sw <= box.iw && box.sh <= box.ih, `fills the viewer frame exactly (${box.w} × ${box.h} in ${box.iw} × ${box.ih})`);
 const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-check(bg === 'rgb(20, 18, 16)', 'body paints its own dark background: ' + bg);
-check(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme) === 'dark', 'color-scheme is dark, so form controls match');
+check(bg === 'rgb(255, 255, 255)', 'body paints its own light background: ' + bg);
+check(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme) === 'light', 'color-scheme is light, so form controls match');
 
 await page.click('.top .seg[aria-label="View"] button:has-text("Templates")');
 await page.waitForTimeout(1200);
@@ -70,8 +70,8 @@ check(!!(await toast(/Saved untitled-guitar\.guitar\.json/)), 'design file saved
 const saves = await page.evaluate(() => window.__saves);
 check(saves.length === 4 && saves[0].kind === 'blob' && saves[0].head === '504b0304' && saves[0].size > 100000, `pack handed over as a zip blob (${saves[0] ? (saves[0].size / 1024).toFixed(0) : '?'} KB)`);
 check(saves[1] && saves[1].kind === 'string' && saves[2].kind === 'blob' && saves[2].head === '25504446' && saves[3].kind === 'string', 'SVG and design as text, PDF as a blob starting %PDF');
-await page.click('.menuwrap > button'); await page.click('.menu button:has-text("Save files for CNC")');
-const model = page.locator('.dialog[aria-label="Save files for CNC"]');
+await page.click('[data-k="export"]'); await page.click('[data-k="open-cnc"]');
+const model = page.locator('.dialog[aria-label="Files for CNC and 3D models"]');
 await model.locator('button:has-text("Save CNC vectors (.zip)")').click();
 check(!!(await toast(/Saved untitled-guitar-cnc-vectors\.zip/)), 'the CNC vector pack saves through the viewer (a zip can carry the DXF files)');
 check(/Saving a 3D model does not work inside claude\.ai/.test(await model.innerText()) && await model.locator('button:has-text("Save 3D model (.step)")').count() === 0, 'the 3D model dialog says it cannot save inside claude.ai and offers no button that would fail');

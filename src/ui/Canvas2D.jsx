@@ -50,19 +50,24 @@ export default function Canvas2D({ design, g, sel, setSel, edit, begin, commit, 
     setView({ s, tx: size.w / 2 - ((x0 + x1) / 2) * s, ty: size.h / 2 + ((y0 + y1) / 2) * s });
   }, [size.w, size.h, g.bbox, g.heelY]);
 
+  const frame = (hw, y0, y1) => { if (!size.w || !size.h) return; const s = Math.min(size.w / (2 * hw), size.h / (y1 - y0)); setView({ s, tx: size.w / 2, ty: size.h / 2 + ((y0 + y1) / 2) * s }); };
+  const showHead = () => {
+    if (!g.neck || !g.neck.head) return;
+    frame(Math.max(40, ...g.neck.head.poly.map((p) => Math.abs(p.x))) + 30, g.nutY - 50, g.nutY + g.neck.head.length + 30);
+  };
   // When the headstock's outline is picked for reshaping, bring the headstock into view.
-  useEffect(() => {
-    if (of !== 'head' || !size.w || !size.h || !g.neck || !g.neck.head) return;
-    const hw = Math.max(40, ...g.neck.head.poly.map((p) => Math.abs(p.x))) + 30, y0 = g.nutY - 50, y1 = g.nutY + g.neck.head.length + 30;
-    const s = Math.min(size.w / (2 * hw), size.h / (y1 - y0));
-    setView({ s, tx: size.w / 2, ty: size.h / 2 + ((y0 + y1) / 2) * s });
-  }, [of]); // eslint-disable-line
+  useEffect(() => { if (of === 'head') showHead(); }, [of]); // eslint-disable-line
+  // When a panel opens or closes beside the drawing, what was in the middle stays in the middle.
+  const was = useRef(null);
+  useEffect(() => { const p = was.current; was.current = { w: size.w, h: size.h }; if (p && p.w && p.h && size.w) setView((v) => ({ ...v, tx: v.tx + (size.w - p.w) / 2, ty: v.ty + (size.h - p.h) / 2 })); }, [size.w, size.h]);
 
   const fitted = useRef(false);
   useEffect(() => { if (!fitted.current && size.w > 0) { fitted.current = true; fit(); } }, [size.w, fit]);
   useEffect(() => {
     if (!viewCmd) return;
-    if (viewCmd.type === 'fit') fit();
+    if (viewCmd.type === 'fit' || viewCmd.type === 'body') fit();
+    if (viewCmd.type === 'head') showHead();
+    if (viewCmd.type === 'neck') frame(90, g.heelY - 30, g.nutY + 25);
     if (viewCmd.type === 'focus' && viewCmd.at) setView((v) => { const s = Math.max(v.s, 2.4); return { s, tx: size.w / 2 - viewCmd.at.x * s, ty: size.h / 2 + viewCmd.at.y * s }; });
   }, [viewCmd]); // eslint-disable-line
 
@@ -358,7 +363,7 @@ export default function Canvas2D({ design, g, sel, setSel, edit, begin, commit, 
         onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onDoubleClick={onDouble} onKeyDown={onKey}
         onPointerLeave={() => setCursor(null)} style={{ cursor: drag.current && drag.current.kind === 'pan' ? 'grabbing' : 'default' }}>
         <g transform={world} fill="none" strokeLinejoin="round" strokeLinecap="round">
-          {grid && <><path d={grid.dm} stroke="var(--anvil)" strokeWidth="1" {...NS} opacity=".55" /><path d={grid.dM} stroke="var(--anvil2)" strokeWidth="1" {...NS} opacity=".8" /></>}
+          {grid && <><path d={grid.dm} stroke="var(--grid)" strokeWidth="1" {...NS} /><path d={grid.dM} stroke="var(--grid2)" strokeWidth="1" {...NS} /></>}
 
           {show.ghost && ghosts.map((gh) => gh.visible !== false && (
             gh.image
@@ -370,25 +375,25 @@ export default function Canvas2D({ design, g, sel, setSel, edit, begin, commit, 
                 </g>
           ))}
 
-          <path d={outlineD} fill="var(--anvil)" fillOpacity=".72" stroke="none" />
+          <path d={outlineD} fill="var(--body)" stroke="none" />
 
           {show.cavities && g.cuts.filter((c) => c.side === 'back').map((c) => (
             <path key={c.id} d={polyD(c.poly)} data-k={cutK(c)} data-id={c.ref}
-              stroke={sel && sel.id === c.ref ? 'var(--torch)' : 'var(--brass-dim)'} strokeWidth={sel && sel.id === c.ref ? 2 : 1.3} strokeDasharray="6 4" fill="rgba(200,147,90,.07)" {...NS}
+              stroke={sel && sel.id === c.ref ? 'var(--torch)' : 'var(--brass-dim)'} strokeWidth={sel && sel.id === c.ref ? 2 : 1.3} strokeDasharray="6 4" fill="var(--cutback)" {...NS}
               style={{ cursor: cutK(c) ? 'move' : 'default' }} />
           ))}
 
           <path d={outlineD} stroke={editing && of === 'body' ? 'var(--torch)' : 'var(--bone)'} strokeWidth={editing && of === 'body' ? 1.8 : 1.6} {...NS} style={{ pointerEvents: 'none' }} />
-          {headD && <path d={headD} fill="var(--anvil)" fillOpacity=".5" stroke={editing && of === 'head' ? 'var(--torch)' : 'var(--bone)'} strokeWidth={editing && of === 'head' ? 1.8 : 1.4} {...NS} style={{ pointerEvents: 'none' }} />}
+          {headD && <path d={headD} fill="var(--body)" stroke={editing && of === 'head' ? 'var(--torch)' : 'var(--bone)'} strokeWidth={editing && of === 'head' ? 1.8 : 1.4} {...NS} style={{ pointerEvents: 'none' }} />}
           {g.nut && <path data-k="board-past-nut" d={'M' + g.nut.board.map((q) => `${q.x} ${q.y}`).join('L') + 'Z'} fill="none" stroke="var(--bone)" strokeWidth="1" opacity=".55" {...NS} style={{ pointerEvents: 'none' }} />}
           {g.nut && <path data-k="nut" d={'M' + g.nut.poly.map((q) => `${q.x} ${q.y}`).join('L') + 'Z'} fill="var(--bone)" fillOpacity=".85" stroke="var(--bone)" strokeWidth="1" {...NS} style={{ pointerEvents: 'none' }} />}
-          {g.truss && g.truss.ready && [g.truss.channel, g.truss.access && g.truss.access.poly].filter(Boolean).map((poly, i) => <path key={'truss' + i} data-k="truss" d={'M' + poly.map((q) => `${q.x} ${q.y}`).join('L') + 'Z'} fill="none" stroke={(g.truss.under && g.truss.under.t <= 0) || g.truss.beside <= 0 ? 'var(--ember, #e2642f)' : 'var(--bone)'} strokeWidth="1" strokeDasharray="5 3" opacity=".8" {...NS} style={{ pointerEvents: 'none' }} />)}
+          {g.truss && g.truss.ready && [g.truss.channel, g.truss.access && g.truss.access.poly].filter(Boolean).map((poly, i) => <path key={'truss' + i} data-k="truss" d={'M' + poly.map((q) => `${q.x} ${q.y}`).join('L') + 'Z'} fill="none" stroke={(g.truss.under && g.truss.under.t <= 0) || g.truss.beside <= 0 ? 'var(--torch)' : 'var(--bone)'} strokeWidth="1" strokeDasharray="5 3" opacity=".8" {...NS} style={{ pointerEvents: 'none' }} />)}
           {g.truss && g.truss.adjuster && <path data-k="truss-part" d={'M' + g.truss.adjuster.poly.map((q) => `${q.x} ${q.y}`).join('L') + 'Z'} fill="rgba(154,160,166,.35)" stroke="var(--steel)" strokeWidth="1" {...NS} style={{ pointerEvents: 'none' }} />}
           {headD && <path d={headD} stroke="transparent" strokeWidth="14" fill="none" {...NS} data-k="outline" data-of="head" style={{ cursor: 'pointer' }} />}
           <path d={outlineD} stroke="transparent" strokeWidth="14" {...NS} data-k="outline" style={{ cursor: 'pointer' }} />
           {tuners.map((t, i) => (
             <g key={'tuner' + i} data-k="tuner" data-i={i} style={{ cursor: 'move' }}>
-              <circle cx={t.x} cy={t.v + g.nutY} r={t.d / 2} fill="var(--ink, #151210)" stroke={sel && sel.kind === 'tuner' && sel.i === i ? 'var(--torch)' : t.gap < 0 ? 'var(--ember, #e2642f)' : 'var(--bone)'} strokeWidth="1" {...NS} />
+              <circle cx={t.x} cy={t.v + g.nutY} r={t.d / 2} fill="var(--ink)" stroke={sel && sel.kind === 'tuner' && sel.i === i ? 'var(--torch)' : t.gap < 0 ? 'var(--torch)' : 'var(--bone)'} strokeWidth="1" {...NS} />
               <circle data-k="post" cx={t.x} cy={t.v + g.nutY} r={t.post} fill="rgba(154,160,166,.35)" stroke="var(--steel)" strokeWidth="1" {...NS} style={{ pointerEvents: 'none' }} />
             </g>
           ))}
@@ -400,11 +405,11 @@ export default function Canvas2D({ design, g, sel, setSel, edit, begin, commit, 
           {g.purfling && g.purfling.inner.map((p, i) => <path key={'purf' + i} d={polyD(p)} data-k="purfling" stroke="var(--brass)" strokeWidth="1" strokeDasharray="3 3" fill="none" {...NS} style={{ pointerEvents: 'none' }} />)}
           {g.bevelEdge && <path d={polyD(g.bevelEdge.innerPoly)} data-k="edgeline" stroke="var(--brass)" strokeWidth="1.3" fill="none" {...NS} style={{ pointerEvents: 'none' }} />}
           {g.binding && g.binding.inner.map((p, i) => <path key={'bind' + i} d={polyD(p)} data-k="binding" stroke="var(--brass)" strokeWidth="1" strokeDasharray="5 3" fill="none" {...NS} />)}
-          {show.cavities && <path d={polyD(g.pocket)} stroke="var(--bone-dim)" strokeWidth="1.2" fill="rgba(20,18,16,.55)" {...NS} clipPath="url(#bodyclip)" />}
+          {show.cavities && <path d={polyD(g.pocket)} stroke="var(--bone-dim)" strokeWidth="1.2" fill="var(--cut)" {...NS} clipPath="url(#bodyclip)" />}
           {show.cavities && g.cuts.filter((c) => c.side === 'top' && c.kind !== 'pocket' && c.kind !== 'partslot').map((c) => (
             <path key={c.id} d={polyD(c.poly)} data-k={cutK(c)} data-id={c.ref}
               stroke={sel && sel.id === c.ref ? 'var(--torch)' : 'var(--brass)'} strokeWidth={sel && sel.id === c.ref ? 2 : 1.4}
-              strokeDasharray={c.kind === 'pickupPart' ? '3 3' : undefined} fill={c.kind === 'pickupPart' ? 'none' : 'rgba(20,18,16,.6)'} {...NS} style={{ cursor: cutK(c) ? 'move' : 'default' }} />
+              strokeDasharray={c.kind === 'pickupPart' ? '3 3' : undefined} fill={c.kind === 'pickupPart' ? 'none' : 'var(--cut)'} {...NS} style={{ cursor: cutK(c) ? 'move' : 'default' }} />
           ))}
 
           {show.hardware && g.pickups.map((p) => p.body && <path key={p.id} d={polyD(p.body)} stroke="var(--steel)" strokeWidth="1" opacity=".7" {...NS} style={{ pointerEvents: 'none' }} />)}
@@ -418,20 +423,20 @@ export default function Canvas2D({ design, g, sel, setSel, edit, begin, commit, 
           {show.hardware && g.plates.map((p) => {
             const on = sel && sel.id === p.id, reshaping = on && of === 'plate';
             return <g key={p.id}>
-              <path data-k="plate" data-id={p.id} fillRule="evenodd" d={p.region.map((e) => polyD(e.outer) + e.holes.map(polyD).join('')).join('')} fill="rgba(237,230,216,.16)" stroke={on ? 'var(--torch)' : 'var(--bone)'} strokeWidth={on ? 1.8 : 1.2} {...NS} style={{ cursor: 'move' }} />
+              <path data-k="plate" data-id={p.id} fillRule="evenodd" d={p.region.map((e) => polyD(e.outer) + e.holes.map(polyD).join('')).join('')} fill="var(--plate)" stroke={on ? 'var(--torch)' : 'var(--bone)'} strokeWidth={on ? 1.8 : 1.2} {...NS} style={{ cursor: 'move' }} />
               {on && p.cropped && <path d={polyD(p.outline)} fill="none" stroke="var(--bone-dim)" strokeWidth="1" strokeDasharray="3 5" {...NS} style={{ pointerEvents: 'none' }} />}
               {reshaping && <path data-k="outline" data-of="plate" data-id={p.id} d={polyD(p.outline)} fill="none" stroke="transparent" strokeWidth="14" {...NS} style={{ cursor: 'pointer' }} />}
-              {p.holes.filter((h) => !h.part).map((h, i) => <circle key={i} data-k="plate" data-id={p.id} cx={h.x} cy={h.y} r={h.d / 2} fill="var(--ink, #151210)" stroke="var(--bone)" strokeWidth="1" {...NS} style={{ cursor: 'move' }} />)}
+              {p.holes.filter((h) => !h.part).map((h, i) => <circle key={i} data-k="plate" data-id={p.id} cx={h.x} cy={h.y} r={h.d / 2} fill="var(--ink)" stroke="var(--bone)" strokeWidth="1" {...NS} style={{ cursor: 'move' }} />)}
             </g>;
           })}
           {item && of === 'cavity' && <path data-k="outline" data-of="cavity" data-id={ofId} d={polyD((g.cavities.find((c) => c.id === ofId) || {}).poly)} fill="none" stroke="transparent" strokeWidth="14" {...NS} style={{ cursor: 'pointer' }} />}
           {g.parts.map(({ id, part, foot, hole, slot, screws }) => {
-            const on = sel && sel.id === id, bad = badFit(id), line = on ? 'var(--torch)' : bad ? 'var(--ember, #e2642f)' : 'var(--steel)';
+            const on = sel && sel.id === id, bad = badFit(id), line = on ? 'var(--torch)' : bad ? 'var(--torch)' : 'var(--steel)';
             return <g key={id} data-part={id} data-bad={bad ? '1' : undefined}>
               <path data-k="control" data-id={id} d={polyD(foot)} fill={bad ? 'rgba(226,100,47,.16)' : 'rgba(154,160,166,.14)'} stroke={line} strokeWidth={on ? 1.8 : 1.1} strokeDasharray="4 3" {...NS} style={{ cursor: 'move' }} />
               {show.hardware && part.knob > 0 && <circle cx={part.x} cy={part.y} r={part.knob / 2} stroke={line} strokeWidth=".9" opacity=".55" {...NS} style={{ pointerEvents: 'none' }} />}
-              {hole && <circle data-k="control" data-id={id} cx={hole.x} cy={hole.y} r={hole.d / 2} fill="rgba(20,18,16,.7)" stroke={line} strokeWidth={on ? 2 : 1.2} {...NS} style={{ cursor: 'move' }} />}
-              {slot && <path data-k="control" data-id={id} d={polyD(slot)} fill="rgba(20,18,16,.7)" stroke={line} strokeWidth={on ? 2 : 1.2} {...NS} style={{ cursor: 'move' }} />}
+              {hole && <circle data-k="control" data-id={id} cx={hole.x} cy={hole.y} r={hole.d / 2} fill="var(--hole)" stroke={line} strokeWidth={on ? 2 : 1.2} {...NS} style={{ cursor: 'move' }} />}
+              {slot && <path data-k="control" data-id={id} d={polyD(slot)} fill="var(--hole)" stroke={line} strokeWidth={on ? 2 : 1.2} {...NS} style={{ cursor: 'move' }} />}
               {screws.map((s, i) => <circle key={i} cx={s.x} cy={s.y} r={s.d / 2} stroke={line} strokeWidth="1" {...NS} style={{ pointerEvents: 'none' }} />)}
             </g>;
           })}
@@ -451,11 +456,11 @@ export default function Canvas2D({ design, g, sel, setSel, edit, begin, commit, 
 
           {show.neck && (
             <g style={{ pointerEvents: 'none' }}>
-              <path d={polyD(g.fretboard)} stroke="var(--bone-dim)" strokeWidth="1" fill="rgba(237,230,216,.05)" {...NS} />
+              <path d={polyD(g.fretboard)} stroke="var(--bone-dim)" strokeWidth="1" fill="var(--board)" {...NS} />
               {g.board && g.board.usable
                 ? <g data-k="board-file">
-                  {g.board.blocks.map((b, i) => <path key={'b' + i} data-k="inlay" d={polyD(b)} fill="rgba(237,230,216,.5)" stroke="var(--bone)" strokeWidth="1" {...NS} />)}
-                  {g.board.dots.map((c, i) => <circle key={'d' + i} data-k="inlay" cx={c.x} cy={c.y} r={c.r} fill="rgba(237,230,216,.5)" stroke="var(--bone)" strokeWidth="1" {...NS} />)}
+                  {g.board.blocks.map((b, i) => <path key={'b' + i} data-k="inlay" d={polyD(b)} fill="var(--inlay)" stroke="var(--bone)" strokeWidth="1" {...NS} />)}
+                  {g.board.dots.map((c, i) => <circle key={'d' + i} data-k="inlay" cx={c.x} cy={c.y} r={c.r} fill="var(--inlay)" stroke="var(--bone)" strokeWidth="1" {...NS} />)}
                   {g.board.slots.length
                     ? g.board.slots.map((q, i) => <path key={'s' + i} data-k="fret-slot" d={polyD(q)} fill="var(--bone-dim)" stroke="var(--bone-dim)" strokeWidth="1" {...NS} opacity=".9" />)
                     : <path data-k="fret-lines" d={g.board.frets.map((f) => `M${f.x0} ${f.y}H${f.x1}`).join('')} stroke="var(--bone-dim)" strokeWidth="1" strokeDasharray={g.board.stored.fretless ? '4 3' : undefined} {...NS} opacity=".8" />}
@@ -491,8 +496,8 @@ export default function Canvas2D({ design, g, sel, setSel, edit, begin, commit, 
         </g>
 
         {picked && !drag.current && <g fontFamily="var(--mono)" fontSize="10.5" style={{ pointerEvents: 'none' }} data-k="spacing">
-          {mates.map(({ c, far }) => { const a = S(picked), b = S(c); return <g key={c.id}><line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="var(--ghost)" strokeWidth="1" strokeDasharray="3 3" /><text x={(a.x + b.x) / 2 + 6} y={(a.y + b.y) / 2 + 3} fill="var(--ghost)" stroke="var(--ink, #151210)" strokeWidth="3" paintOrder="stroke">{fmtLen(far, units)} {unitLabel(units)}</text></g>; })}
-          {(() => { const p = S(picked); return <text x={p.x + Math.max(16, (picked.shape === 'round' ? picked.dia / 2 : picked.w / 2) * view.s + 8)} y={p.y - 8} fill="var(--bone)" stroke="var(--ink, #151210)" strokeWidth="3" paintOrder="stroke">{partType(picked).word}</text>; })()}
+          {mates.map(({ c, far }) => { const a = S(picked), b = S(c); return <g key={c.id}><line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="var(--ghost)" strokeWidth="1" strokeDasharray="3 3" /><text x={(a.x + b.x) / 2 + 6} y={(a.y + b.y) / 2 + 3} fill="var(--ghost)" stroke="var(--ink)" strokeWidth="3" paintOrder="stroke">{fmtLen(far, units)} {unitLabel(units)}</text></g>; })}
+          {(() => { const p = S(picked); return <text x={p.x + Math.max(16, (picked.shape === 'round' ? picked.dia / 2 : picked.w / 2) * view.s + 8)} y={p.y - 8} fill="var(--bone)" stroke="var(--ink)" strokeWidth="3" paintOrder="stroke">{partType(picked).word}</text>; })()}
         </g>}
         {channelSel && channelSel.pts.map((q, i) => { const p = S(q); return <g key={'ch' + i} data-k="channel" data-id={channelSel.id} data-i={i} style={{ cursor: 'move' }}><circle cx={p.x} cy={p.y} r="12" fill="transparent" /><rect x={p.x - 5} y={p.y - 5} width="10" height="10" rx="2" fill="var(--forge)" stroke="var(--torch)" strokeWidth="1.6" /></g>; })}
 

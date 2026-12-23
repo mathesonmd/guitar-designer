@@ -112,30 +112,36 @@ export default function Model3DDialog({ design, onClose, toast }) {
   const cutLayers = vectors.files.reduce((n, f) => n + f.layers.filter((L) => !/^(BODY_OUTLINE|GUIDE_)/.test(L.name)).length, 0);
 
   return (
-    <Dialog title="Save files for CNC" onClose={onClose}>
+    <Dialog title="Files for CNC and 3D models" onClose={onClose}>
       <div style={{ margin: '12px 0 0' }}>
         <Seg label="Units in the files" value={fileUnits} onChange={setFileUnits} options={[{ value: 'mm', label: 'Millimeters' }, { value: 'in', label: 'Inches' }]} />
-        <p className="note">The vectors (DXF) and the STL model are written in {fileUnits === 'in' ? 'inches' : 'millimeters'}, and layer names give depths the same way. Set your CAM job to the same unit. A STEP model is always in millimeters and says so inside the file, so programs read it at the right size either way.</p>
+        <p className="note">Units for the vectors and the STL model. Set your CAM job to the same. A STEP model is always in millimeters, and says so inside the file.</p>
       </div>
 
       <h4>2D vectors for pockets and holes</h4>
-      <p>Every pocket and hole as a 2D outline at its finished edge and true position, for pocketing and drilling in your CAM program. No bit or template offsets are built in. {vectors.files.some((f) => f.side === 'back') ? 'There is one DXF file for the top and one for the back; the back file is mirrored across the centerline, as the body looks once it is turned over.' : 'Nothing in this design is cut from the back, so there is one DXF file, for the top.'} Each of the {cutLayers} cutting layers is named for what it is and how deep it goes, and a read-me lists them all.</p>
+      <p>Every pocket and hole as a 2D outline at its finished edge, on layers named with their depths.</p>
+      <details><summary>What is in the vector files</summary>
+<p>Every pocket and hole as a 2D outline at its finished edge and true position, for pocketing and drilling in your CAM program. No bit or template offsets are built in. {vectors.files.some((f) => f.side === 'back') ? 'There is one DXF file for the top and one for the back; the back file is mirrored across the centerline, as the body looks once it is turned over.' : 'Nothing in this design is cut from the back, so there is one DXF file, for the top.'} Each of the {cutLayers} cutting layers is named for what it is and how deep it goes, and a read-me lists them all.</p>
       {vectors.files.some((f) => f.side === 'headstock') && <p className="note">A third file holds the headstock: its front face laid flat at its true shape, with {g.neck.head.tuners.length ? `its ${g.neck.head.tuners.length} tuner holes` : 'no tuner holes (none are switched on)'}. It is a separate part with its own box and does not line up with the body files. Tuner holes are in this file only, not in the 3D model of the neck.</p>}
       {vectors.files.some((f) => f.side === 'neck') && <p className="note">A file for the neck holds the truss rod channel{g.truss.access ? ' and the pocket for its adjuster' : ''}: the top face of the neck, the face the fretboard is glued to, with the nut line at y = 0. It is a separate part with its own box and does not line up with the body files. The channel is in this file only, not in the 3D model of the neck. Its sizes are the ones you typed in: check them against the rod itself.</p>}
       {g.plates.length > 0 && <p className="note">{g.plates.length === 1 ? 'A file holds' : `${g.plates.length} files hold`} the {g.plates.map((p) => p.name.toLowerCase()).join(' and the ')}: outline, openings and holes, seen from the front, in place on the body. {g.plates.length === 1 ? 'Its' : 'Their'} screw holes are not in the body files: drill for them through the plate. The layer names are new and have not been opened in any program yet.</p>}
       {g.channels.some((c) => c.side === 'drilled') && <p className="note">Drilled wiring holes run sideways through the wood, so they are on the drawing only: not in the vectors, the templates, or the 3D model.</p>}
       {g.truss && !g.truss.ready && <p className="note">The truss rod channel is switched on but its {g.truss.missing.join(', ')} {g.truss.missing.length === 1 ? 'has' : 'have'} not been entered, so it is not in any file.</p>}
-      <p className="note">Holes with no depth entered are in the vectors as circles, on layers marked DEPTH_TO_SUIT. Enter their depths under Bridge and strings. {vectors.pocketOverrun > 0
+      <p className="note">Holes with no depth entered are in the vectors as circles, on layers marked DEPTH_TO_SUIT. Enter their depths under Bridge. {vectors.pocketOverrun > 0
         ? `The neck pocket runs ${size(vectors.pocketOverrun)} above the body outline’s box, so line the vectors up with the 3D model by the body outline, not by centering both.`
         : 'Nothing in the vectors reaches outside the body outline’s box, which is also the 3D model’s box, so centering both in your CAM program puts them in register.'}</p>
-      <p className="note" style={{ color: 'var(--brass)' }}>Checked so far: millimeter vector files from here opened in Vectric Aspire 12.5 with their layers and true circles. {fileUnits === 'in' ? 'Inch files have not been opened in any program. ' : ''}Nothing has been cut from them.</p>
+      <p className="note" style={{ color: 'var(--check)' }}>Checked so far: millimeter vector files from here opened in Vectric Aspire 12.5 with their layers and true circles. {fileUnits === 'in' ? 'Inch files have not been opened in any program. ' : ''}Nothing has been cut from them.</p>
+      </details>
+      <p className="note">Opened in Vectric Aspire 12.5 in millimeters, not in inches. Nothing has been cut from them yet.</p>
       <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', marginTop: 10 }}>
         <button className="btn primary" onClick={saveVectors}>Save CNC vectors (.zip)</button>
         {vecResult && <span role="status" style={{ color: vecResult.ok ? 'var(--bone)' : 'var(--torch)', fontSize: 12.5 }}>{vecResult.message}</span>}
       </div>
 
       <h4>Project file for PureCut CNC (trial)</h4>
-      <p>PureCut CNC is a free, open-source program that makes toolpaths and G-code. It is made by other people and is not part of the Guitar Designer. This saves the body as a PureCut project: the same shapes as the vectors above, already lying in a block of stock and already cut to their depths, so nothing has to be imported layer by layer and no depth has to be typed again.</p>
+      <p>The body as a project for PureCut CNC, a free program made by other people that makes toolpaths and G-code.</p>
+      <details><summary>What is in the project file</summary>
+<p>PureCut CNC is a free, open-source program that makes toolpaths and G-code. It is made by other people and is not part of the Guitar Designer. This saves the body as a PureCut project: the same shapes as the vectors above, already lying in a block of stock and already cut to their depths, so nothing has to be imported layer by layer and no depth has to be typed again.</p>
       <ul className="plain">
         <li>In it: the body outline, {pcCount('Cut from the top')} {pcCount('Cut from the top') === 1 ? 'pocket' : 'pockets'} cut from the top{pureCut.backWork ? `, ${pcCount('Cut from the back')} cut from the back (with a setup that turns the body over like the page of a book)` : ''}, and {pcCount('Right through the body')} {pcCount('Right through the body') === 1 ? 'hole' : 'holes'} right through.</li>
         {pcCount('Holes with no depth entered: guides only') > 0 && <li>{pcCount('Holes with no depth entered: guides only')} holes have no depth entered, so they go in as guides that cut nothing.</li>}
@@ -143,14 +149,16 @@ export default function Model3DDialog({ design, onClose, toast }) {
         <li>Not in it: the arm bevel, belly cut, roundovers and edge bevel (they are 3D shapes: use the 3D model below), and the neck and headstock.</li>
         <li>The stock is set to the exact size of the body, {size(g.bbox.w)} by {size(g.bbox.h)} by {size(T)}, because the size of your blank is not known here. Change it to your real blank in PureCut.</li>
       </ul>
-      <p className="note" style={{ color: 'var(--brass)' }}>Checked so far: files like this one, in millimeters and in inches, opened in PureCut CNC (the version of 20 December 2026) with every shape, depth and the back setup in place. No toolpath or G-code has been made from one, and nothing has been cut. PureCut has not reached version 1.0 and its file format is still changing, so a later version may not open this file; the DXF vectors above are the fallback.</p>
+      <p className="note" style={{ color: 'var(--check)' }}>Checked so far: files like this one, in millimeters and in inches, opened in PureCut CNC (the version of 20 December 2026) with every shape, depth and the back setup in place. No toolpath or G-code has been made from one, and nothing has been cut. PureCut has not reached version 1.0 and its file format is still changing, so a later version may not open this file; the DXF vectors above are the fallback.</p>
+      </details>
+      <p className="note">A trial: opened in PureCut CNC, but no toolpath has been made and nothing has been cut from one.</p>
       <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', marginTop: 10 }}>
         <button className="btn primary" onClick={savePureCut}>Save PureCut CNC project (.zip)</button>
         {pcResult && <span role="status" style={{ color: pcResult.ok ? 'var(--bone)' : 'var(--torch)', fontSize: 12.5 }}>{pcResult.message}</span>}
       </div>
 
       <h4>3D model of the body</h4>
-      <p>The body as a 3D model for CAD and CAM programs. It is the body only. The neck and hardware in the 3D view are shown for looks and are not in the file.</p>
+      <p>The body only: the neck and hardware in the 3D view are not in this file.</p>
 
       <div style={{ margin: '12px 0 4px' }}>
         <Seg label="File type" value={kind} onChange={setKind} options={[{ value: 'step', label: 'STEP' }, { value: 'stl', label: 'STL' }]} />
@@ -164,7 +172,15 @@ export default function Model3DDialog({ design, onClose, toast }) {
         <p className="note">Untick this to leave them out of the model and cut them from the 2D vectors above. The model then carries only the outline and the contours.</p>
       </div>
 
-      <h4>In the 3D file</h4>
+      {hasRound && (
+        <div style={{ margin: '14px 0 4px' }}>
+          <Check checked={roll} onChange={setRoll}>Roll the edge roundovers into the model</Check>
+          <p className="note">Untick this to leave the edges square and round them over by hand after the body is cut. A roundover larger than the tightest outside curve of the outline cannot be rolled into the model yet.</p>
+        </div>
+      )}
+
+      <details><summary>What is in the 3D model, and how it sits</summary>
+<h4>In the 3D file</h4>
       <ul className="plain">
         <li>The body outline with its true curves, {both(T)} thick.</li>
         {hasRound && (roll
@@ -182,24 +198,19 @@ export default function Model3DDialog({ design, onClose, toast }) {
       <ul className="plain">
         {!withPockets && <li>Pockets and holes. Cut them from the 2D vectors.</li>}
         {g.purfling && <li>The purfling channel. It cannot yet be cut reliably into the 3D model along the bevel’s crease. Cut it from the 2D vectors, where it has its own layer.</li>}
-        {withPockets && left.map((l) => <li key={l.what}>{l.what} ({l.count}). No depth has been entered for these, so they are not drilled in the model. Enter one under Bridge and strings, or mark them from the 2D vectors.</li>)}
+        {withPockets && left.map((l) => <li key={l.what}>{l.what} ({l.count}). No depth has been entered for these, so they are not drilled in the model. Enter one under Bridge, or mark them from the 2D vectors.</li>)}
         <li>The neck, frets, bridge, pickups and knobs.</li>
       </ul>
 
       <h4>How the model sits</h4>
       <p>The back of the body lies at height 0 and the top at {both(T)}. The centerline is x = 0 and the scale line is y = 0, the same as in the vectors. After you open the file, measure the model: it should be {both(g.bbox.w)} wide, {both(g.bbox.h)} long and {both(T)} thick.</p>
 
-      {hasRound && (
-        <div style={{ margin: '14px 0 4px' }}>
-          <Check checked={roll} onChange={setRoll}>Roll the edge roundovers into the model</Check>
-          <p className="note">Untick this to leave the edges square and round them over by hand after the body is cut. A roundover larger than the tightest outside curve of the outline cannot be rolled into the model yet.</p>
-        </div>
-      )}
-
-      <p className="note" style={{ color: 'var(--brass)' }}>{kind === 'step'
+            <p className="note" style={{ color: 'var(--check)' }}>{kind === 'step'
         ? 'Checked so far: a STEP file from here opened in a 3D printing program at the right size. It has not been opened in Fusion or a CAM program, and nothing has been cut from it. Make a test cut in scrap first.'
         : `Checked so far: a millimeter STL from here opened in Vectric Aspire 12.5 at the right size.${fileUnits === 'in' ? ' An inch STL has not been opened in any program.' : ''} Nothing has been cut from it. Make a test cut in scrap first.`}</p>
 
+      </details>
+      <p className="note">Nothing has been cut from a model yet. Make a test cut in scrap first.</p>
       {inViewer() ? (
         <p className="note"><b>Saving a 3D model does not work inside claude.ai.</b> Use the copy of the Guitar Designer on the Black Chapel site.</p>
       ) : (
@@ -215,7 +226,8 @@ export default function Model3DDialog({ design, onClose, toast }) {
         <>
           <h4>3D model of the neck</h4>
           <p>The neck{g.neck.head ? ', with its headstock and volute' : '’s shaft and heel'}, as a {kind === 'stl' ? 'mesh (STL)' : 'solid (STEP)'} in the file type chosen above. It sits where it belongs in the pocket, in the same position as the body model, so the two fit together when both are opened.</p>
-          <ul className="plain">
+          <details><summary>What is in the neck model</summary>
+<ul className="plain">
             <li>A flat top, where the fretboard is glued. The fretboard and frets are not part of it.</li>
             <li>The back: {both(g.neck.d1)} of wood at the 1st fret and {both(g.neck.d12)} at the 12th, blending over {both(g.neck.blend)} into the heel.</li>
             <li>The heel: a block {both(g.neck.heelDepth)} deep with the pocket’s own outline. It is {both(g.neck.length)} from the nut to the end of the heel.</li>
@@ -231,7 +243,9 @@ export default function Model3DDialog({ design, onClose, toast }) {
           </ul>
           <p className="note"><b>Not in the file:</b> tuner holes (they are in the headstock’s vector file), the truss rod channel (it is in the neck’s vector file when its sizes are entered), the nut (its slot is cut in the fretboard, by the Fretboard Designer), and the heel’s screw holes.{g.neck.head ? '' : ' The headstock is switched off, so the neck ends square at the nut.'}</p>
           <p className="note">Where the neck’s shape is changing (the volute, the turn into the headstock, the blend into the heel) its surface is built from strips 1 mm long, each within about 0.01 mm of the true curve. A STEP file of the neck is large for that reason, around 17 MB.</p>
-          <p className="note" style={{ color: 'var(--brass)' }}>Not yet checked in the real world: a neck file from here has not been opened in any program, and nothing has been cut from it. The shape of the back is a starting curve with no published source: compare it with a neck you like before cutting.</p>
+          <p className="note" style={{ color: 'var(--check)' }}>Not yet checked in the real world: a neck file from here has not been opened in any program, and nothing has been cut from it. The shape of the back is a starting curve with no published source: compare it with a neck you like before cutting.</p>
+          </details>
+          <p className="note">A neck file has not been opened in any CAM program, and nothing has been cut from one.</p>
           {inViewer() ? null : (
             <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', marginTop: 10 }}>
               <button className="btn primary" disabled={!!neckBusy || !!busy} onClick={saveNeck}>{neckBusy || `Save neck model (.${kind})`}</button>

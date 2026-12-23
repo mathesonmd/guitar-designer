@@ -35,7 +35,7 @@ The browser scripts need Playwright with Chromium installed; it is not listed in
 | `src/data` | Every built-in number, each tagged with where it came from (`sources.js` lists the sources) |
 | `src/model` | The design document, derived geometry, build checks, the layered 3D solid, the template sheets |
 | `src/export` | DXF, SVG, PDF and zip writers, the CNC vectors, and the CAD solid for the STEP and STL files |
-| `src/ui` | The React interface |
+| `src/ui` | The React interface (see "The screen", below) |
 | `test` | Unit tests, the browser click-through, and the viewer check |
 | `tools` | `make_shop_data.mjs` regenerates `src/data/shop.js` from the class-template DXF geometry; `check_exports.py` independently measures saved files |
 
@@ -43,9 +43,26 @@ All geometry is in millimeters. x = 0 is the centerline (+x is the treble side, 
 with the neck up). y = 0 is the scale line: exactly one scale length from the nut. +y points to the neck.
 Inches are a display choice only.
 
+## The screen
+
+One stage of the work at a time, in building order down the left edge: Body, Neck, Headstock, Bridge, Pickups, Controls,
+Contours, Export (`src/ui/Stages.jsx`). Any stage can be opened at any time; Back and Next walk the list, and picking a
+part on the drawing opens the stage that holds its settings (`stageOf`). `Panels.jsx` holds the settings of each stage,
+made from the pieces in `panelkit.jsx`:
+
+- `Group`: a titled group that folds away and remembers it. The ones most people need start open.
+- `Tip`: an explanation. It is written beside its setting and shows in the bubble behind the "i" on the group's title.
+- A plain note stays on the panel only when a builder must not miss it: a problem, a warning, something left out of a file,
+  or a number that has not been entered.
+- `Basis` (`widgets.jsx`): where a number came from. Published, scaled and shop numbers show a gray "i"; an assumed
+  number shows an amber "!", always visible.
+
+The build checks and measurements open beside the drawing from the line under it. Colors are variables at the top of
+`src/styles.css`: a light screen with one blue accent. Red, amber and green are kept for problems, things to confirm and good.
+
 ## Where the numbers come from
 
-Each number in `src/data` carries one of four tags, shown in the app as a small round badge:
+Each number in `src/data` carries one of four tags, shown in the app in a bubble beside the number (an amber "!" for assumed, a gray "i" for the others):
 
 - **published**: stated by the maker or supplier named in the source
 - **scaled**: the overall size is published; inner details were measured off the maker's drawing
@@ -67,7 +84,7 @@ template geometry as JSON; those files are not part of this folder.
 
 ## Files for CNC
 
-"Save files for CNC" (3D tab, or the File menu) offers two things meant to be used together.
+"Files for CNC and 3D models" (the Export stage, or the File menu) offers two things meant to be used together.
 
 **2D vectors for pockets and holes** (`src/export/cnc.js`): a zip with one DXF for the top, one for the
 back when anything is cut there, and a read-me.
@@ -82,7 +99,7 @@ back when anything is cut there, and a read-me.
 - Written in millimeters or inches, as chosen in the dialog; layer names give sizes in the same unit.
 - Nothing reaches outside the body outline's box unless the neck pocket has to (the read-me says when),
   so a CAM program that centers the vectors and the 3D model puts them in register.
-- A hole takes its depth from what the builder enters under Bridge and strings; with none entered its
+- A hole takes its depth from what the builder enters under Bridge; with none entered its
   layer ends `DEPTH_TO_SUIT`.
 - A binding channel adds its inner edge on a layer naming its width and depth.
 
@@ -435,9 +452,9 @@ cut: an angled pocket is not built, and the check says that too.
 the end of the heel; the outer strings stay on the fretboard at the nut and the last fret; the file was
 drawn for the same number of strings and the same saddle spread as the bridge.
 
-**The line under the drawing** (`src/ui/FitBar.jsx`) shows scale, frets, nut and heel width, nut to
-heel, pocket depth, the height of the fret tops and of the saddle tops, and the first thing to fix (press
-it to go there). It reports the build checks; it does not check anything itself.
+**The line under the drawing** (`src/ui/FitBar.jsx`) shows whether there is anything to fix (press it
+to open the list of build checks beside the drawing), then scale, frets, nut width, body size and saddle height (press them
+to open the measurements, which hold the rest: heel width, nut to heel, pocket depth, fret tops). It reports the build checks; it does not check anything itself.
 
 ## Not built yet
 

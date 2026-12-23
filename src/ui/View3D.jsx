@@ -8,7 +8,7 @@ import { useSize, Seg, Check } from './widgets.jsx';
 
 const WOOD_COLOR = { alder: 0xb68a5c, basswood: 0xd6bf97, poplar: 0xc4b98a, mahogany: 0x7c4a33, walnut: 0x5d4333, ash: 0xd8bd8c, maple: 0xe2c898, custom: 0xb68a5c };
 
-export default function View3D({ design, g, solid, onSaveModel }) {
+export default function View3D({ design, g, solid }) {
   const wrap = useRef(null), canvas = useRef(null);
   const size = useSize(wrap);
   const three = useRef(null);
@@ -201,7 +201,6 @@ export default function View3D({ design, g, solid, onSaveModel }) {
         {rod && parts && <div className="float" style={{ position: 'static' }}><Check id="v3-board" checked={boardOn} onChange={setBoardOn}>Fretboard and strings</Check></div>}
         {g.plates.length > 0 && parts && <div className="float" style={{ position: 'static' }}><Check id="v3-plate" checked={plateOn} onChange={setPlateOn}>{g.plates.length > 1 ? 'Plates' : g.plates[0].name}</Check></div>}
         {rod && parts && <button className="btn" data-k="look-rod" onClick={() => { setBoardOn(false); st3(); }}>Look at the truss rod</button>}
-        {onSaveModel && <button className="btn" onClick={onSaveModel}>Save files for CNC…</button>}
       </div>
       <div className="hintline"><span>Drag to turn · Shift-drag to slide · scroll to zoom</span><span>The fretboard and hardware are shown for looks</span></div>
     </div>

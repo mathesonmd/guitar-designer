@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { Len, Num, Seg, Check, Row, Acc } from './widgets.jsx';
+import { Len, Num, Seg, Check, Row } from './widgets.jsx';
+import { Group, Tip, AddMenu } from './panelkit.jsx';
 import { fmtWithUnit } from '../core/units.js';
 import { flattenNodes, expandOutline } from '../core/path.js';
 import { newId } from '../model/design.js';
@@ -49,9 +50,11 @@ export default function CurvesPanel({ design, g, sel, setSel, change }) {
   };
   const made = c ? buildCurve(c) : null;
   return (
-    <Acc id="curves" title="Drafting curves" hint={design.curves.length ? `${design.curves.length}` : ''} open={!!c || undefined}>
-      <p className="note">Circles and French-curve edges to shape an outline against. They are guide lines: nothing cuts them and they are in no file.</p>
-      <div className="addrow">{Object.keys(CURVE_TYPES).map((k) => <button key={k} className="btn small" data-k={`add-curve-${k}`} onClick={() => add(k)}>+ {CURVE_TYPES[k].label}</button>)}</div>
+    <Group id="curves" title="Drafting curves" hint={design.curves.length || ''} open={!!c || undefined} action={<AddMenu>
+        {Object.keys(CURVE_TYPES).map((k) => <button key={k} role="menuitem" data-k={`add-curve-${k}`} onClick={() => add(k)}>{CURVE_TYPES[k].label}</button>)}
+      </AddMenu>}>
+      <Tip>Circles and French-curve edges to shape an outline against. They are guide lines: nothing cuts them and they are in no file.</Tip>
+      {!design.curves.length && <p className="note">Circles and French curves to shape an outline against.</p>}
       {design.curves.map((q) => (
         <div className={'card' + (c === q ? ' sel' : '')} key={q.id} data-card="curve">
           <div className="head" onClick={() => setSel(c === q ? null : { kind: 'curve', id: q.id, on: sel && sel.of ? { of: sel.of, id: sel.id } : sel ? sel.on : null })}>
@@ -83,7 +86,7 @@ export default function CurvesPanel({ design, g, sel, setSel, change }) {
           )}
         </div>
       ))}
-      {design.curves.length > 0 && <p className="note">Lay a curve across an outline so the two meet in two places, then press the button: the outline takes the curve between them. Or drag an outline point near a curve and it settles onto it, its handles along it. Hold Alt to pass by.</p>}
-    </Acc>
+      <Tip>Lay a curve across an outline so the two meet in two places, then press the button: the outline takes the curve between them. Or drag an outline point near a curve and it settles onto it, its handles along it. Hold Alt to pass by.</Tip>
+    </Group>
   );
 }

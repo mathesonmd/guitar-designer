@@ -143,8 +143,8 @@ export default function VoluteView({ design, g, sel, setSel, edit, begin, commit
       <canvas ref={canvas} aria-label="The back of the neck at the headstock, in 3D, with handles to shape the volute" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }} />
       {failed && <div className="toast">3D needs WebGL, which this browser or device has turned off. The number boxes on the left still shape the volute.</div>}
       <svg width={size.w} height={size.h} style={{ position: 'absolute', inset: 0 }}>
-        <line x1={nut[0][0]} y1={nut[0][1]} x2={nut[1][0]} y2={nut[1][1]} stroke="var(--brass, #c8a45c)" strokeWidth="1" strokeDasharray="3 4" />
-        <text x={nut[1][0] + 5} y={nut[1][1] + 4} fontSize="11" fill="var(--brass, #c8a45c)">Nut</text>
+        <line x1={nut[0][0]} y1={nut[0][1]} x2={nut[1][0]} y2={nut[1][1]} stroke="var(--brass)" strokeWidth="1" strokeDasharray="3 4" />
+        <text x={nut[1][0] + 5} y={nut[1][1] + 4} fontSize="11" fill="var(--brass)">Nut</text>
         {['l', 'r'].map((key) => <g key={key} fill="none" strokeLinecap="round">
           <path d={lineOf(key, (s, a) => s.s(a) - (s.out(a) > 0.02 ? s.ramp(a) : 0))} stroke={RAMP} strokeWidth="1.5" strokeDasharray="5 4" />
           <path d={lineOf(key, (s, a) => s.s(a) + (s.out(a) > 0.02 ? s.cove(a) : 0))} stroke={COVE} strokeWidth="1.5" strokeDasharray="5 4" />
@@ -152,14 +152,14 @@ export default function VoluteView({ design, g, sel, setSel, edit, begin, commit
         </g>)}
         {handles.map((h) => (
           <g key={h.key + h.i} opacity={h.on ? 1 : 0.8}>
-            {h.ramp && <g data-k="ramp" data-i={h.i} data-side={h.key} onPointerDown={grab('ramp', h.i, h.key)} style={{ cursor: 'move' }}><circle cx={h.ramp[0]} cy={h.ramp[1]} r="12" fill="transparent" /><circle cx={h.ramp[0]} cy={h.ramp[1]} r={h.on ? 5 : 3.5} fill={h.on ? RAMP : '#1c1916'} stroke={RAMP} strokeWidth="1.5" /></g>}
-            {h.cove && <g data-k="cove" data-i={h.i} data-side={h.key} onPointerDown={grab('cove', h.i, h.key)} style={{ cursor: 'move' }}><circle cx={h.cove[0]} cy={h.cove[1]} r="12" fill="transparent" /><circle cx={h.cove[0]} cy={h.cove[1]} r={h.on ? 5 : 3.5} fill={h.on ? COVE : '#1c1916'} stroke={COVE} strokeWidth="1.5" /></g>}
+            {h.ramp && <g data-k="ramp" data-i={h.i} data-side={h.key} onPointerDown={grab('ramp', h.i, h.key)} style={{ cursor: 'move' }}><circle cx={h.ramp[0]} cy={h.ramp[1]} r="12" fill="transparent" /><circle cx={h.ramp[0]} cy={h.ramp[1]} r={h.on ? 5 : 3.5} fill={h.on ? RAMP : 'var(--forge)'} stroke={RAMP} strokeWidth="1.5" /></g>}
+            {h.cove && <g data-k="cove" data-i={h.i} data-side={h.key} onPointerDown={grab('cove', h.i, h.key)} style={{ cursor: 'move' }}><circle cx={h.cove[0]} cy={h.cove[1]} r="12" fill="transparent" /><circle cx={h.cove[0]} cy={h.cove[1]} r={h.on ? 5 : 3.5} fill={h.on ? COVE : 'var(--forge)'} stroke={COVE} strokeWidth="1.5" /></g>}
             {h.ridge && liftShows && <g data-k="lift" data-i={h.i} data-side={h.key} onPointerDown={grab('lift', h.i, h.key)} style={{ cursor: 'move' }}>
               <line x1={h.ridge[0]} y1={h.ridge[1]} x2={h.tip[0]} y2={h.tip[1]} stroke="#fff" strokeWidth="1.6" />
               <circle cx={h.tip[0]} cy={h.tip[1]} r="11" fill="transparent" />
               <path d={(() => { const d = [h.tip[0] - h.ridge[0], h.tip[1] - h.ridge[1]], l = Math.hypot(...d) || 1, x = d[0] / l, y = d[1] / l; return `M${h.tip[0] + 7 * x} ${h.tip[1] + 7 * y}L${h.tip[0] - 4 * y} ${h.tip[1] + 4 * x}L${h.tip[0] + 4 * y} ${h.tip[1] - 4 * x}Z`; })()} fill="#fff" />
             </g>}
-            {h.ridge && <g data-k="ridge" data-i={h.i} data-side={h.key} onPointerDown={grab('ridge', h.i, h.key)} style={{ cursor: 'move' }}><circle cx={h.ridge[0]} cy={h.ridge[1]} r="13" fill="transparent" /><circle cx={h.ridge[0]} cy={h.ridge[1]} r={h.on ? 7 : 5.5} fill={h.on ? RIDGE : '#1c1916'} stroke={RIDGE} strokeWidth="2" /></g>}
+            {h.ridge && <g data-k="ridge" data-i={h.i} data-side={h.key} onPointerDown={grab('ridge', h.i, h.key)} style={{ cursor: 'move' }}><circle cx={h.ridge[0]} cy={h.ridge[1]} r="13" fill="transparent" /><circle cx={h.ridge[0]} cy={h.ridge[1]} r={h.on ? 7 : 5.5} fill={h.on ? RIDGE : 'var(--forge)'} stroke={RIDGE} strokeWidth="2" /></g>}
           </g>
         ))}
       </svg>
@@ -175,7 +175,7 @@ export default function VoluteView({ design, g, sel, setSel, edit, begin, commit
           {pick > 0 && pick < count - 1 && <button type="button" className="btn small" onClick={() => { doChange(removeRidgePoint(raw, ridge, pickKey, pick)); choose(pick - 1, pickKey); }}>Delete point</button>}
         </div>
       )}
-      <div className="hintline" style={{ background: 'rgba(21,18,15,.82)' }}><span><b style={{ color: RIDGE }}>●</b> ridge · <b style={{ color: '#fff' }}>▲</b> its height · <b style={{ color: RAMP }}>●</b> foot of the ramp · <b style={{ color: COVE }}>●</b> end of the cove</span><span>Drag the wood to turn it · Shift-drag to slide · scroll to zoom</span></div>
+      <div className="hintline"><span><b style={{ color: RIDGE }}>●</b> ridge · <b>△</b> its height · <b style={{ color: RAMP }}>●</b> foot of the ramp · <b style={{ color: COVE }}>●</b> end of the cove</span><span>Drag the wood to turn it · Shift-drag to slide · scroll to zoom</span></div>
     </div>
   );
 }
