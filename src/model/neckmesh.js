@@ -16,8 +16,17 @@ export function neckTriangles(neck, cuts = []) {
   const tris = []; // each: [a, b, c], points in space, wound outward
   const quad = (a, b, c, d) => { tris.push([a, b, c], [a, c, d]); };
   const hd = neck.head;
-  // from the end of the transition (or the nut) to the heel
-  const rings = hd ? [...hd.sections.slice(1).reverse(), ...neck.sections] : neck.sections;
+  // from the end of the transition (or the nut) to the heel, with a ring added wherever a pocket has a point, so
+  // the edge of the top and the skin below it share every point and no pinholes show between them
+  const rings0 = hd ? [...hd.sections.slice(1).reverse(), ...neck.sections] : neck.sections;
+  const cutYs = [...new Set(cuts.flatMap((c) => c.poly.map((p) => +p.y.toFixed(6))))].sort((a, b) => b - a);
+  const rings = [];
+  rings0.forEach((r, i) => {
+    rings.push(r);
+    const s = rings0[i + 1]; if (!s) return;
+    const ya = r.p3[0][1], yb = s.p3[0][1];
+    for (const y of cutYs) if (y < ya - 1e-5 && y > yb + 1e-5) { const t = (ya - y) / (ya - yb); rings.push({ p3: r.p3.map((p, j) => p.map((v, q) => v + (s.p3[j][q] - v) * t)) }); }
+  });
   const m = rings[0].p3.length;
   for (let i = 0; i < rings.length - 1; i++) {
     const a = rings[i].p3, b = rings[i + 1].p3;
@@ -28,7 +37,12 @@ export function neckTriangles(neck, cuts = []) {
   // ---- the top, from the end of the transition to the end of the heel, less the pockets ----
   // rows: { y, z, x0, x1 }, going down the neck
   const rows = rings.map((r) => ({ y: r.p3[0][1], z: r.p3[0][2], x0: r.p3[0][0], x1: r.p3[m - 1][0] }));
-  const heel = signedArea(neck.heel) < 0 ? neck.heel.slice().reverse() : neck.heel;
+  const heel0 = signedArea(neck.heel) < 0 ? neck.heel.slice().reverse() : neck.heel, heel = [];
+  heel0.forEach((p, i) => {
+    heel.push(p);
+    const q = heel0[(i + 1) % heel0.length], on = cutYs.filter((y) => (y - p.y) * (y - q.y) < 0 && Math.abs(y - p.y) > 1e-5 && Math.abs(y - q.y) > 1e-5);
+    for (const y of p.y > q.y ? on : on.reverse()) heel.push({ x: p.x + ((q.x - p.x) * (y - p.y)) / (q.y - p.y), y });
+  });
   const heelAt = (y) => { let x0 = Infinity, x1 = -Infinity; for (let i = 0; i < heel.length; i++) { const p = heel[i], q = heel[(i + 1) % heel.length]; if ((p.y - y) * (q.y - y) > 1e-12) continue; for (const x of Math.abs(p.y - q.y) < 1e-9 ? [p.x, q.x] : [p.x + ((q.x - p.x) * (y - p.y)) / (q.y - p.y)]) { if (x < x0) x0 = x; if (x > x1) x1 = x; } } return { x0, x1 }; };
   const last = rows[rows.length - 1].y;
   for (const y of [...new Set(heel.map((p) => +p.y.toFixed(6)))].filter((y) => y < last - 1e-4).sort((a, b) => b - a)) rows.push({ y, z: neck.top, ...heelAt(y) });
@@ -50,42 +64,60 @@ export function neckTriangles(neck, cuts = []) {
   const yTop = rows[0].y, yEnd = rows[rows.length - 1].y;
   const ys = [...new Set([...rows.map((r) => r.y), ...cuts.flatMap((c) => c.poly.map((p) => p.y))].filter((y) => y <= yTop + 1e-9 && y >= yEnd - 1e-9).map((y) => +y.toFixed(6)))].sort((a, b) => b - a);
   const E = 1e-5;
-  for (let i = 0; i < ys.length - 1; i++) {
-    const ya = ys[i], yb = ys[i + 1];
-    if (ya - yb < 1e-5) continue;
-    const A = rowAt(ya), B = rowAt(yb), zm = (A.z + B.z) / 2;
-    // what is open in this band, left to right, each with its floor
-    const open = [];
-    for (const c of cuts) {
-      if (c.z >= zm) continue;
-      const a = spanAt(c.poly, ya - E), b = spanAt(c.poly, yb + E);
-      if (a && b) open.push({ a, b, z: c.z });
+  // In each band between two lines, one pocket is open: the widest, judged at the band's middle, of those whose floor
+  // lies under the face at both its ends. (Where a pocket's floor comes out through a tilted face partway along a band,
+  // the band is drawn closed: the picture ends the pocket less than a millimeter early.)
+  const bands = ys.slice(0, -1).map((ya, i) => {
+    const yb = ys[i + 1], low = Math.min(rowAt(ya).z, rowAt(yb).z) - 1e-6; let best = null, wide = 0;
+    const open = cuts.filter((c) => c.z < low && spanAt(c.poly, (ya + yb) / 2));
+    for (const c of open) { const s = spanAt(c.poly, (ya + yb) / 2); if (s[1] - s[0] > wide) { best = c; wide = s[1] - s[0]; } }
+    if (!best) return null;
+    // as wide at each end as the widest of them there, so the bands on either side of a line agree
+    const at = (y) => { const q = open.map((c) => spanAt(c.poly, y)).filter(Boolean); return q.length ? { x0: Math.min(...q.map((o) => o[0])), x1: Math.max(...q.map((o) => o[1])), z: best.z } : null; };
+    const a = at(ya - E), b = at(yb + E);
+    return a && b ? { a, b } : null;
+  });
+  const near = (a, b) => Math.abs(a - b) < 1e-4;
+  // each line across: the face there, and the openings on its two sides, which share its points
+  const lines = ys.map((y, i) => {
+    const r = rowAt(y), up = i && bands[i - 1] ? bands[i - 1].b : null, down = bands[i] ? bands[i].a : null;
+    if (up && down) { if (near(up.x0, down.x0)) up.x0 = down.x0; if (near(up.x1, down.x1)) up.x1 = down.x1; }
+    const xs = [r.x0, r.x1, ...[up, down].flatMap((o) => (o ? [o.x0, o.x1] : []))].sort((a, b) => a - b).filter((x, k, l) => !k || x - l[k - 1] > 1e-7);
+    return { ...r, up, down, xs };
+  });
+  // a flat strip between two of those lines, through every point on each of them
+  const strip = (A, a0, a1, za, B, b0, b1, zb) => {
+    const p = [a0, ...A.xs.filter((x) => x > a0 + 1e-7 && x < a1 - 1e-7), a1].map((x) => [x, A.y, za]), q = [b0, ...B.xs.filter((x) => x > b0 + 1e-7 && x < b1 - 1e-7), b1].map((x) => [x, B.y, zb]);
+    let i = 0, k = 0;
+    while (i < p.length - 1 || k < q.length - 1) {
+      if (k === q.length - 1 || (i < p.length - 1 && i / (p.length - 1) <= k / (q.length - 1))) { tris.push([p[i], q[k], p[i + 1]]); i++; }
+      else { tris.push([p[i], q[k], q[k + 1]]); k++; }
     }
-    // where two pockets lie over each other the wider one is cut out of the top, and the other is drawn within it
-    open.sort((p, q) => (q.a[1] - q.a[0]) - (p.a[1] - p.a[0]));
-    const w = open[0], lx = Math.max(A.x0, w ? w.a[0] : 0), rx = Math.min(A.x1, w ? w.a[1] : 0), lb = Math.max(B.x0, w ? w.b[0] : 0), rb = Math.min(B.x1, w ? w.b[1] : 0);
-    if (!w) quad([A.x0, ya, A.z], [B.x0, yb, B.z], [B.x1, yb, B.z], [A.x1, ya, A.z]);
-    else {
-      quad([A.x0, ya, A.z], [B.x0, yb, B.z], [lb, yb, B.z], [lx, ya, A.z]);
-      quad([rx, ya, A.z], [rb, yb, B.z], [B.x1, yb, B.z], [A.x1, ya, A.z]);
-      quad([lx, ya, A.z], [lb, yb, B.z], [lb, yb, w.z], [lx, ya, w.z]);   // its bass wall
-      quad([rx, ya, w.z], [rb, yb, w.z], [rb, yb, B.z], [rx, ya, A.z]);   // its treble wall
-      quad([lx, ya, w.z], [lb, yb, w.z], [rb, yb, w.z], [rx, ya, w.z]);   // its floor
+  };
+  // an upright wall across the neck, from the floor zf to z, facing up the neck (`up`) or down it
+  const wall = (L, from, to, zf, z, up) => {
+    if (to - from < 1e-6 || z - zf < 1e-6) return;
+    const xs = [from, ...L.xs.filter((x) => x > from + 1e-7 && x < to - 1e-7), to];
+    for (let k = 0; k < xs.length - 1; k++) { const p = [[xs[k], L.y, zf], [xs[k + 1], L.y, zf], [xs[k + 1], L.y, z], [xs[k], L.y, z]]; if (up) quad(p[3], p[2], p[1], p[0]); else quad(...p); }
+  };
+  for (let i = 0; i < lines.length; i++) {
+    const A = lines[i], B = lines[i + 1];
+    // the end walls: where one side of this line is open lower than the other
+    const u = A.up, d = A.down;
+    if (u || d) {
+      const cut = [...new Set([u, d].filter(Boolean).flatMap((o) => [o.x0, o.x1]))].sort((a, b) => a - b);
+      for (let k = 0; k < cut.length - 1; k++) {
+        const x = (cut[k] + cut[k + 1]) / 2, zu = u && x > u.x0 && x < u.x1 ? u.z : A.z, zd = d && x > d.x0 && x < d.x1 ? d.z : A.z;
+        if (zu < zd) wall(A, cut[k], cut[k + 1], zu, zd, true); else if (zd < zu) wall(A, cut[k], cut[k + 1], zd, zu, false);
+      }
     }
-    // the end walls: where this band's opening differs from the next one's
-    const next = ys[i + 2];
-    const wall = (y, z, from, to, zf, up) => { if (to - from < 1e-6 || z - zf < 1e-6) return; const p = [[from, y, zf], [to, y, zf], [to, y, z], [from, y, z]]; if (up) quad(...p); else quad(p[3], p[2], p[1], p[0]); };
-    const openAt = (y) => { let best = null; const z = rowAt(y).z; for (const c of cuts) { if (c.z >= z) continue; const s = spanAt(c.poly, y); if (s && (!best || s[1] - s[0] > best.s[1] - best.s[0])) best = { s, z: c.z }; } return best; };
-    const edge = (y, mine, other, up) => { // the wall at the end of `mine`, looking into it, less what `other` leaves open
-      if (!mine) return;
-      const z = rowAt(y).z, [l, r] = mine.s;
-      if (!other) { wall(y, z, l, r, mine.z, up); return; }
-      const ol = Math.max(l, other.s[0]), or = Math.min(r, other.s[1]);
-      if (or <= ol) { wall(y, z, l, r, mine.z, up); return; }
-      wall(y, z, l, ol, mine.z, up); wall(y, z, or, r, mine.z, up); wall(y, Math.min(z, other.z), ol, or, mine.z, up);
-    };
-    if (i === 0) edge(ya, openAt(ya - E), null, true); // (cut off by the end of the transition: closed for the picture)
-    if (next !== undefined || yb > yEnd + 1e-6) { const up = openAt(yb + E), down = openAt(yb - E); edge(yb, up, down, false); edge(yb, down, up, true); }
+    if (!B) break;
+    const a = A.down, b = B.up;
+    if (!a) { strip(A, A.x0, A.x1, A.z, B, B.x0, B.x1, B.z); continue; }
+    strip(A, A.x0, a.x0, A.z, B, B.x0, b.x0, B.z); strip(A, a.x1, A.x1, A.z, B, b.x1, B.x1, B.z);
+    quad([a.x0, A.y, A.z], [b.x0, B.y, B.z], [b.x0, B.y, b.z], [a.x0, A.y, a.z]);   // its bass wall
+    quad([a.x1, A.y, a.z], [b.x1, B.y, b.z], [b.x1, B.y, B.z], [a.x1, A.y, A.z]);   // its treble wall
+    strip(A, a.x0, a.x1, a.z, B, b.x0, b.x1, b.z);                                  // its floor
   }
   // ---- the heel block: its sides (all but where the shaft meets it) and its bottom ----
   for (let i = 0; i < heel.length; i++) {
@@ -105,7 +137,7 @@ export function neckTriangles(neck, cuts = []) {
     }
     for (const f of ShapeUtils.triangulateShape(slab.map((p) => new Vector2(p.x, p.y)), [])) { tris.push(f.map((k) => at(slab[k], 0))); tris.push([f[0], f[2], f[1]].map((k) => at(slab[k], hd.thick))); }
   }
-  return shade(tris);
+  return { ...shade(tris), tris };
 }
 
 // Positions and shading normals, three points to a triangle.

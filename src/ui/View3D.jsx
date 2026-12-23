@@ -11,6 +11,8 @@ export default function View3D({ design, g, solid, onSaveModel }) {
   const size = useSize(wrap);
   const three = useRef(null);
   const [parts, setParts] = useState(true);
+  const [boardOn, setBoardOn] = useState(true); // the fretboard, nut and strings, which hide the truss rod channel
+  const rod = g.truss && g.truss.ready ? g.truss : null, bare = !!rod && !boardOn;
   const [failed, setFailed] = useState(false);
 
   // one-time scene setup
@@ -49,7 +51,7 @@ export default function View3D({ design, g, solid, onSaveModel }) {
     const move = (e) => {
       if (!ptrs.has(e.pointerId)) return;
       ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y); if (pinch) st.r = Math.max(200, Math.min(4000, (st.r * pinch) / d)); pinch = d; st.render(); return; }
+      if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y); if (pinch) st.r = Math.max(90, Math.min(4000, (st.r * pinch) / d)); pinch = d; st.render(); return; }
       const dx = e.clientX - last.x, dy = e.clientY - last.y;
       last.x = e.clientX; last.y = e.clientY;
       if (last.pan) { const k = st.r / 900; st.target.x -= dx * k * Math.cos(st.az); st.target.y += dy * k; }
@@ -57,7 +59,7 @@ export default function View3D({ design, g, solid, onSaveModel }) {
       st.render();
     };
     const up = (e) => { ptrs.delete(e.pointerId); pinch = 0; };
-    const wheel = (e) => { e.preventDefault(); st.r = Math.max(200, Math.min(4000, st.r * Math.exp(e.deltaY * 0.0012))); st.render(); };
+    const wheel = (e) => { e.preventDefault(); st.r = Math.max(90, Math.min(4000, st.r * Math.exp(e.deltaY * 0.0012))); st.render(); };
     const ctx = (e) => e.preventDefault();
     el.addEventListener('pointerdown', down); el.addEventListener('pointermove', move); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
     el.addEventListener('wheel', wheel, { passive: false }); el.addEventListener('contextmenu', ctx);
@@ -115,7 +117,7 @@ export default function View3D({ design, g, solid, onSaveModel }) {
     const h = g.neckHalf;
     const neck = g.neck, zTop = neck ? neck.top : zHeelTop;
     if (neck) {
-      const hd = neck.head, skin = neckTriangles(neck);
+      const hd = neck.head, skin = neckTriangles(neck, rod ? [{ poly: rod.channel, z: neck.top - rod.depth }, ...(rod.access ? [{ poly: rod.access.poly, z: neck.top - rod.access.depth }] : [])] : []);
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.BufferAttribute(skin.positions, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(skin.normals, 3));
       st.extras.add(new THREE.Mesh(geo, maple));
@@ -133,10 +135,14 @@ export default function View3D({ design, g, solid, onSaveModel }) {
         }
       }
     }
+    if (rod && rod.adjuster) { // the rod's adjuster, lying along the neck
+      const a = rod.adjuster, m = new THREE.Mesh(new THREE.CylinderGeometry(a.r, a.r, a.len, 32), metal);
+      m.position.set(0, (a.y0 + a.y1) / 2, zTop - a.c); st.extras.add(m);
+    }
     const hw = h(g.nutY);
-    ex(g.fretboard, zHeelTop, zBoardTop, board);
-    for (const f of g.frets) { const m = new THREE.Mesh(new THREE.BoxGeometry(f.half * 2, 2.2, 1.1), metal); m.position.set(0, f.y, zBoardTop + 0.5); st.extras.add(m); }
-    const nut = new THREE.Mesh(new THREE.BoxGeometry(hw * 2, 3.2, 3), bone); nut.position.set(0, g.nutY + 1.6, zBoardTop + 1.2); st.extras.add(nut);
+    if (!bare) ex(g.fretboard, zHeelTop, zBoardTop, board);
+    if (!bare) for (const f of g.frets) { const m = new THREE.Mesh(new THREE.BoxGeometry(f.half * 2, 2.2, 1.1), metal); m.position.set(0, f.y, zBoardTop + 0.5); st.extras.add(m); }
+    const nut = new THREE.Mesh(new THREE.BoxGeometry(hw * 2, 3.2, 3), bone); nut.position.set(0, g.nutY + 1.6, zBoardTop + 1.2); if (!bare) st.extras.add(nut);
     // bridge, pickups, knobs
     g.bridge.outlines.forEach((o) => ex(o, T, T + (design.bridge.type === 'tom' ? 9 : 3), metal));
     for (const p of g.pickups) if (p.body) ex(p.body, T - 2, T + 3.5, black);
@@ -147,15 +153,22 @@ export default function View3D({ design, g, solid, onSaveModel }) {
     // strings
     const sp = [];
     const zSaddle = T + (design.bridge.type === 'tom' ? 11 : 8);
-    for (const s of g.strings) sp.push(s.nut.x, s.nut.y, zBoardTop + 2.6, s.saddle.x, s.saddle.y, zSaddle);
+    if (!bare) for (const s of g.strings) sp.push(s.nut.x, s.nut.y, zBoardTop + 2.6, s.saddle.x, s.saddle.y, zSaddle);
     // and on, past the nut, to the posts
-    if (neck && neck.head) for (const t of neck.head.tuners) if (t.touch) { const p = neck.head.spot(t.touch.x, t.touch.v, -3); sp.push(g.strings[t.string].nut.x, g.nutY, zBoardTop + 2.6, p.x, p.y, p.z); }
+    if (!bare && neck && neck.head) for (const t of neck.head.tuners) if (t.touch) { const p = neck.head.spot(t.touch.x, t.touch.v, -3); sp.push(g.strings[t.string].nut.x, g.nutY, zBoardTop + 2.6, p.x, p.y, p.z); }
     const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3));
     st.extras.add(new THREE.LineSegments(sg, new THREE.LineBasicMaterial({ color: 0xd9dde2 })));
     st.render();
-  }, [solid, g, parts, design.neck, design.bridge.type]);
+  }, [solid, g, parts, bare, design.neck, design.bridge.type]);
 
   const look = (az, pol, close) => { const st = three.current; if (st) { st.az = az; st.pol = pol; st.close = !!close; st.target.set(...(close ? st.nut : st.home)); st.r = close ? 430 : 1150; st.render(); } };
+
+  // close up on the end the rod is adjusted from, from above and a little to one side
+  const st3 = () => {
+    const st = three.current; if (!st || !rod) return;
+    const a = rod.adjuster, p = rod.access, y = a ? (a.y0 + a.y1) / 2 : p ? (p.y0 + p.y1) / 2 : rod.adjust === 'heel' ? rod.yHeel : rod.yHead;
+    st.az = 0.6; st.pol = 1.05; st.close = true; st.target.set(0, y, g.neck ? g.neck.top : solid.T); st.r = 190; st.render();
+  };
 
   return (
     <div ref={wrap} style={{ position: 'absolute', inset: 0 }}>
@@ -165,6 +178,8 @@ export default function View3D({ design, g, solid, onSaveModel }) {
         <Seg label="View" value="" onChange={(v) => look(...{ front: [0, Math.PI / 2 - 0.001], back: [Math.PI, Math.PI / 2 - 0.001], angle: [-0.5, 1.22], edge: [Math.PI / 2, Math.PI / 2 - 0.001], head: [Math.PI - 0.75, 1.15, true] }[v])}
           options={[{ value: 'angle', label: 'Angle' }, { value: 'front', label: 'Front' }, { value: 'back', label: 'Back' }, { value: 'edge', label: 'Edge' }, ...(g.neck && g.neck.head && parts ? [{ value: 'head', label: 'Back of headstock' }] : [])]} />
         <div className="float" style={{ position: 'static' }}><Check checked={parts} onChange={setParts}>Neck and hardware</Check></div>
+        {rod && parts && <div className="float" style={{ position: 'static' }}><Check id="v3-board" checked={boardOn} onChange={setBoardOn}>Fretboard and strings</Check></div>}
+        {rod && parts && <button className="btn" data-k="look-rod" onClick={() => { setBoardOn(false); st3(); }}>Look at the truss rod</button>}
         {onSaveModel && <button className="btn" onClick={onSaveModel}>Save files for CNC…</button>}
       </div>
       <div className="hintline"><span>Drag to turn · Shift-drag to slide · scroll to zoom</span><span>The fretboard and hardware are shown for looks</span></div>
