@@ -5,7 +5,8 @@ import { seatedCorner } from '../model/design.js';
 import { expandOutline, flattenNodes, nodesToSvgPath, nearestOnNodes, insertNode, removeNode, setHandle, setKind } from '../core/path.js';
 import { fmtLen, unitLabel } from '../core/units.js';
 import { buildCurves, snapToCurves, seatOnCurve, dragEnd, dragBow } from '../model/curves.js';
-import { outlinesOf } from './CurvesPanel.jsx';
+import { outlinesOf, settle, removeCurve } from '../model/shaping.js';
+import { PUSH_WHY } from '../model/push.js';
 import PointBar from './PointBar.jsx';
 import { useSize } from './widgets.jsx';
 import { partFits, movePlate, removePlate, moveCavity, snapToHole, partType } from '../model/controls.js';
@@ -211,7 +212,7 @@ export default function Canvas2D({ design, g, sel, setSel, edit, begin, commit, 
       else if (d.part === 'bow') next = dragBow(c, m);
       else if (d.part === 'turn') { let a = c.angle + Math.atan2(m.y - c.y, m.x - c.x) - Math.atan2(w0.y - c.y, w0.x - c.x); a = Math.atan2(Math.sin(a), Math.cos(a)); if (e.shiftKey) a = Math.round(a / (Math.PI / 12)) * (Math.PI / 12); next = { ...c, angle: a }; }
       else if (Math.abs(next.x) < 4 / view.s && (c.type === 'circle' || c.type === 'ellipse')) next.x = 0; // a circle settles on the centerline
-      edit((ds) => ({ ...ds, curves: ds.curves.map((q) => (q.id === d.id ? next : q)) }), T);
+      edit((ds) => settle({ ...ds, curves: ds.curves.map((q) => (q.id === d.id ? { ...next, push: q.push } : q)) }, g, d.id), T); // (what it pushes follows it, and springs back)
     } else if (d.kind === 'pickup') {
       const free = e.altKey || Math.abs(d.p0.x) > 0.01;
       edit((ds) => ({ ...ds, pickups: ds.pickups.map((p) => (p.id === d.id ? { ...p, y: d.p0.y + (w.y - d.w0.y), x: free ? d.p0.x + (w.x - d.w0.x) : d.p0.x } : p)) }), T);
@@ -310,8 +311,10 @@ export default function Canvas2D({ design, g, sel, setSel, edit, begin, commit, 
     else {
       const key = { pickup: 'pickups', control: 'controls', cavity: 'cavities', channel: 'channels', curve: 'curves' }[sel.kind];
       if (!key) return;
-      if (del) { next = { ...design, [key]: design[key].filter((q) => q.id !== sel.id) }; nextSel = null; }
+      if (del && key === 'curves') { next = removeCurve(design, sel.id); nextSel = null; }
+      else if (del) { next = { ...design, [key]: design[key].filter((q) => q.id !== sel.id) }; nextSel = null; }
       else next = { ...design, [key]: design[key].map((q) => (q.id === sel.id ? { ...q, x: q.x + dir[0] * step, y: q.y + dir[1] * step } : q)) };
+      if (key === 'curves' && !del) next = settle(next, g, sel.id);
     }
     begin();
     edit(() => next);
@@ -374,6 +377,8 @@ export default function Canvas2D({ design, g, sel, setSel, edit, begin, commit, 
       : bevelSel ? 'Drag points and handles · double-click the line to add a point · a point on the body’s edge takes the bevel to nothing there'
       : item ? `Drag points and handles · double-click its outline to add a point · drag inside it to move ${of === 'plate' ? 'the plate and its parts' : 'the rout'}`
       : 'Drag points and handles · double-click the outline to add a point · Delete removes the selected point')
+    : curveSel && curveSel.push && curveSel.push.why ? PUSH_WHY[curveSel.push.why]
+    : curveSel && curveSel.push ? 'Drag it against the line to push it · drag it back and the line springs back · squares: its ends · diamond: bows it · circle: turns it'
     : curveSel ? 'Drag it to move it · squares: its ends, which settle on an outline · diamond: bows it · circle: turns it'
     : sel && sel.kind === 'tuner' ? 'Drag the first hole to move the row along · drag any other to change the spacing'
     : sel && sel.kind === 'control' ? 'Drag it, or type its exact place in the panel · dashes show its body behind the panel · arrow keys nudge'
@@ -501,6 +506,8 @@ export default function Canvas2D({ design, g, sel, setSel, edit, begin, commit, 
             </g>
           )}
 
+          {/* the line a curve is pushing, as it was before */}
+          {curveSel && curveSel.push && design.rest[curveSel.push.on] && (() => { const t = outlinesOf(design, g).find((q) => q.key === curveSel.push.on), r = t && design.rest[t.key].nodes; return r && <path data-k="restline" transform={`translate(${t.dx} ${t.dy})`} d={nodesToSvgPath(t.half ? expandOutline({ symmetric: true, nodes: r }) : r, !t.open)} stroke="var(--bone-dim)" strokeWidth="1" strokeDasharray="3 5" {...NS} style={{ pointerEvents: 'none' }} />; })()}
           {curves.map((m, i) => { const on = curveSel && curveSel.id === m.id, twin = i > 0 && curves[i - 1].id === m.id, D = m.closed ? polyD(m.pts) : lineD(m.pts); return (
             <g key={'dc' + i} data-k="curve" data-id={m.id} data-twin={twin ? '1' : undefined} style={{ cursor: 'move' }}>
               <path d={D} stroke="var(--ghost)" strokeWidth={on ? 2.2 : 1.4} opacity={on ? 1 : 0.75} {...NS} />

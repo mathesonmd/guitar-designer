@@ -2,6 +2,7 @@
 // Frame: x = 0 on the centerline (+x = treble side, as seen from the front with the neck up),
 // y = 0 on the scale line (exactly one scale length from the nut), +y toward the neck.
 import { cleanCurves } from './curves.js';
+import { cleanRest } from './push.js';
 import { makePart, makePlate, makeChannel } from './controls.js';
 import { PART_TYPES, TYPE_FOR_KIND } from '../data/controls.js';
 import { NECK_PRESETS } from '../data/necks.js';
@@ -295,6 +296,7 @@ export function defaultDesign() {
       regHoles: [],
     },
     ghosts: [],
+    rest: {},   // an outline a drafting curve is pushing, as it was before (model/shaping.js)
     curves: [], // drafting curves: guide lines to shape outlines against (model/curves.js)
     verified: {}, // neck numbers the user has confirmed on the real neck: { key: the value that was confirmed }
   };
@@ -361,6 +363,7 @@ export function normalizeDesign(raw) {
   if (!raw.outline || !Array.isArray(raw.outline.nodes) || raw.outline.nodes.length < 2) out.outline = d.outline;
   out.ghosts = Array.isArray(raw.ghosts) ? raw.ghosts : [];
   out.curves = cleanCurves(raw.curves);
+  out.rest = cleanRest(raw.rest);
   out.units = raw.units === 'mm' ? 'mm' : 'in';
   // the pocket's sides follow the fretboard's edges; a design saved when the pocket was straight-sided has its
   // corners at the pocket a little off the new edges, so they are seated on them as it opens

@@ -29,7 +29,7 @@ export const isClosed = (c) => c.type === 'circle' || c.type === 'ellipse';
 export function makeCurve(id, kind, x, y) { return { id, x, y, angle: 0, flip: false, both: false, ...CURVE_TYPES[kind].start }; }
 export function cleanCurves(list) {
   return (Array.isArray(list) ? list : []).filter((c) => c && ['circle', 'ellipse', 'sweep', 's', 'line'].includes(c.type) && Number.isFinite(c.x) && Number.isFinite(c.y))
-    .map((c) => ({ ...makeCurve(c.id, c.type, 0, 0), ...c }));
+    .map((c) => { const { push, ...o } = { ...makeCurve(c.id, c.type, 0, 0), ...c }, st = push && Array.isArray(push.state) && push.state.every((q) => q && (q.side === 'in' || q.side === 'out')) ? push.state : null; return push && typeof push === 'object' ? { ...o, push: { on: String(push.on || 'body'), ...(push.reach > 0 && Number.isFinite(push.reach) ? { reach: push.reach } : {}), ...(st ? { state: st } : {}) } } : o; });
 }
 
 // The curve one unit long end to end, lying along x and centered: points with the direction there, and its bend per unit.
@@ -54,11 +54,11 @@ export function buildCurve(c, twin = false) {
   if (closed) {
     const rx = (c.type === 'circle' ? c.d : c.w) / 2, ry = (c.type === 'circle' ? c.d : c.h) / 2, pts = [];
     for (let i = 0; i < 2 * N; i++) { const a = (Math.PI * i) / N; pts.push(put(rx * Math.cos(a), ry * Math.sin(a), -rx * Math.sin(a), ry * Math.cos(a))); }
-    return { id: c.id, curve: c, closed, pts, ends: c.type === 'circle' ? [pts[0]] : [pts[0], pts[N / 2]], bow: null };
+    return { id: c.id, curve: c, at: { x: m * c.x, y: c.y }, closed, pts, ends: c.type === 'circle' ? [pts[0]] : [pts[0], pts[N / 2]], bow: null };
   }
-  if (c.type === 'line') { const pts = []; for (let i = 0; i <= N; i++) pts.push(put((i / N - 0.5) * c.chord, 0, 1, 0)); return { id: c.id, curve: c, closed, pts, ends: [pts[0], pts[N]], bow: null }; }
+  if (c.type === 'line') { const pts = []; for (let i = 0; i <= N; i++) pts.push(put((i / N - 0.5) * c.chord, 0, 1, 0)); return { id: c.id, curve: c, at: { x: m * c.x, y: c.y }, closed, pts, ends: [pts[0], pts[N]], bow: null }; }
   const s = unitSweep(c.type, c.turn, c.even), k = c.chord, pts = s.pts.map((p) => put(p.x * k, p.y * k, Math.cos(p.a), Math.sin(p.a)));
-  return { id: c.id, curve: c, closed, pts, ends: [pts[0], pts[N]], bow: pts[c.type === 's' ? N / 4 : N / 2], tight: k / s.l / s.K, wide: (k / s.l / s.K) * Math.max(1, Math.min(20, c.even)), length: k / s.l };
+  return { id: c.id, curve: c, at: { x: m * c.x, y: c.y }, closed, pts, ends: [pts[0], pts[N]], bow: pts[c.type === 's' ? N / 4 : N / 2], tight: k / s.l / s.K, wide: (k / s.l / s.K) * Math.max(1, Math.min(20, c.even)), length: k / s.l };
 }
 export const buildCurves = (list) => (list || []).flatMap((c) => (c.both ? [buildCurve(c), buildCurve(c, true)] : [buildCurve(c)]));
 
