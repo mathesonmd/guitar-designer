@@ -116,7 +116,7 @@ export default function BoardView({ p, d, set, table = true, onClose }) {
         <div className="hintline"><span>Drag to move · scroll to zoom · double-click to fit</span></div>
       </div>
       <div className={'frettable' + (open ? ' open' : '')}>
-        <button type="button" className="fthead" data-k="fret-table" aria-expanded={open} onClick={() => setOpen(!open)}><svg className="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M4 2.5 7.5 6 4 9.5" /></svg>Fret positions<span>{d.frets.length} frets, measured from the nut in {uw}</span></button>
+        <button type="button" className="fthead" data-k="fret-table" aria-expanded={open} onClick={() => setOpen(!open)}><svg className="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M4 2.5 7.5 6 4 9.5" /></svg>Fret positions<span>{d.frets.length} frets, measured from the nut in {{ in: 'inches', mm: 'millimeters', cm: 'centimeters' }[uw]}</span></button>
         {open && <div className="ftbody"><table><thead><tr><th>Fret</th>{(table5 ? ['Treble side', 'From the one before', 'Bass side', 'From the one before'] : ['From the nut', 'From the one before', 'To the saddle']).map((h, i) => <th key={i}>{h}</th>)}</tr></thead>
           <tbody>{d.frets.map((f, i) => {
             const q = d.frets[i - 1], v = (x) => x.toFixed(uw === 'mm' ? 3 : 4), step = (a, b) => (q ? v(a - b) : i === 0 && f.n === 1 ? v(a) : '');

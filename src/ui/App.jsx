@@ -142,7 +142,7 @@ export default function App({ keep, setMode, onAlone }) {
   const boardInOwnUnit = useMemo(() => (!live ? null : design.board.units === design.units ? boardDrawing : computeDesign(design.board)), [live, design.board, design.units, boardDrawing]);
   // (the guitar keeps the fretboard in the unit it was started in: a length typed in another is turned into it)
   const setBoard = (patch) => change((d) => changeBoard(d, patch));
-  const showBoard = (on) => { setPart(on ? 'board' : 'neck'); if (on) { setSel(null); if (tab !== 'design') go('design'); } };
+  const showBoard = (on) => { setPart(on ? 'board' : 'neck'); if (on) { setSel(null); if (tab !== 'design') go('design'); } else setViewCmd({ type: 'neck', n: Date.now() }); };
   const fretboard = {
     live, part, show: showBoard, p: design.board, drawing: boardInOwnUnit, set: setBoard,
     start: () => { change((d) => applyBoard(d, boardForNeck(d, g.saddleSpread))); showBoard(true); },

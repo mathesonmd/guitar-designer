@@ -3,6 +3,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { open, out, fetched } from './browser.mjs';
+import * as E from '../src/fretboard/engine.js';
+import { WRITERS } from './fretboard-cases.mjs';
 
 fs.mkdirSync(out, { recursive: true });
 const dl = path.join(out, 'downloads');
@@ -1133,14 +1135,17 @@ await step('a Fretboard Designer build file sets scale, frets, nut and compensat
   assert(JSON.stringify((await state()).neck) === JSON.stringify(before.neck), 'undo restores the neck again');
 });
 
-await step('a whole Fretboard Designer file is drawn as the file has it, the neck takes its width, and the line under the drawing reports the fit', async () => {
+await step('a fretboard file whose drawing does not match its settings is drawn as the file has it, the neck takes its width, and the line under the drawing reports the fit', async () => {
   const before = await state(), mm = before.units === 'mm', len = (inches) => (mm ? (inches * 25.4).toFixed(3) : String(inches));
   await openSec('bridge');
   await page.selectOption('#bridge-type', 'hipshot'); await settle(500);
   const start = await state();
   await openSec('neck');
-  await page.setInputFiles('section[data-sec="neck"] input[type=file]', new URL('./fixtures/fretboard-default.json', import.meta.url).pathname);
-  await waitToast(/Fretboard loaded: its frets, slots, inlays and nut are drawn as the file has them/);
+  // (one fret line in the file is moved, as a file another version wrote might have it: such a file is kept, not re-worked)
+  const odd = JSON.parse(fs.readFileSync(new URL('./fixtures/fretboard-default.json', import.meta.url), 'utf8')); for (const e of ['left', 'right']) odd.geometry.frets[4][e].y += 0.01;
+  await page.setInputFiles('section[data-sec="neck"] input[type=file]', { name: 'odd.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(odd)) });
+  await waitToast(/Fretboard loaded: its frets, slots, inlays and nut are drawn as the file has them.*kept as the file drew it/s);
+  assert((await state()).board === null, 'and it is not one to change here');
   let d = await state();
   assert(d.fretboard && d.fretboard.frets === 22 && d.fretboard.fretLines.length === 22, 'the fretboard is stored in the design');
   near(d.neck.nutWidth, 1.611 * 25.4, 0.02, 'nut width from the file'); near(d.neck.heelWidth, 2.107 * 25.4, 0.02, 'heel width from the file'); near(d.neck.back.board, 6.35, 1e-6, 'board thickness from the file');
@@ -1207,6 +1212,94 @@ await step('a whole Fretboard Designer file is drawn as the file has it, the nec
   assert(JSON.stringify(await state()) === JSON.stringify(start), 'undo walks all of it back');
   if (JSON.stringify(start) !== JSON.stringify(before)) await page.click('button[aria-label="Undo"]');
   assert(JSON.stringify(await state()) === JSON.stringify(before), 'and the bridge');
+});
+
+// "It makes sense to combine it with the neck since they inform each other."
+await step('a fretboard designed on the guitar and the neck are one: a change to either changes the other', async () => {
+  const before = await state(), mm = before.units === 'mm', len = (inches) => (mm ? (inches * 25.4).toFixed(3) : String(inches));
+  await openSec('neck');
+  await page.click('.parts button:text-is("Fretboard")');
+  await page.click('[data-k="board-start"]'); await settle(700);
+  let d = await state();
+  assert(d.board && d.fretboard && JSON.stringify(d.outline) === JSON.stringify(before.outline), 'it starts without moving the body');
+  for (const k of ['scale', 'frets', 'nutWidth', 'heelWidth', 'nutToHeel']) near(d.neck[k], before.neck[k], 1e-9, 'the neck keeps its ' + k);
+  assert(await page.locator('[data-k="boardview"] [data-k="fb-fret"]').count() === before.neck.frets, 'its own drawing is on screen');
+  assert(!(await findings()).some((x) => /not as wide as its fretboard/.test(x.title)), 'the widths agree');
+  // from the fretboard to the neck
+  await setField('#fb-numFrets', '24'); await setField('#fb-scaleTreble', len(25)); await setField('#fb-overhangBass', len(0.15)); await settle(700);
+  d = await state();
+  assert(d.neck.frets === 24 && Math.abs(d.neck.scale - 635) < 1e-3, `the neck follows: ${d.neck.frets} frets, ${d.neck.scale} mm`);
+  assert(d.neck.nutWidth > before.neck.nutWidth + 0.3, 'and it is wider at the nut');
+  await openSec('neck'); await page.selectOption('#fb-inlayStyle', 'blocks'); await settle(700);
+  // ... and to the drawing of the guitar
+  await page.click('[data-k="board-close"]'); await settle(700);
+  assert(await page.locator('.stage [data-k="fret-slot"]').count() === 24 && (await state()).fretboard.inlayStyle === 'blocks', 'the guitar shows it');
+  // from the neck to the fretboard
+  await openSec('neck');
+  await setField('#nk-frets', '21'); await setField('#nk-heelWidth', len(2.25)); await setField('#nk-boardPastHeel', len(0.3)); await settle(900);
+  d = await state();
+  assert(d.board.numFrets === 21 && d.fretboard.fretLines.length === 21, 'the fretboard follows');
+  near(d.neck.heelWidth, 2.25 * 25.4, 0.011, 'the heel asked for'); near(d.neck.boardPastHeel, 0.3 * 25.4, 0.011, 'the overhang asked for');
+  assert(!(await findings()).some((x) => /not as wide as its fretboard|no longer fits/.test(x.title)), 'never out of step');
+  await openSec('bridge'); await setField('#comp-b', len(0.12)); await settle(500);
+  d = await state(); near(d.compensation.bass, 0.12 * 25.4, 0.011); near(d.board.compBass * (d.board.units === 'in' ? 25.4 : 1), 0.12 * 25.4, 0.011, 'the bridge’s compensation is the fretboard’s too');
+  // its files, from the Export stage
+  await page.click('[data-k="export"]'); await page.click('[data-k="out-board"]');
+  const csv = fs.readFileSync(await saveDownload(() => page.click('[data-file="csv"]')), 'utf8');
+  assert(csv.trim().split('\n').filter((l) => /^\d+,/.test(l)).length === 21, 'the fret table has 21 rows: ' + csv.slice(0, 80));
+  await page.keyboard.press('Escape'); await tab('Drawing');
+  for (let i = 0; i < 20 && JSON.stringify(await state()) !== JSON.stringify(before); i++) await page.click('button[aria-label="Undo"]');
+  assert(JSON.stringify(await state()) === JSON.stringify(before), 'undo walks all of it back');
+});
+
+// "if someone just needs a fretboard, they have that option to create one and export it exactly as the standalone site now does"
+await step('a fretboard by itself: every file is the standalone Fretboard Designer’s, byte for byte', async () => {
+  const before = await state();
+  await page.click('.mode button:text-is("Fretboard only")'); await page.waitForSelector('[data-k="boardview"]');
+  const p = async () => { await settle(200); return page.evaluate(() => JSON.parse(localStorage.getItem('bcs.gd.boardonly'))); };
+  assert(JSON.stringify(E.computeDesign(await p())) === JSON.stringify(E.computeDesign(E.DEFAULTS)), 'it opens on the standalone page’s starting fretboard');
+  // the smooth solid, made in the page by the same engine: these are the sizes the standalone page's files have
+  await page.click('[data-k="fb-files"]');
+  for (const [k, size, start] of [['smooth-step', 19783, 'ISO-10303-21;'], ['smooth-iges', 21627, '']]) {
+    const f = fs.readFileSync(await saveDownload(() => page.click(`[data-file="${k}"]`), 90000), 'latin1');
+    assert(f.length === size && f.startsWith(start), `${k}: ${f.length} characters`);
+  }
+  await page.keyboard.press('Escape');
+  // seven strings, fanned, left-handed, metric
+  await page.click('.top .seg[aria-label="Units"] button:text-is("mm")');
+  await setField('#fb-numStrings', '7'); await page.click('button:text-is("Two (fanned)")'); await setField('#fb-scaleBass', '685.8'); await page.click('button:text-is("Left hand")');
+  const now = await p(); assert(now.numStrings === 7 && now.scaleBass === 685.8 && now.handed === 'left' && now.units === 'mm', 'the settings took: ' + JSON.stringify(now).slice(0, 160));
+  assert(await page.locator('[data-k="fb-string"]').count() === 7, 'seven strings drawn');
+  await page.screenshot({ path: path.join(out, 'fretboard-only.png') });
+  await page.click('[data-k="fb-files"]');
+  const d = E.computeDesign(now);
+  // (the expected files are made in this same browser: Node's own arithmetic can differ in the last digit of a sine)
+  const src = 'data:text/javascript;base64,' + fs.readFileSync(new URL('../src/fretboard/engine.js', import.meta.url)).toString('base64');
+  const want = await page.evaluate(async ({ src, now, writers }) => { const M = await import(src), q = M.computeDesign(now); return Object.fromEntries(Object.entries(writers).map(([k, code]) => [k, (0, eval)(code)(M, q, now)])); }, { src, now, writers: Object.fromEntries(Object.entries(WRITERS).map(([k, w]) => [k, w.toString()])) });
+  for (const k of Object.keys(WRITERS)) assert(fs.readFileSync(await saveDownload(() => page.click(`[data-file="${k}"]`)), 'utf8') === want[k], k + ' is the standalone page’s file');
+  const zip = fs.readFileSync(await saveDownload(() => page.click('[data-file="all"]')));
+  assert(zip.subarray(0, 2).toString() === 'PK' && ['blackchapel-fretboard.dxf', 'blackchapel-fretboard-3D.dxf', 'BlackChapel_Fretboard3D.vgadget'].every((n) => zip.includes(n)), 'and all of them in one zip');
+  await page.keyboard.press('Escape');
+  await page.click('[data-k="fb-use"]'); await waitToast(/cannot go on a guitar here yet\. It has 7 strings/);
+  // undo, and open again what was saved
+  const saved = path.join(dl, 'blackchapel-fretboard.json');
+  for (let i = 0; i < 4; i++) await page.click('button[aria-label="Undo"]');
+  assert((await p()).numStrings === 6, 'undone');
+  await page.setInputFiles('.top input[type=file]', saved); await waitToast(/Opened blackchapel-fretboard\.json/);
+  assert(JSON.stringify(E.computeDesign(await p())) === JSON.stringify(d), 'the saved file opens as the same fretboard');
+  await page.setInputFiles('.top input[type=file]', { name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('{"schema":"blackchapel.guitar/v1"}') }); await waitToast(/whole guitar/);
+  // one that fits goes on the guitar; the guitar was waiting as it was left
+  await page.click('button[aria-label="Undo"]'); await setField('#fb-numFrets', '23');
+  await page.click('[data-k="fb-use"]'); await waitToast(/The fretboard is on the guitar/);
+  const g = await state(); assert(g.neck.frets === 23 && g.board.numFrets === 23 && g.name === before.name, 'on the guitar');
+  await page.click('button[aria-label="Undo"]'); await settle(700);
+  assert(JSON.stringify(await state()) === JSON.stringify(before), 'and Undo takes it off again');
+  await page.click('.mode button:text-is("Fretboard only")'); await page.waitForSelector('[data-k="boardview"]');
+  assert((await p()).numFrets === 23, 'the fretboard is still there too');
+  await page.click('.mode button:text-is("Guitar")'); await page.waitForSelector('.stages');
+  await page.click('[data-k="fit-status"]').catch(() => {});
+  if (!(await page.locator('.rail').count())) await page.click('[data-k="fit-status"]');
+  await tab('Drawing');
 });
 
 // "the volute ... really needs some 3D granular controls ... It is essentially a U-shaped line with the bottom of the U representing the high spot"
@@ -1363,6 +1456,10 @@ for (const [w, h, label] of [[400, 860, 'phone'], [820, 1180, 'tablet']]) {
     await page.click('[data-k="fit-status"]');
     const reach = await page.evaluate(() => { const p = document.querySelector('.panel'), r = document.querySelector('.rail'); return { p: !!p && p.getBoundingClientRect().height > 60, r: !!r && r.getBoundingClientRect().height > 60 }; });
     assert(reach.p && reach.r, 'controls and checks are on the page');
+    await page.click('.mode button:text-is("Fretboard only")'); await settle(500);
+    const wide = await page.evaluate(() => ({ sw: Math.max(document.documentElement.scrollWidth, document.body.scrollWidth), iw: window.innerWidth, d: document.querySelector('.bvdraw').getBoundingClientRect().height }));
+    assert(wide.sw <= wide.iw && wide.d > 200, `the fretboard by itself fits too: ${wide.sw}px, drawing ${wide.d}px high`);
+    await page.screenshot({ path: path.join(out, `${label}-fretboard.png`) });
   });
   await browser.close();
 }

@@ -123,10 +123,26 @@ export default function Panels({ step, tab, go, onSaveCnc, design, g, sel, setSe
           if (!bd) return <Tip data-k="board-note">Design the fretboard here and it starts from this neck’s scale, frets and width, which stay as they are. From then on the two are one: a change to either changes the other. Or open a file saved from the Fretboard Designer, and the neck takes its width. Without a fretboard, the frets are placed from the scale length by equal temperament and no inlays are drawn.</Tip>;
           if (!bd.usable) return <p className="note" data-k="board-note" style={{ color: 'var(--torch)' }}>The fretboard file is set aside: it was made for a {fmtWithUnit(bd.scale, u)} scale with {bd.count} frets, and the {bd.why} here changed. Its frets and inlays are not drawn. Set the neck back, or load a new file.</p>;
           const fb = bd.stored, off = Math.abs(bd.widthNut - nk.nutWidth) > 0.05 || Math.abs(bd.widthHeel - nk.heelWidth) > 0.05;
+          if (live) {
+            const len = (mm) => fmtWithUnit(mm, u);
+            return (
+              <>
+                {fretboard.part !== 'board' && <div data-k="board-note"><Facts items={[
+                  ['Frets', `${fb.frets}${fb.zeroFret ? ' and a zero fret' : ''}${fb.fretless ? ', fretless' : ''}`],
+                  ['Inlays', INLAY_WORDS[fb.inlayStyle]],
+                  ['Radius', Math.abs(fb.radiusNut - fb.radiusTail) < 0.01 ? len(fb.radiusNut) : `${len(fb.radiusNut)} to ${len(fb.radiusTail)}`],
+                  ['Thickness', len(fb.thickness)],
+                  ['Width at the nut', len(bd.widthNut)],
+                  ['Width at the heel’s end', len(bd.widthHeel)],
+                ]} /></div>}
+                <Tip>The neck and the fretboard are one: its scale, frets and widths are the neck’s, and the pocket follows them. Its slots, inlays, radius, nut and binding are under Fretboard at the top of this stage, and its cutting files are under “Save its files”. Side dots are in its edge, so they are not on the guitar’s drawing.</Tip>
+              </>
+            );
+          }
           return (
             <>
               <p className="note" data-k="board-note">
-                {live ? 'This guitar’s fretboard: ' : 'Fretboard, from your Fretboard Designer file: '}<b className="mono">{fb.frets}</b> frets{fb.zeroFret ? ' and a zero fret' : ''}
+                Fretboard, from your Fretboard Designer file: <b className="mono">{fb.frets}</b> frets{fb.zeroFret ? ' and a zero fret' : ''}
                 {fb.fretless ? ', fretless (no slots)' : fb.lines ? ', marked with lines only (no slots)' : <>, slots {L(fb.slotWidth)} wide{fb.blind ? <>, stopping {L(fb.relief)} short of each edge</> : ''}</>};
                 {' '}inlays: {INLAY_WORDS[fb.inlayStyle]}{bd.sideDots ? `, and ${bd.sideDots} side dots (they are in the fretboard’s edge, so not on this drawing)` : ''};
                 {' '}{Math.abs(fb.radiusNut - fb.radiusTail) < 0.01 ? <>radius {L(fb.radiusNut)}</> : <>radius {L(fb.radiusNut)} at the nut to {L(fb.radiusTail)} at its end</>}; {L(fb.thickness)} thick at its center
@@ -134,13 +150,14 @@ export default function Panels({ step, tab, go, onSaveCnc, design, g, sel, setSe
                 {' '}It is {L(bd.widthNut)} wide at the nut and {L(bd.widthHeel)} at the end of the heel, and ends {g.heelY - bd.tailY >= 0 ? <>{L(g.heelY - bd.tailY)} past</> : <>{L(bd.tailY - g.heelY)} short of</>} the end of the heel.
               </p>
               {off && <div className="addrow"><button className="btn small" data-k="board-width" onClick={() => change((d) => { const neck = { ...d.neck, nutWidth: bd.widthNut, heelWidth: bd.widthHeel, preset: 'custom' }; return { ...d, neck, outline: seatOnPocket(d.outline, neck) }; })}>Make the neck as wide as the fretboard</button></div>}
-              {live ? <Tip>The neck and the fretboard are one: its scale, frets and widths are the neck’s, and the pocket follows them. Its slots, inlays, radius, nut and binding are under Fretboard at the top of this stage, and its cutting files are under “Save its files”.</Tip>
-                : <Tip>This one is drawn exactly as its file has it, because the settings in the file would give a slightly different fretboard here. It cannot be changed here. To design one here, remove it first.</Tip>}
+              <Tip>This one is drawn exactly as its file has it, because the settings in the file would give a slightly different fretboard here. It cannot be changed here. To design one here, remove it first.</Tip>
             </>
           );
         })()}
-        {g.nut
-          ? <p className="note" data-k="nut-note">{live ? 'Its nut: ' : 'Nut, from your Fretboard Designer file: '}<b className="mono">{fmtWithUnit(g.nut.thickness, u)}</b> thick, its front face {g.nut.zeroFret ? <><b className="mono">{fmtWithUnit(g.nut.gap, u)}</b> behind the zero fret</> : 'on the nut line'}. The fretboard runs <b className="mono">{fmtWithUnit(g.nut.boardPast, u)}</b> past the nut line{g.nut.mount === 'shelf' ? ', leaving a shelf behind the nut' : ', ending at the back of the nut'}. Both are on the drawing. The nut’s slot is cut in the fretboard{live ? ', and is in the fretboard’s flat drawing' : ', by the Fretboard Designer'}: nothing is cut for it in the neck, and it is not in the 3D picture{live ? '' : ' or any file here'}. {!live && <button className="btn small" onClick={() => change((d) => ({ ...d, neck: { ...d.neck, nut: { ...NUT_START } } }))}>Remove the nut</button>}</p>
+        {g.nut && live
+          ? <Tip data-k="nut-note">The nut and the fretboard’s end past it are on the drawing. The nut’s slot is cut in the fretboard, and is in the fretboard’s flat drawing. Nothing is cut for it in the neck, and it is not in the 3D picture.</Tip>
+          : g.nut
+          ? <p className="note" data-k="nut-note">Nut, from your Fretboard Designer file: <b className="mono">{fmtWithUnit(g.nut.thickness, u)}</b> thick, its front face {g.nut.zeroFret ? <><b className="mono">{fmtWithUnit(g.nut.gap, u)}</b> behind the zero fret</> : 'on the nut line'}. The fretboard runs <b className="mono">{fmtWithUnit(g.nut.boardPast, u)}</b> past the nut line{g.nut.mount === 'shelf' ? ', leaving a shelf behind the nut' : ', ending at the back of the nut'}. Both are on the drawing. The nut’s slot is cut in the fretboard, by the Fretboard Designer: nothing is cut for it in the neck, and it is not in the 3D picture or any file here. <button className="btn small" onClick={() => change((d) => ({ ...d, neck: { ...d.neck, nut: { ...NUT_START } } }))}>Remove the nut</button></p>
           : <Tip data-k="nut-note">A fretboard also brings its nut: its thickness and where the fretboard ends are then drawn here.</Tip>}
         </Group>
   );

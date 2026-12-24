@@ -66,7 +66,7 @@ export default function BoardApp({ keep, setMode, onUse }) {
       </header>
       <div className="main boardonly">
         <aside className="panel" aria-label="Fretboard settings"><div className="scroll"><section data-sec="fretboard"><h2>Fretboard</h2><BoardPanel p={p} d={d} u={p.units} set={set} /></section></div></aside>
-        <main className="stage"><div className="stagebody"><BoardView p={p} d={d} set={set} />{toastMsg && <div className="toast" role="status" aria-live="polite">{toastMsg}</div>}</div></main>
+        <main className="stage"><div className="stagebody"><BoardView p={p} d={d} set={set} table={window.innerWidth > 820} />{toastMsg && <div className="toast" role="status" aria-live="polite">{toastMsg}</div>}</div></main>
       </div>
       {files && <BoardFilesDialog p={p} set={set} onClose={() => setFiles(false)} />}
     </div>

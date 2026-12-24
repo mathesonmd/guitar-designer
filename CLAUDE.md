@@ -25,10 +25,10 @@ from what this app produces, so these rules carry more weight than speed.
 
 ## Before saying a change is done
 
-    npm test                  # 157 geometry and export tests (about 55 of them build the CAD solid)
+    npm test                  # 167 geometry and export tests (about 55 of them build the CAD solid)
     npm run build
-    node test/interact.mjs    # 45 click-through steps in headless Chromium
-    node test/viewer.mjs      # 22 checks of the claude.ai artifact build
+    node test/interact.mjs    # 47 click-through steps in headless Chromium
+    node test/viewer.mjs      # 25 checks of the claude.ai artifact build
 
 All must pass. Add a test for every new behavior and for every bug fixed. The two browser scripts need
 Playwright with Chromium, which is not in `package.json`: Anthropic's cloud sessions have it installed;
@@ -234,8 +234,13 @@ confirmed. If the `gmsh` Python package is installed it also opens the STEP file
   still match; fanned and left-handed files are refused. The Fretboard Designer measures the scale along the
   leaning outer strings, so its frets sit up to 0.06 mm nearer the nut than ours placed along the centerline.
   The build files in `test/fixtures` were written by the Fretboard Designer's own code (its repository,
-  `mathesonmd/Fretboard-Designer`, is one `index.html`; cloud sessions can attach it read-only). Its code is
-  not copied into this repository.
+  `mathesonmd/Fretboard-Designer`, is one `index.html`; cloud sessions can attach it read-only). Its
+  calculating code is copied here whole and must not be edited here: see the next entry.
+- Combining the two apps (23 December 2026): "I'd like to roll it directly in so everything happens in one place, but if
+  someone just needs a fretboard, they have that option to create one and export it exactly as the standalone site now
+  does. It makes sense to combine it with the neck since they inform each other." Built: README, "Designing it here".
+  `src/fretboard/engine.js` is the Fretboard Designer's code, word for word. Never edit it or "improve" a file it writes:
+  "exactly" is the requirement, and the tests hold every file to the original's bytes.
 - Will the bridge reach the strings (`src/model/fit.js`): the owner's own Neck Angle Calculator (`solve`,
   inside the Fretboard Designer) run on this guitar. Its starting numbers are that calculator's own
   (`src/data/setup.js`, tagged `assumed`, source `neckAngleCalculator`). After any change to `fit.js`, run it
@@ -295,8 +300,11 @@ roundover; drafting curves (circle, ellipse, straight edge, sweep, hook, S) that
 
 **Also built, 23 December 2026 (third round):** the reworked screen: eight stages, information bubbles, a light look.
 
-**Not built:** drafting curves in the 3D volute view and the truss rod view, a side view drawn over a U ridge; editing frets and inlays here, the fretboard's own cutting files (both stay in the Fretboard
-Designer), side dots on the drawing, the fretboard's radius and inlays in the 3D picture, a carved top's
+**Also built, 23 December 2026 (fourth round):** the Fretboard Designer inside this app, joined to the neck (a change to either
+changes the other), and "Fretboard only" with every file the standalone page saves.
+
+**Not built:** drafting curves in the 3D volute view and the truss rod view, a side view drawn over a U ridge; the Neck Angle Calculator's own page
+and templates, other numbers of strings on a guitar, side dots on the guitar's drawing, the fretboard's radius and inlays in the 3D picture, a carved top's
 rise in the bridge height check, tremolos, basses, set necks and angled pockets, fanned frets, left-handed bodies,
 carved tops, dragging tuner holes on the drawing, string paths to the tuners, the nut in the 3D picture, a truss rod channel with a curved
 bottom for a one-way rod, the truss rod channel in the neck's 3D model (STEP and STL), solder lugs and wires as
@@ -335,8 +343,10 @@ cloud session, not by the owner), but no toolpath or G-code has been made from o
 - The fretboard and the fit checks (22 December 2026): whether a real build file of his loads and looks
   right; whether the neck should take the fretboard's width on loading (it does now, his pocket rule read
   that way); his real saddle heights, fret height and action; whether the Gotoh bridge belongs on the
-  calculator's Nashville row; and whether to go on to editing the fretboard here (joining the two apps) or
-  to the next gap (carved top, tremolo, basses).
+  calculator's Nashville row; and which gap is next (carved top, tremolo, basses).
+- The joined fretboard (23 December 2026): whether the two parts of the Neck stage feel like one place; whether a new
+  heel or nut width should move the margins, as it does; whether this page should replace the standalone one
+  (`#fretboard`); whether the Neck Angle Calculator's own page should come here too.
 - Notch or separate template as the neck pocket default.
 - Where alignment pins go in his shop, and whether they go through the body.
 - How ordering a cut template should work.

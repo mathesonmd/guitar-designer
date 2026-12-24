@@ -134,7 +134,7 @@ select{cursor:pointer;max-width:100%;min-width:0;text-overflow:ellipsis}
 .row > .ctl > select{max-width:170px}
 .row.wide > .ctl > select{max-width:none}
 .len{position:relative;display:inline-flex;align-items:center}
-.len input[type=text]{width:98px;text-align:right;font-variant-numeric:tabular-nums;padding-right:28px}
+.len input[type=text]{width:98px;text-align:right;font-variant-numeric:tabular-nums;padding-right:32px}
 .len .unit{position:absolute;right:8px;color:var(--muted);font-size:12px;pointer-events:none}
 .num .unit:empty{display:none}
 .num input[type=text]:has(+ .unit:empty){padding-right:9px}

@@ -8,7 +8,7 @@ for cutting pockets and holes on a CNC router, and a 3D model of the body (STEP 
 
     npm install
     npm run build          # writes dist/index.html and dist/artifact.html
-    npm test               # 157 geometry and export tests (Node, no browser)
+    npm test               # 167 geometry and export tests (Node, no browser)
     npm run test:browser   # builds, then clicks through the page in headless Chromium
     python3 tools/check_exports.py   # re-reads the files the click-through saved, with its own parsers
 
@@ -35,9 +35,10 @@ The browser scripts need Playwright with Chromium installed; it is not listed in
 | `src/data` | Every built-in number, each tagged with where it came from (`sources.js` lists the sources) |
 | `src/model` | The design document, derived geometry, build checks, the layered 3D solid, the template sheets |
 | `src/export` | DXF, SVG, PDF and zip writers, the CNC vectors, and the CAD solid for the STEP and STL files |
+| `src/fretboard` | The Fretboard Designer's own calculations and file writers, and what joins them to the neck |
 | `src/ui` | The React interface (see "The screen", below) |
 | `test` | Unit tests, the browser click-through, and the viewer check |
-| `tools` | `make_shop_data.mjs` regenerates `src/data/shop.js` from the class-template DXF geometry; `check_exports.py` independently measures saved files |
+| `tools` | `make_shop_data.mjs` regenerates `src/data/shop.js` from the class-template DXF geometry; `import_fretboard.mjs` regenerates `src/fretboard/engine.js`; `check_exports.py` independently measures saved files |
 
 All geometry is in millimeters. x = 0 is the centerline (+x is the treble side, seen from the front
 with the neck up). y = 0 is the scale line: exactly one scale length from the nut. +y points to the neck.
@@ -393,9 +394,9 @@ headstock end or the heel end.
 
 ## The nut
 
-The nut's slot is cut in the fretboard, by the Fretboard Designer. This app only reads the nut from a
-Fretboard Designer build file and draws it (`nutFromFretboardFile`, `buildNut` in `src/model/truss.js`;
-stored as `design.neck.nut`). No nut size is built in: until a file is loaded nothing is drawn.
+The nut's slot is cut in the fretboard, and is in the fretboard's own files. On the guitar the nut is read from the
+fretboard and drawn (`nutFromFretboardFile`, `buildNut` in `src/model/truss.js`;
+stored as `design.neck.nut`). No nut size is built in: until the guitar has a fretboard nothing is drawn.
 
 - Read from the file: `nutThickness`; `zeroFret` and `nutZeroGap` (the nut sits that far behind a zero
   fret); `nutMount` and `spaceBeforeNut` (a 'flush' board ends at the back of the nut, a 'shelf' board
@@ -433,8 +434,27 @@ Designer has already placed them, and this app puts them on the guitar as the fi
   drawing in it) loads as it did before.
 - The Fretboard Designer measures the scale along the outer strings, which lean, so its frets are up to
   0.06 mm nearer the nut than "scale x ratio" along the centerline. The file's positions are drawn.
-- Editing the fretboard still happens in the Fretboard Designer, and its cutting files still come from
-  there. The panel says so.
+- That describes a file whose drawing is not what its settings give (one written by another version). It is
+  drawn as it stands and cannot be changed here. Every other file becomes a fretboard to go on designing.
+
+**Designing it here** (`src/fretboard`, asked for 23 December 2026: "roll it directly in so everything happens in
+one place"). A fretboard is its settings, the `params` of the Fretboard Designer's build file.
+
+- `engine.js` is the Fretboard Designer's calculating code, word for word: `node tools/import_fretboard.mjs
+  <its index.html>` writes it, the Vectric gadget (`gadget.js`), and fingerprints of the files of 53 fretboards made by
+  the original code (`test/fixtures/fretboard-golden.json`). Do not edit it by hand: change the original and import again.
+  `test/fretboard-files.test.mjs` holds every file to those fingerprints, byte for byte.
+- `board.js` joins it to a guitar. The settings are `design.board`, and `design.fretboard`, the neck's scale, frets and
+  widths, the nut, the string spacing at the nut and the compensation are all worked out from them (`applyBoard`). A change
+  under Neck is turned into the settings that give it (`changeNeck`): a new nut or heel width moves the margins and the
+  spacing at the nut, never the bridge's spacing. "Design a fretboard for this neck" leaves the neck and pocket as they are.
+- The Neck stage has two parts, Neck and Fretboard (`BoardPanel.jsx`, `BoardView.jsx`).
+- "Fretboard only", at the top of the page, is a fretboard with no guitar around it (`BoardApp.jsx`): any number of
+  strings, fanned, left-handed, bridge holes. It is saved separately from the guitar, and an address ending in `#fretboard`
+  opens it directly, for a link or an embedded frame.
+- The smooth STEP and IGES use opencascade.js 1.1.1, the engine the standalone page uses, fetched when asked for. It is not
+  the engine that builds the body and neck.
+- The Neck Angle Calculator page inside the Fretboard Designer is not here; its math runs as the bridge check, below.
 
 **Will the bridge reach the strings** (`src/model/fit.js`). This is the owner's own Neck Angle
 Calculator (the `solve` function inside the Fretboard Designer) run on this guitar: with a flat pocket
@@ -460,8 +480,8 @@ to open the measurements, which hold the rest: heel width, nut to heel, pocket d
 
 ## Not built yet
 
-Editing frets and inlays here (they come from a Fretboard Designer file), the fretboard's own cutting
-files, side dots on the drawing, the fretboard's radius and inlays in the 3D picture, cutting an angled
+The Neck Angle Calculator's own page and its printed templates, other numbers of strings on a guitar (they are under
+"Fretboard only"), side dots on the guitar's drawing, the fretboard's radius and inlays in the 3D picture, cutting an angled
 pocket (the angle is worked out and reported only), a carved top's rise in the bridge height check,
 tremolos, basses, set necks and angled pockets, fanned frets, left-handed bodies, carved tops,
 3D models of the neck, roundovers larger than the outline's tightest curve in the STEP file,
@@ -478,3 +498,6 @@ whole-guitar balance (neck and hardware weight), and ordering cut templates.
 - Fetched from jsDelivr only when a 3D model is saved, not stored here: replicad 1.1.0 (MIT) and
   replicad-opencascadejs 1.1.0, a browser build of the Open CASCADE Technology kernel (LGPL-2.1 with the
   Open CASCADE exception).
+- Fetched from jsDelivr only when a fretboard's smooth 3D model is saved, not stored here: opencascade.js 1.1.1 (LGPL-2.1,
+  the same kernel).
+- `src/fretboard/gadget.js` holds the Vectric gadget the Fretboard Designer hands out, with its license inside.

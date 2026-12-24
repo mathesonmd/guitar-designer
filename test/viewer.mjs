@@ -77,6 +77,13 @@ check(!!(await toast(/Saved untitled-guitar-cnc-vectors\.zip/)), 'the CNC vector
 check(/Saving a 3D model does not work inside claude\.ai/.test(await model.innerText()) && await model.locator('button:has-text("Save 3D model (.step)")').count() === 0, 'the 3D model dialog says it cannot save inside claude.ai and offers no button that would fail');
 check(fetched.length === 0, 'the viewer build never fetches the 3D engine');
 await page.keyboard.press('Escape');
+// the fretboard by itself
+await page.click('.mode button:text-is("Fretboard only")'); await page.click('[data-k="fb-files"]');
+const said = async (re) => { for (let i = 0; i < 40; i++) { const t = await page.locator('[data-k="fb-said"]').allInnerTexts(); if (re.test(t.join())) return true; await page.waitForTimeout(100); } return false; };
+await page.click('[data-file="svg"]'); check(await said(/Saved blackchapel-fretboard\.svg/), 'the fretboard’s SVG saves as it is');
+await page.click('[data-file="dxf"]'); check(await said(/Saved blackchapel-fretboard\.dxf\.zip/), 'its DXF saves inside a zip');
+check(await page.locator('[data-file="smooth-step"]').count() === 0 && /cannot be made inside claude\.ai/.test(await page.locator('.dialog').innerText()), 'the smooth 3D model is said not to work inside claude.ai, with no button that would fail');
+await page.keyboard.press('Escape'); await page.click('.mode button:text-is("Guitar")'); await page.waitForSelector('.stages');
 await page.evaluate(() => { window.__mode = 'decline'; });
 await page.click('.top .seg[aria-label="View"] button:has-text("Templates")');
 await page.click('.tbar button:text-is("SVG")');
