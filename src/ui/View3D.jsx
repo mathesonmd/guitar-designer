@@ -47,6 +47,7 @@ export default function View3D({ design, g, solid }) {
         camera.up.set(0, 1, 0);
         camera.lookAt(st.target);
         renderer.render(scene, camera);
+        renderer.domElement.dataset.from = [st.az, st.pol, st.r, st.target.x, st.target.y, st.target.z].map((v) => v.toFixed(3)).join(' '); // where it is seen from
       });
     };
     three.current = st;
@@ -155,7 +156,7 @@ export default function View3D({ design, g, solid }) {
     if (!bare) for (const f of g.frets) { const m = new THREE.Mesh(new THREE.BoxGeometry(f.half * 2, 2.2, 1.1), metal); m.position.set(0, f.y, zBoardTop + 0.5); st.extras.add(m); }
     const nut = new THREE.Mesh(new THREE.BoxGeometry(hw * 2, 3.2, 3), bone); nut.position.set(0, g.nutY + 1.6, zBoardTop + 1.2); if (!bare) st.extras.add(nut);
     // bridge, pickups, knobs
-    g.bridge.outlines.forEach((o) => ex(o, T, T + (design.bridge.type === 'tom' ? 9 : 3), metal));
+    g.bridge.outlines.forEach((o) => ex(o, T, T + (g.bridgeDef.tall || 3), metal));
     for (const p of g.pickups) if (p.body) ex(p.body, T - 2, T + 3.5, black);
     for (const hole of g.holes) {
       if (hole.kind === 'stud') { const k = new THREE.Mesh(new THREE.CylinderGeometry(4, 4, 12, 16), metal); k.rotation.x = Math.PI / 2; k.position.set(hole.x, hole.y, T + 5); st.extras.add(k); }
@@ -180,7 +181,7 @@ export default function View3D({ design, g, solid }) {
     }
     // strings
     const sp = [];
-    const zSaddle = T + (design.bridge.type === 'tom' ? 11 : 8);
+    const zSaddle = T + (g.bridgeDef.tall ? g.bridgeDef.tall + 2 : 8);
     if (!bare) for (const s of g.strings) sp.push(s.nut.x, s.nut.y, zBoardTop + 2.6, s.saddle.x, s.saddle.y, zSaddle);
     // and on, past the nut, to the posts
     if (!bare && neck && neck.head) for (const t of neck.head.tuners) if (t.touch) { const p = neck.head.spot(t.touch.x, t.touch.v, -3); sp.push(g.strings[t.string].nut.x, g.nutY, zBoardTop + 2.6, p.x, p.y, p.z); }

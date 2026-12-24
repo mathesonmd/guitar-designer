@@ -1,6 +1,7 @@
 // Inlays of this app's own (src/fretboard/inlays.js): trapezoids wide toward the nut, and shapes from a drawing.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { parseDXF } from '../src/ui/ghostImport.js';
 import { DEFAULTS, computeDesign, toDXF, toSVG, toBuildFile, inlayGeom } from '../src/fretboard/engine.js';
 import { artAt, artFrom, boardDXF, boardSVG, boardBuildFile, cleanArt, inlaysOf, inlayTrouble, shapesFrom } from '../src/fretboard/inlays.js';
 import { cleanBoard, toUnits, applyBoard } from '../src/fretboard/board.js';
@@ -69,4 +70,12 @@ test('the picks, the file and the guitar all carry the shapes', () => {
   assert.equal(fretboardFromFile(j).board.blocks.length, j.geometry.inlays.face.length);
   assert.equal(applyBoard(defaultDesign(), p).fretboard.blocks.length, j.geometry.inlays.face.length);
   assert.equal(cleanArt({ shapes: [{ polys: [[{ x: 0, y: 'a' }]] }] }), null); assert.ok(!('inlayArt' in cleanBoard({ ...DEFAULTS, inlayArt: 4 })));
+});
+
+test('a DXF with circles and arcs is read, small ones too', () => {
+  const dxf = (r) => ['0', 'SECTION', '2', 'HEADER', '9', '$INSUNITS', '70', '4', '0', 'ENDSEC', '0', 'SECTION', '2', 'ENTITIES', '0', 'CIRCLE', '8', '0', '10', '5', '20', '6', '40', String(r), '0', 'ARC', '8', '0', '10', '0', '20', '0', '40', String(r), '50', '0', '51', '90', '0', 'ENDSEC', '0', 'EOF'].join('\n');
+  for (const r of [2, 25]) {
+    const { polys } = parseDXF(dxf(r)); assert.equal(polys.length, 2); assert.equal(polys[0].closed, true);
+    assert.ok(polys[0].pts.length >= 48 && polys[0].pts.every((q) => Math.abs(Math.hypot(q.x - 5, q.y - 6) - r) < 1e-6));
+  }
 });

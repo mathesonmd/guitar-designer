@@ -2,15 +2,15 @@ import { drawnLine } from '../model/bevelline.js';
 import { distToPoly, pointInPoly } from '../core/poly.js';
 import { BINDING_MATERIALS } from '../data/binding.js';
 import React, { useRef } from 'react';
-import { Group, Tip, TipArea, Facts, AddMenu } from './panelkit.jsx';
+import { Group, Tip, TipArea, Facts, AddMenu, MenuGroup } from './panelkit.jsx';
 import ControlsPanel from './ControlsPanel.jsx';
 import CurvesPanel from './CurvesPanel.jsx';
 import BoardPanel from './BoardPanel.jsx';
 import { changeNeck, pickNeckStandard, mmPer } from '../fretboard/board.js';
 import { Len, Num, Seg, Check, Row, Basis } from './widgets.jsx';
 import { NECK_PRESETS, NECK_FIELDS } from '../data/necks.js';
-import { BRIDGES, HOLE_DEPTH_GROUPS } from '../data/bridges.js';
-import { PICKUPS } from '../data/pickups.js';
+import { BRIDGES, BRIDGE_FAMILIES, HOLE_DEPTH_GROUPS } from '../data/bridges.js';
+import { PICKUPS, PICKUP_FAMILIES } from '../data/pickups.js';
 import { WOODS, BITS, BUSHINGS, BUSHING_LABELS } from '../data/parts.js';
 import { TUNER_START, TUNER_LAYOUTS } from '../data/neckprofiles.js';
 import { TRUSS_START, NUT_START } from '../model/truss.js';
@@ -385,13 +385,14 @@ export default function Panels({ step, tab, go, onSaveCnc, design, g, sel, setSe
         <Group id="bridge-main" title="Bridge" defaultOpen>
         <Row label="Model" wide htmlFor="bridge-type" basis={<Basis kind={bdef.basis} text={bdef.holeNote || bdef.note} src={bdef.src} />}>
           <select id="bridge-type" value={design.bridge.type} onChange={(e) => change((d) => ({ ...d, bridge: makeBridge(e.target.value) }))}>
-            {Object.entries(BRIDGES).map(([k, b]) => <option key={k} value={k}>{b.label}</option>)}
+            <option value="none">{BRIDGES.none.label}</option>
+            {BRIDGE_FAMILIES.map(([name, keys]) => <optgroup key={name} label={name}>{keys.map((k) => <option key={k} value={k}>{BRIDGES[k].label}</option>)}</optgroup>)}
           </select>
         </Row>
         <Tip>{bdef.note}</Tip>
         {Object.keys(bdef.params || {}).map((k) => (
           <Row key={k} label={bdef.paramLabels[k]} htmlFor={`br-${k}`} basis={<Basis kind={bdef.paramBasis[k]} text={bdef.placementNote} src={bdef.src} />}>
-            <Len id={`br-${k}`} units={u} value={design.bridge.params[k]} min={-50} max={120} onChange={(v) => change((d) => ({ ...d, bridge: { ...d.bridge, params: { ...d.bridge.params, [k]: v } } }))} />
+            <Len id={`br-${k}`} units={u} value={design.bridge.params[k]} min={-50} max={200} onChange={(v) => change((d) => ({ ...d, bridge: { ...d.bridge, params: { ...d.bridge.params, [k]: v } } }))} />
           </Row>
         ))}
         {bdef.placementNote && <Tip>{bdef.placementNote}</Tip>}
@@ -459,9 +460,9 @@ export default function Panels({ step, tab, go, onSaveCnc, design, g, sel, setSe
     pickups: () => (
       <>
         <Group id="pickups-list" title="Pickups" fixed action={<AddMenu>
-          {['humbucker', 'strat', 'teleNeck', 'tBridge', 'p90', 'slot', 'custom'].map((t) => (
-            <button key={t} role="menuitem" onClick={() => { const p = makePickup(t); change((d) => ({ ...d, pickups: [...d.pickups, p] })); setSel({ kind: 'pickup', id: p.id }); }}>{PICKUPS[t].label.replace(' pickup', '')}</button>
-          ))}
+          {PICKUP_FAMILIES.map(([name, keys]) => <MenuGroup key={name} label={name}>{keys.map((t) => (
+            <button key={t} role="menuitem" data-add={t} onClick={() => { const p = makePickup(t); change((d) => ({ ...d, pickups: [...d.pickups, p] })); setSel({ kind: 'pickup', id: p.id }); }}>{PICKUPS[t].label.replace(' pickup', '')}</button>
+          ))}</MenuGroup>)}
           </AddMenu>}>
         {design.pickups.map((p) => {
           const def = PICKUPS[p.type], on = sel && sel.id === p.id;
@@ -473,18 +474,19 @@ export default function Panels({ step, tab, go, onSaveCnc, design, g, sel, setSe
               </div>
               {on && (
                 <TipArea className="body">
-                  <Row label="Type" wide basis={<Basis kind={def.basis} text={def.bodyNote} src={def.src} />}><select value={p.type} aria-label="Pickup type" onChange={(e) => setItem('pickups', p.id, { type: e.target.value, depth: PICKUPS[e.target.value].depth })}>{Object.entries(PICKUPS).map(([k, d]) => <option key={k} value={k}>{d.label}</option>)}</select></Row>
+                  <Row label="Type" wide basis={<Basis kind={def.basis} text={def.bodyNote} src={def.src} />}><select value={p.type} aria-label="Pickup type" onChange={(e) => setItem('pickups', p.id, { type: e.target.value, depth: PICKUPS[e.target.value].depth })}>{PICKUP_FAMILIES.map(([name, keys]) => <optgroup key={name} label={name}>{keys.map((k) => <option key={k} value={k}>{PICKUPS[k].label}</option>)}</optgroup>)}</select></Row>
                   <Row label="Center, from scale line" htmlFor={`pu-y-${p.id}`}><Len id={`pu-y-${p.id}`} units={u} value={p.y} min={-50} max={400} onChange={(v) => setItem('pickups', p.id, { y: v })} /></Row>
                   <Row label="Off centerline" htmlFor={`pu-x-${p.id}`}><Len id={`pu-x-${p.id}`} units={u} value={p.x} min={-150} max={150} onChange={(v) => setItem('pickups', p.id, { x: v })} /></Row>
                   {!def.fixedAngle && <Row label="Slant"><Num value={p.angle * DEG} step={1} digits={1} suffix="°" min={-45} max={45} onChange={(v) => setItem('pickups', p.id, { angle: v / DEG })} /></Row>}
-                  {def.hasFlip && <Row label=""><Check checked={p.flip} onChange={(v) => setItem('pickups', p.id, { flip: v })}>Wiring tab toward the neck</Check></Row>}
+                  {def.hasFlip && <Row label=""><Check checked={p.flip} onChange={(v) => setItem('pickups', p.id, { flip: v })}>{def.flipLabel || 'Wiring tab toward the neck'}</Check></Row>}
                   {def.isCustom && <>
                     <Row label="Cavity length"><Len units={u} value={p.len} min={5} max={200} onChange={(v) => setItem('pickups', p.id, { len: v })} /></Row>
                     <Row label="Cavity width"><Len units={u} value={p.wid} min={5} max={120} onChange={(v) => setItem('pickups', p.id, { wid: v })} /></Row>
                     <Row label="Corner radius"><Len units={u} value={p.rad} min={0} max={60} onChange={(v) => setItem('pickups', p.id, { rad: v })} /></Row>
                   </>}
-                  <Row label="Cavity depth" htmlFor={`pu-d-${p.id}`} basis={<Basis kind={def.isCustom ? 'assumed' : 'published'} text={def.depthNote} src="warmothPickupRouts" />}><Len id={`pu-d-${p.id}`} units={u} value={p.depth} min={1} max={60} onChange={(v) => setItem('pickups', p.id, { depth: v })} /></Row>
+                  <Row label="Cavity depth" htmlFor={`pu-d-${p.id}`} basis={<Basis kind={def.isCustom ? 'assumed' : 'published'} text={def.depthNote} src={def.bass ? 'warmothBassRouts' : 'warmothPickupRouts'} />}><Len id={`pu-d-${p.id}`} units={u} value={p.depth} min={1} max={60} onChange={(v) => setItem('pickups', p.id, { depth: v })} /></Row>
                   {def.pieces && <Row label="Leg pockets, extra depth" basis={<Basis kind="assumed" text="Warmoth cuts the leg pockets deeper than the main cavity for the height screws and springs, but does not publish a depth. Measure your pickup: Fralin humbuckers are 23 mm from cover top to the bottom of the legs." src={['warmothPickupRouts', 'fralin']} />}><Len units={u} value={p.legExtra} min={0} max={30} onChange={(v) => setItem('pickups', p.id, { legExtra: v })} /></Row>}
+                  {def.bass && <p className="note">This app has no bass strings, neck or bridge yet: only the pickup and its rout are right for a bass.</p>}
                   <Tip>{def.routeNote}</Tip>
                 </TipArea>
               )}

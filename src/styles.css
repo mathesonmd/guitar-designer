@@ -98,6 +98,9 @@ select{cursor:pointer;max-width:100%;min-width:0;text-overflow:ellipsis}
 .menu button:hover,.menu .check:hover{background:var(--well)}
 .menu button small{display:block;color:var(--muted);font-size:12px}
 .menu .check{padding:6px 10px;border-radius:6px}
+.menu .mgroup{display:flex;flex-direction:column}
+.menu .mgroup + .mgroup{border-top:1px solid var(--edge);margin-top:4px;padding-top:4px}
+.menu .mh{padding:6px 10px 3px;color:var(--muted);font-size:12px}
 .menu .sep{height:1px;background:var(--edge);margin:4px 6px}
 
 /* the working area */

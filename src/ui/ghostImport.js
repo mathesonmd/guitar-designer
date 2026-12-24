@@ -46,7 +46,7 @@ export function parseDXF(text) {
       const a0 = e.t === 'ARC' ? (get(e, 50) * Math.PI) / 180 : 0;
       let a1 = e.t === 'ARC' ? (get(e, 51) * Math.PI) / 180 : Math.PI * 2;
       if (a1 <= a0) a1 += Math.PI * 2;
-      const n = fine ? Math.max(400, Math.min(8000, Math.ceil((len * k) / 0.02))) : Math.max(8, Math.ceil(((a1 - a0) * r) / 1.5));
+      const n = Math.max(8, Math.ceil(((a1 - a0) * r) / 1.5), Math.ceil((a1 - a0) / 0.13)); // (a small circle still gets about 48 sides)
       const pts = [];
       for (let k = 0; k <= n; k++) pts.push({ x: cx + r * Math.cos(a0 + ((a1 - a0) * k) / n), y: cy + r * Math.sin(a0 + ((a1 - a0) * k) / n) });
       if (e.t === 'CIRCLE') pts.pop();
@@ -100,6 +100,7 @@ export function parseSVG(text, fine = false) {
       const n = fine ? Math.max(400, Math.min(8000, Math.ceil((len * k) / 0.02))) : Math.max(8, Math.min(4000, Math.ceil((len * k) / 0.5))), ds = (len * k) / n;
       const t = m && base ? base.inverse().multiply(m) : null, F = t ? t.a * t.a + t.b * t.b + t.c * t.c + t.d * t.d : 0, det = t ? t.a * t.d - t.b * t.c : 0;
       const grow = t ? Math.sqrt((F + Math.sqrt(Math.max(0, F * F - 4 * det * det))) / 2) : 1; // the most a transform can stretch a step
+      const many = el.nodeName.toLowerCase() === 'path' && ((el.getAttribute('d') || '').match(/m/gi) || []).length > 1; // (only a path can hold several lines)
       const runs = [];
       let pts = null;
       for (let i = 0; i <= n; i++) {
@@ -107,7 +108,7 @@ export function parseSVG(text, fine = false) {
         let x = p.x, y = p.y;
         if (t) { const q = new DOMPoint(x, y).matrixTransform(t); x = q.x; y = q.y; }
         const at = { x: x * k, y: -y * k }, last = pts && pts[pts.length - 1];
-        if (last && Math.hypot(at.x - last.x, at.y - last.y) > ds * grow * 1.02 + 1e-6) pts = null;
+        if (many && last && Math.hypot(at.x - last.x, at.y - last.y) > ds * grow * 1.3 + 1e-6) pts = null; // (browsers space the steps on a curve up to 8% unevenly)
         if (!pts) runs.push((pts = []));
         pts.push(at);
       }

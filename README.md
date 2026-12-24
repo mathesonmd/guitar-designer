@@ -8,7 +8,7 @@ for cutting pockets and holes on a CNC router, and a 3D model of the body (STEP 
 
     npm install
     npm run build          # writes dist/index.html and dist/artifact.html
-    npm test               # 167 geometry and export tests (Node, no browser)
+    npm test               # 214 geometry and export tests (Node, no browser)
     npm run test:browser   # builds, then clicks through the page in headless Chromium
     python3 tools/check_exports.py   # re-reads the files the click-through saved, with its own parsers
 
@@ -62,6 +62,11 @@ The build checks and measurements sit beside the drawing, shrunk to a thin bar (
 the bar or from the line under the drawing. The bar counts what is to fix (red triangle) and to confirm (amber triangle); a new
 problem also pops up beside it by name for a few seconds. Open or shrunk is remembered. Colors are variables at the top of
 `src/styles.css`: a light screen with one blue accent. Red, amber and green are kept for problems, things to confirm and good.
+
+**The 3D views** share one set of controls (`src/ui/orbit.js`), those of most model viewers on the web: left-drag turns, right-drag
+(or Shift) slides, the wheel comes closer to what is under the pointer. A view keeps where it was looked at from when a
+setting changes and after a look at another view. The headstock stage holds the shape, tuners and drafting curves together;
+`src/data/headstocks.js` has the starting shapes, original outlines drawn around their tuners until a point is moved.
 
 ## Where the numbers come from
 
@@ -162,6 +167,10 @@ Body contours, the same in both solids:
   tenth of the flat bevel's slope, not dead level, because the CAD engine cannot cut along a line where
   two surfaces only touch. A width is held to the room the body has, and
   a depth to three times the width.
+- **The bevel's inner line can be drawn by itself** (`src/model/bevelline.js`, `body.edgeBevel.line`). Dragging any of its
+  points makes it a line of its own, with the same tools as the body's outline: corners, handles, points added and
+  removed. A point dropped on the body's edge is seated there and the bevel runs out to nothing. A line that crosses itself
+  is named and not built.
 - **Purfling channel.** A groove along the edge bevel's inner line. It is in the 3D picture and the CNC
   vectors only: cut along the bevel's crease, the CAD engine fails on some outlines, so it is left out of
   the STEP and STL and the save dialog says so.
@@ -358,6 +367,33 @@ source); `src/model/controls.js` does the geometry; `src/ui/ControlsPanel.jsx` i
   `THROUGH_PICKUP_OPENING`, `THROUGH_<PART>_SLOT`, `THROUGH_<PART>_<size>_HOLE`, `THROUGH_SCREW_<size>_HOLE`. The owner
   has not seen these names yet.
 
+- **The lists** are long and grouped: 8 pots, 14 blade, toggle, rotary and slide switches. Where a seller gives only the
+  cavity a switch needs, that depth stands in for the part's own, which is on the safe side, and the mark says so.
+- **Screws keep clear of routs** (`edgeScrews`): one that would land in a rout, a part or a hole, or within 2.5 mm of one,
+  moves along the plate's edge to the nearest solid wood. Where there is none, it stays and the build checks say so.
+- **Starting pickguards** (`src/data/pickguards.js`): fifteen original shapes, thirteen for guitars and two for basses, each named for the kind of
+  body it is usually seen on. They run past the body's edge and are cropped to it, so they follow any outline. They are
+  not copies, will not fit a factory body, and the panel says so. The parts one covers move onto it (`withGuard`).
+
+## Bridges and pickups
+
+`src/data/bridges.js` holds eighteen bridges in five groups. Each has its holes, its routs if any, its string spacing and its
+sources; `placementNote` says how its place from the scale line was found. Boxes hold what the builder should measure.
+
+- **Routs** come from the bridge's `geometry`, given the body's thickness, so a rout measured from the top but cut from the
+  back leaves the right wood. All share `ref: 'bridge'`. Kinds: `bridge`, an ordinary rout; `bridgePart`, a deeper step
+  inside one, which gets a routing template of its own; `cover`, a shallow recess for a plate. Both solids and the CNC
+  vectors cut them like any other rout, with layer names on the same pattern.
+- **Tremolos** share one builder (`tremolo`): the opening in the top, the spring cavity and the deeper part where the block
+  swings. The openings are measured from Warmoth's diagrams, the depths are StewMac's. No published length or width for the
+  spring cavity was found: assumed, in boxes, and named among the checks. The claw's screw holes are not drawn.
+- **EverTune F** is from EverTune's own drawing. Its small ramp ahead of the pocket and its back-plate holes are not drawn.
+- **Hardtails**: hole patterns from Warmoth's diagrams. No published distance from the scale line to the string holes was
+  found (assumed, 12 mm).
+- **Bass pickups** (`src/data/pickups.js`): fifteen routs from Warmoth's bass diagrams, ears and corners scaled from them; two
+  EMG soapbars have only their length from EMG. The pickup's own edge is drawn 0.8 mm inside its rout. The app still has no
+  bass strings, neck or bridge, and the pickup's card says so.
+
 ## Drafting curves
 
 `src/model/curves.js` (geometry), `src/ui/CurvesPanel.jsx` (panel), handles in `Canvas2D.jsx`. Circles, ellipses, straight
@@ -444,6 +480,9 @@ one place"). A fretboard is its settings, the `params` of the Fretboard Designer
   <its index.html>` writes it, the Vectric gadget (`gadget.js`), and fingerprints of the files of 53 fretboards made by
   the original code (`test/fixtures/fretboard-golden.json`). Do not edit it by hand: change the original and import again.
   `test/fretboard-files.test.mjs` holds every file to those fingerprints, byte for byte.
+- `inlays.js` is what this app adds to it, kept outside the engine: trapezoids with the wide end toward the nut, and inlays
+  from an SVG or DXF (`OwnInlays.jsx`), one shape at every marker or several laid out in order. With neither in use, every
+  file is still the original's, byte for byte.
 - `board.js` joins it to a guitar. The settings are `design.board`, and `design.fretboard`, the neck's scale, frets and
   widths, the nut, the string spacing at the nut and the compensation are all worked out from them (`applyBoard`). A change
   under Neck is turned into the settings that give it (`changeNeck`): a new nut or heel width moves the margins and the
@@ -481,9 +520,11 @@ to open the measurements, which hold the rest: heel width, nut to heel, pocket d
 ## Not built yet
 
 The Neck Angle Calculator's own page and its printed templates, other numbers of strings on a guitar (they are under
-"Fretboard only"), side dots on the guitar's drawing, the fretboard's radius and inlays in the 3D picture, cutting an angled
+"Fretboard only"), side dots on the guitar's drawing, the fretboard's radius in the 3D picture, cutting an angled
 pocket (the angle is worked out and reported only), a carved top's rise in the bridge height check,
-tremolos, basses, set necks and angled pockets, fanned frets, left-handed bodies, carved tops,
+bass strings, necks and bridges (bass pickups are in), a bridge for anything but six strings, EverTune's T and G models,
+Bigsby vibratos and the bridges of the Mustang and Toronado (no hole drawing found that could be read), a tremolo's claw
+screws and its arm, a locking nut, set necks and angled pockets, fanned frets, left-handed bodies, carved tops,
 3D models of the neck, roundovers larger than the outline's tightest curve in the STEP file,
 whole-guitar balance (neck and hardware weight), and ordering cut templates.
 

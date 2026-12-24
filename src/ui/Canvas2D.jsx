@@ -431,7 +431,7 @@ export default function Canvas2D({ design, g, sel, setSel, edit, begin, commit, 
           {show.cavities && g.cuts.filter((c) => c.side === 'top' && c.kind !== 'pocket' && c.kind !== 'partslot').map((c) => (
             <path key={c.id} d={polyD(c.poly)} data-k={cutK(c)} data-id={c.ref}
               stroke={sel && sel.id === c.ref ? 'var(--torch)' : 'var(--brass)'} strokeWidth={sel && sel.id === c.ref ? 2 : 1.4}
-              strokeDasharray={c.kind === 'pickupPart' ? '3 3' : undefined} fill={c.kind === 'pickupPart' ? 'none' : 'var(--cut)'} {...NS} style={{ cursor: cutK(c) ? 'move' : 'default' }} />
+              strokeDasharray={/Part$/.test(c.kind) ? '3 3' : undefined} fill={/Part$/.test(c.kind) ? 'none' : 'var(--cut)'} {...NS} style={{ cursor: cutK(c) ? 'move' : 'default' }} />
           ))}
 
           {show.hardware && g.pickups.map((p) => p.body && <path key={p.id} d={polyD(p.body)} stroke="var(--steel)" strokeWidth="1" opacity=".7" {...NS} style={{ pointerEvents: 'none' }} />)}

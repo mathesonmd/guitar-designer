@@ -25,9 +25,9 @@ from what this app produces, so these rules carry more weight than speed.
 
 ## Before saying a change is done
 
-    npm test                  # 167 geometry and export tests (about 55 of them build the CAD solid)
+    npm test                  # 214 geometry and export tests (about 90 of them build a CAD solid)
     npm run build
-    node test/interact.mjs    # 47 click-through steps in headless Chromium
+    node test/interact.mjs    # 50 click-through steps in headless Chromium
     node test/viewer.mjs      # 25 checks of the claude.ai artifact build
 
 All must pass. Add a test for every new behavior and for every bug fixed. The two browser scripts need
@@ -192,6 +192,19 @@ confirmed. If the `gmsh` Python package is installed it also opens the STEP file
   over the roundover at all with a margin", and in the horns "crop to their shape, minus any roundover": `flatTop` in `controls.js`.
 - Same message: "some sort of French curve like tools ... like construction line guides, only rounded shapes": the drafting curves
   (`src/model/curves.js`; README). Guide lines only: they must never reach a file. No maker's French-curve set is copied.
+- His fourteen points (24 December 2026), all built that day. In his words: binding "you don't see it on the actual model, just its gap";
+  the fret where the neck joins the body "is mostly just for acoustics and should be turned off by default"; trapezoids "wider at the
+  top than the bottom as well", and "upload an SVG of an inlay or multiple inlays and have them laid out (i.e. PRS style birds)"; on
+  changing the volute "keep it in the same view"; the 3D controls should be like the Gridfinity generator's, "intuitive and I was able to
+  use them without thinking"; "the tuner layout and headstock shape should be next to each other"; better starting headstocks (six in a
+  line, in the old Bigsby and Spanish-guitar family) with the French curves there too; "many more bridge options", "all the bass pickup
+  options you can find", "an extensive list of pots and switches", "default pickguards from the guitars listed on Electric Herald";
+  "pickguard screws should avoid routs automatically, not be static"; "bevel controls should have the same Bezier options as all other
+  contour drawings have". So: no acoustic setting on by default, and every line that can be drawn gets the full set of point tools.
+- Bridges, bass pickups, parts and pickguards (24 December 2026): README "Bridges and pickups" and "Controls, plates and routs". Numbers
+  marked "scaled" were measured off Warmoth's diagrams. Warmoth's, StewMac's and Fralin's sites turn away scripted downloads of their
+  pages: do not work around that. Headstock and pickguard shapes are original drawings; keep them so. After any change to a bridge's
+  routs, `test/bridges.test.mjs` builds each one as a CAD solid.
 - The nut: he pointed out that "the fretboard designer already has a function to cut a nut slot", then
   asked (23 November 2026) to "read the nut from the Fretboard Designer file and draw it". Built: loading
   a Fretboard Designer build file stores `design.neck.nut` (thickness, a zero fret's gap, where the
@@ -211,7 +224,8 @@ confirmed. If the `gmsh` Python package is installed it also opens the STEP file
   picture hides). The first headstock was sent checked by numbers only.
 - Electric Herald is a collection of other people's drawings, mostly 1:1 PDFs, "left intact with respect
   to original publishers", with accuracy not guaranteed and no license granting reuse. Do not bundle its
-  files or take built-in numbers from them. People can load their own downloads as reference overlays.
+  files or take built-in numbers from them. When he asked for default pickguards for the guitars listed there (24 December 2026), the
+  answer was our own starting shapes, said plainly on the panel, because its drawings cannot be copied. People can load their own downloads as reference overlays.
 - PureCut CNC (github.com/PureCutCNC/purecutcnc, Apache 2.0, one main developer, not yet at 1.0): the owner
   found it on 21 December 2026 and asked whether to fork or integrate it. Advice given and taken: do not fork
   (about 548,000 lines, changing daily, not a guitar tool); use it as a place our files go. He asked for a
@@ -267,7 +281,7 @@ confirmed. If the `gmsh` Python package is installed it also opens the STEP file
 
 **Built:** outline editor with four starting shapes and reference overlays; Fender-pattern neck presets
 and custom necks; a neck pocket that is a direct cutout of the neck (sides on the fretboard's edges), with
-the body's corners snapping onto it; six pickup cavities plus a custom rectangle; three bridges; controls and back cavity;
+the body's corners snapping onto it; guitar and bass pickup cavities plus a custom rectangle; 18 bridges; controls and back cavity;
 arm bevel (rolled like a flat-sander cut: straight along its line, curved across it; optionally flatter,
 blended, or kept between its squares with a run-out) and belly cut (a wide, short cone sized by center,
 length, reach and depth, with a short rim blend); a bevel around the top edge shaped from an inner line
@@ -303,9 +317,14 @@ roundover; drafting curves (circle, ellipse, straight edge, sweep, hook, S) that
 **Also built, 23 December 2026 (fourth round):** the Fretboard Designer inside this app, joined to the neck (a change to either
 changes the other), and "Fretboard only" with every file the standalone page saves.
 
+**Also built, 24 December 2026:** his fourteen points: the binding itself in the picture; inlays from an SVG or DXF, trapezoids either way;
+18 bridges with their routs (tremolos, Floyd Rose, EverTune F, hardtails, wraparound, offset); 15 bass pickups; 8 pots and 14 switches; 15 starting
+pickguards; screws that keep clear of routs; the bevel's line as a drawn line; headstock shapes; steadier 3D views.
+
 **Not built:** drafting curves in the 3D volute view and the truss rod view, a side view drawn over a U ridge; the Neck Angle Calculator's own page
-and templates, other numbers of strings on a guitar, side dots on the guitar's drawing, the fretboard's radius and inlays in the 3D picture, a carved top's
-rise in the bridge height check, tremolos, basses, set necks and angled pockets, fanned frets, left-handed bodies,
+and templates, other numbers of strings on a guitar, side dots on the guitar's drawing, the fretboard's radius in the 3D picture, a carved top's
+rise in the bridge height check, bass strings, necks and bridges, EverTune T and G,
+Bigsby, Mustang and Toronado bridges, a tremolo's claw screws, set necks and angled pockets, fanned frets, left-handed bodies,
 carved tops, dragging tuner holes on the drawing, string paths to the tuners, the nut in the 3D picture, a truss rod channel with a curved
 bottom for a one-way rod, the truss rod channel in the neck's 3D model (STEP and STL), solder lugs and wires as
 shapes, drilled wiring holes and jack bores in any file, a pickguard's beveled edge, the neck's
@@ -332,6 +351,9 @@ the saddle heights; LuthierXpert itself was never run (its website was read); th
 cloud session, not by the owner), but no toolpath or G-code has been made from one.
 
 **Waiting on the owner:**
+- His fourteen points (24 December 2026): whether the 3D controls now feel right; his own bridge measured against its rout, and the
+  spring cavity's length and width (assumed); whether the starting pickguards and headstocks are close enough to be useful; which
+  bridges are still missing; whether a bass (four or five strings, its scale and bridge) should be next.
 - The reworked screen (23 December 2026): the order of the eight stages, whether anything he uses often is now a click too
   far away, and the look.
 - The U ridge (23 December 2026): whether it matches his sketch, whether the 3D handles give him the control he wants, and his

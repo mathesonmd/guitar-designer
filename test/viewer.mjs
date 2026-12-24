@@ -23,7 +23,7 @@ check(/<meta name="claude:viewport-fit-sides" content="cover">/.test(content), '
 check(!/<!doctype|<html|<head|<body/i.test(content), 'no document tags of its own');
 const srcs = [...content.matchAll(/<script src="([^"]+)"/g)].map((m) => m[1]);
 check(srcs.length === 5 && srcs.every((u) => /^https:\/\/(cdnjs\.cloudflare\.com\/ajax\/libs\/[^/]+\/\d+\.\d+\.\d+\/|cdn\.jsdelivr\.net\/npm\/[^@/]+@\d+\.\d+\.\d+\/)/.test(u)), 'five libraries, each from an allowed CDN at an exact version');
-check(!/https?:\/\/(?!cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net|fonts\.googleapis\.com|fonts\.gstatic\.com|www\.w3\.org|blackchapelstudios\.com|www\.blackchapelstudios\.com|warmoth\.com|www\.ctscorp\.com|www\.amplifiedparts\.com|peachguitars\.com|www\.fender\.com|www\.stewmac\.com|www\.fralinpickups\.com|docs\.hipshotproducts\.com|www\.wood-database\.com|www\.amanatool\.com)[a-z0-9.-]+/i.test(content.replace(/href="https:[^"]+"/g, '')), 'the only other addresses are the source links');
+check(!/https?:\/\/(?!cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net|fonts\.googleapis\.com|fonts\.gstatic\.com|www\.w3\.org|blackchapelstudios\.com|www\.blackchapelstudios\.com|warmoth\.com|www\.ctscorp\.com|www\.amplifiedparts\.com|peachguitars\.com|www\.fender\.com|www\.stewmac\.com|www\.fralinpickups\.com|docs\.hipshotproducts\.com|www\.wood-database\.com|www\.amanatool\.com|www\.evertune\.com|www\.floydrose\.com|www\.emgpickups\.com)[a-z0-9.-]+/i.test(content.replace(/href="https:[^"]+"/g, '')), 'the only other addresses are the source links');
 check(content.length < 16 * 1024 * 1024, `page is ${(content.length / 1024).toFixed(0)} KB`);
 
 const init = () => {

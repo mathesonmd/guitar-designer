@@ -9,6 +9,7 @@ import { flattenNodes, transformNodes } from '../core/path.js';
 import { fitClosed } from '../core/fit.js';
 import { PART_TYPES, FOLLOW_START, PLATE_START, T_PLATE, CHANNEL_START } from '../data/controls.js';
 import { PICKUPS } from '../data/pickups.js';
+import { PICKGUARDS } from '../data/pickguards.js';
 import { edgeRounds } from './design.js';
 
 /* ---------------- parts ---------------- */
@@ -159,6 +160,28 @@ export function hull(polys) {
   const P = polys.flat().slice().sort((a, b) => a.x - b.x || a.y - b.y), side = (list) => { const h = []; for (const p of list) { while (h.length > 1 && (h[h.length - 1].x - h[h.length - 2].x) * (p.y - h[h.length - 2].y) - (h[h.length - 1].y - h[h.length - 2].y) * (p.x - h[h.length - 2].x) <= 1e-12) h.pop(); h.push(p); } h.pop(); return h; };
   return P.length < 3 ? P : [...side(P), ...side(P.slice().reverse())];
 }
+// One of the starting pickguards (data/pickguards.js) in its place on this guitar. Smooth points get handles along the
+// line between their neighbors, a third as long as the way to each; corners get none.
+export function startingGuard(design, key, id) {
+  const { label, n, ring } = PICKGUARDS[key], N = ring.length, xs = ring.map((q) => q[0]), ys = ring.map((q) => q[1]);
+  const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+  let nodes = ring.map(([x, y, corner], i) => {
+    const a = ring[(i + N - 1) % N], b = ring[(i + 1) % N], la = Math.hypot(x - a[0], y - a[1]), lb = Math.hypot(b[0] - x, b[1] - y);
+    // the direction through the point leans toward its nearer neighbor, which keeps the curve from bulging
+    const tx = ((x - a[0]) / la) * lb + ((b[0] - x) / lb) * la, ty = ((y - a[1]) / la) * lb + ((b[1] - y) / lb) * la, t = Math.hypot(tx, ty) || 1;
+    return corner ? { x: x - cx, y: y - cy, ix: 0, iy: 0, ox: 0, oy: 0, k: 'c' } : { x: x - cx, y: y - cy, ix: (-tx / t) * la * 0.33, iy: (-ty / t) * la * 0.33, ox: (tx / t) * lb * 0.33, oy: (ty / t) * lb * 0.33, k: 's' };
+  });
+  if (signedArea(flattenNodes(nodes, true, 0.05)) < 0) nodes = nodes.reverse().map((q) => ({ ...q, ix: q.ox, iy: q.oy, ox: q.ix, oy: q.iy }));
+  return makePlate(id, { name: `Pickguard, ${label.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())}`, from: key, shape: 'free', x: cx, y: cy, outline: { symmetric: false, nodes }, screws: { n, inset: PLATE_START.inset, d: PLATE_START.screwD } });
+}
+// The parts in the body's wood that a new plate would cover: they move onto it, and a rout that follows them takes the
+// place of the back cavity they were in, when none is left there.
+export function withGuard(design, plate, newId) {
+  const next = { ...design, plates: [...design.plates, plate] }, over = place(localPlate(plate, 0.05), plate.x, plate.y, plate.angle || 0), take = design.controls.filter((c) => !c.mount && pointInPoly(c, over));
+  if (!take.length) return next;
+  const all = design.controls.every((c) => c.mount || take.includes(c));
+  return { ...next, controls: design.controls.map((c) => (take.includes(c) ? { ...c, mount: plate.id } : c)), cavities: [...design.cavities.filter((c) => !all || c.side !== 'back' || c.shape === 'free'), defaultFollow(plate.id, newId('cv'), 'Control cavity', design.body.thickness)] };
+}
 // A pickguard drawn around what is on the guitar: every part, and every pickup, with a margin (a starting shape).
 export function plateAround(design, id, margin = 14) {
   const polys = [...design.controls.map((c) => footprint(c)), ...design.pickups.map((p) => { const b = PICKUPS[p.type].outline(p); return b ? place(b, p.x, p.y, p.angle) : null; }).filter(Boolean)];
@@ -251,7 +274,7 @@ export function partFits(design, g) {
   const T = design.body.thickness, plates = new Map(g.plates.map((p) => [p.id, p]));
   return design.controls.map((c) => {
     const fp = footprint(c), area = regionArea(toRegion([fp])), plate = c.mount && plates.get(c.mount), side = plate ? 'top' : 'back';
-    const here = g.cuts.filter((q) => q.side === side && q.kind !== 'pocket' && q.kind !== 'cover' && q.kind !== 'partslot');
+    const here = g.cuts.filter((q) => q.side === side && q.kind !== 'pocket' && q.kind !== 'cover' && q.kind !== 'partslot' && q.ref !== 'bridge');
     const at = here.filter((q) => pointInPoly(c, q.poly) || regionArea(intersect(fp, q.poly)) > area * 0.25);
     const out = { id: c.id, part: c, host: plate ? 'plate' : 'body', plate: plate || null, panel: plate ? plate.thickness : null, open: !at.length, gap: null, under: null, offPlate: false };
     if (plate) { const o = openings(c); out.offPlate = !(o.hole ? pointInPoly(c, plate.outer) && distToPoly(c, plate.outer).d > o.hole.d / 2 : o.slot.every((q) => pointInPoly(q, plate.outer))); }
@@ -283,7 +306,7 @@ export function clashes(design) {
 // faces join where they overlap and meet in the middle; a drilled hole joins whatever rout its ends come out in, if the
 // rout is deep enough there. Returns { groups: [{ cuts, pickups, parts }], loose: [{ kind, id, label }], main }.
 export function wiring(design, g, fits = partFits(design, g)) {
-  const T = design.body.thickness, cuts = g.cuts.filter((c) => !['pocket', 'cover', 'partslot'].includes(c.kind)), n = cuts.length, up = cuts.map((_, i) => i);
+  const T = design.body.thickness, cuts = g.cuts.filter((c) => !['pocket', 'cover', 'partslot'].includes(c.kind) && c.ref !== 'bridge'), n = cuts.length, up = cuts.map((_, i) => i);
   const root = (i) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; }, join = (i, j) => { up[root(i)] = root(j); };
   const boxes = cuts.map((c) => bbox(c.poly));
   for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {

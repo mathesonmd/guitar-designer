@@ -73,7 +73,7 @@ export function derive(design, { tol = 0.02 } = {}) {
     return s.nut.x + ((s.saddle.x - s.nut.x) * (s.nut.y - y)) / (s.nut.y - s.saddle.y);
   };
 
-  const bridge = bdef.geometry(design.bridge, { compTreble: comp.treble, compBass: comp.bass });
+  const bridge = bdef.geometry(design.bridge, { compTreble: comp.treble, compBass: comp.bass, thickness: design.body.thickness });
 
   const cuts = [];
   const holes = [];

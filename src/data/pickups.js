@@ -1,8 +1,8 @@
 // Pickup bodies and the cavities ("routes") that hold them. Lengths in mm.
 // Local frame for every shape: x runs across the strings (the pickup's long side), y runs along the
 // strings with +y toward the neck, origin on the pole-piece line.
-import { roundRect, stadium, bbox } from '../core/poly.js';
-import { union, largestOuter } from '../core/clip.js';
+import { roundRect, stadium, bbox, translate } from '../core/poly.js';
+import { union, largestOuter, offset } from '../core/clip.js';
 import { SHOP } from './shop.js';
 
 const IN = 25.4;
@@ -16,6 +16,27 @@ const tb = bbox(tBridgeAbs);
 const tBridgeLocal = tBridgeAbs.map((p) => ({ x: p.x - tb.cx, y: p.y - tb.cy }));
 
 export const ROUTE_DEPTH = 0.75 * IN; // 19.05
+
+/* ---- bass pickups: the routs in Warmoth's bass diagrams. Their screw ears and corners are scaled from the diagrams. ---- */
+const circ = (x, y, r) => translate(stadium(2 * r, 2 * r), x, y);
+const bassBox = (l, w) => roundRect(l * IN, w * IN, 2.4);
+// Jazz style: a long rout with two round ears in each long side, `at` inches from the middle, sticking out 0.22 in
+const jRout = (l, at) => merge(bassBox(l, 0.79), ...at.flatMap((x) => [-1, 1].map((s) => circ(x * IN, s * (0.395 * IN - 1.5), 7.06))));
+// Precision style: two halves, end to end corner to corner, an ear at both ends of each. The bass half sits nearer the neck.
+const pHalf = (x, y) => merge(translate(roundRect(2.283 * IN, 1.145 * IN, 2.7), x, y), ...[-1, 1].map((s) => circ(x + s * (2.283 * IN / 2 - 2.2), y, 7.3)));
+const pRout = () => merge(pHalf(-0.6975 * IN, 0.5675 * IN), pHalf(0.6975 * IN, -0.5675 * IN));
+const mmRout = () => merge(roundRect(3.5 * IN, 1.905 * IN, 3), circ(-1.75 * IN, 0.453 * IN, 6.7), circ(-1.75 * IN, -0.453 * IN, 6.7), circ(1.75 * IN, 0, 6.7));
+const mirrorX = (p) => p.map((q) => ({ x: -q.x, y: q.y })).reverse();
+const within = (poly) => largestOuter(offset(poly, -0.8, 0.01));
+const BASS_BODY = ' The pickup itself is drawn 0.8 mm inside its rout, because we found no readable drawing of it: measure yours.';
+const BASS_DEPTH = 'Warmoth routs its bass pickups 3/4 in (19.05 mm) deep. Many bass pickups with foam or springs under them need more: measure yours.';
+const bass = (label, rout, routeNote, more = {}) => ({
+  family: 'Bass pickups', label, body: null, bodyNote: `${routeNote}${BASS_BODY}`, routeNote, depthNote: BASS_DEPTH, basis: 'scaled', src: ['warmothBassRouts'],
+  outline: (p) => within(rout(p)), route: rout, depth: ROUTE_DEPTH, poles: 0, defaultPos: 'middle', bass: true, ...more,
+  ...(more.routeNote ? { bodyNote: `${more.routeNote}${BASS_BODY}` } : {}),
+});
+const soap = (label, l, w, words, more) => bass(label, () => bassBox(l, w), `Warmoth’s rout: ${l} x ${w} in (${(l * IN).toFixed(0)} x ${(w * IN).toFixed(0)} mm). ${words}The corner radius (2.4 mm) is scaled from the diagram.`, more);
+const EARS = 'The screw ears are scaled from the diagram.';
 
 export const PICKUPS = {
   humbucker: {
@@ -94,6 +115,25 @@ export const PICKUPS = {
     route: () => roundRect(3.44 * IN, 1.43 * IN, 4.3),
     depth: ROUTE_DEPTH, poles: 6, poleSpread: 50, defaultPos: 'neck',
   },
+  bassP: bass('P-style bass, split', (p) => (p && p.flip ? mirrorX(pRout()) : pRout()), `Warmoth’s rout: 3.678 x 2.28 in (93 x 58 mm) without its ears; the same diagram serves four and five strings. ${EARS}`, { hasFlip: true, flipLabel: 'Reversed: treble half nearer the neck' }),
+  bassP51: bass('P-style bass, 1951 single coil', (p) => {
+    const w = 16.2, y0 = -w / 2, tab = [{ x: -34, y: y0 + 0.6 }, { x: 34, y: y0 + 0.6 }, { x: 8.1, y: w / 2 - 1.06 * IN }, { x: -8.1, y: w / 2 - 1.06 * IN }].reverse();
+    const shape = merge(stadium(3.34 * IN, w), tab);
+    return p && p.flip ? flipY(shape) : shape;
+  }, 'Warmoth’s rout: 3.34 x 1.06 in (85 x 27 mm). How it is shared between the round-ended slot and the wiring tab is scaled from the diagram.', { hasFlip: true }),
+  bassJBridge: bass('J-style bass, bridge', () => jRout(3.75, [-0.768, 0.768]), `Warmoth’s rout: 3.75 x 0.79 in (96 x 20 mm) without its ears. ${EARS}`, { defaultPos: 'bridge' }),
+  bassJNeck: bass('J-style bass, neck', () => jRout(3.625, [-0.726, 0.726]), `Warmoth’s rout: 3.625 x 0.79 in (92 x 20 mm) without its ears. ${EARS}`, { defaultPos: 'neck' }),
+  bassJ5Bridge: bass('J-style bass, five strings, bridge', () => jRout(4.125, [-0.922, 0.682]), `Warmoth’s rout: 4.125 x 0.79 in (105 x 20 mm) without its ears, which are not in the middle. ${EARS}`, { defaultPos: 'bridge' }),
+  bassJ5Neck: bass('J-style bass, five strings, neck', () => jRout(4, [-0.854, 0.735]), `Warmoth’s rout: 4 x 0.79 in (102 x 20 mm) without its ears, which are not in the middle. ${EARS}`, { defaultPos: 'neck' }),
+  bassMM: bass('MM-style bass humbucker', mmRout, `Warmoth’s rout: 3.5 x 1.905 in (89 x 48 mm) without its three ears. ${EARS}`),
+  bassMM5: soap('MM-style bass humbucker, five strings', 4.39, 1.92, ''),
+  bassEmg35: soap('Bass soapbar, EMG 35', 3.5, 1.5, ''),
+  bassEmg40: soap('Bass soapbar, EMG 40', 4, 1.5, '', { basis: 'assumed', src: ['emgBass', 'warmothBassRouts'], routeNote: 'EMG gives the housing 4 in long. The width (1.5 in) and corners are those of the EMG 35: starting values. No air is added around the housing.' }),
+  bassEmg45: soap('Bass soapbar, EMG 45', 4.5, 1.5, '', { basis: 'assumed', src: ['emgBass', 'warmothBassRouts'], routeNote: 'EMG gives the housing 4.5 in long. The width (1.5 in) and corners are those of the EMG 35: starting values. No air is added around the housing.' }),
+  bassBC: soap('Bass soapbar, Bartolini BC', 3.95, 1.25, ''),
+  bassBD: soap('Bass soapbar, Bartolini BD', 3.95, 1.42, ''),
+  bassAsb5: soap('Bass soapbar, Seymour Duncan ASB-5', 4.25, 1.25, 'Its diagram also says 102 mm, which does not match 4.25 in (108 mm); the drawing itself measures 4.25 in. '),
+  bassAsb25: soap('Bass soapbar, Seymour Duncan ASB2-5', 4.02, 1.5, ''),
   custom: {
     label: 'Custom rectangle',
     body: null,
@@ -106,6 +146,8 @@ export const PICKUPS = {
     depth: ROUTE_DEPTH, poles: 0, defaultPos: 'middle', isCustom: true,
   },
 };
+
+export const PICKUP_FAMILIES = [['Guitar pickups', (k) => !PICKUPS[k].family && k !== 'custom'], ['Bass pickups', (k) => PICKUPS[k].family === 'Bass pickups'], ['Your own', (k) => k === 'custom']].map(([name, ok]) => [name, Object.keys(PICKUPS).filter(ok)]);
 
 // Starting positions (pickup center, mm from the scale line toward the neck). Bridge and neck are the
 // centers of the pickup routes on the Black Chapel T-style template (40.55 and 156.64 mm); middle is

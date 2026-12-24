@@ -194,7 +194,7 @@ export default function App({ keep, setMode, onAlone }) {
     const big = closed.reduce((a, b) => (Math.abs(signedArea(b)) > Math.abs(signedArea(a)) ? b : a));
     const nodes = fitClosed(signedArea(big) < 0 ? big.slice().reverse() : big, 0.35);
     if (nodes.length < 3) { toast('That outline could not be converted.'); return; }
-    change((d) => ({ ...d, outline: { symmetric: false, nodes } }));
+    change((d) => ({ ...d, outline: { symmetric: false, nodes }, body: { ...d.body, edgeBevel: { ...d.body.edgeBevel, line: null } } }));
     setSel({ kind: 'outline' });
     toast(`Outline replaced with ${nodes.length} editable points. Undo brings the old one back.`);
   };

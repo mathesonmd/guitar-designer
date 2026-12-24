@@ -1,11 +1,13 @@
 import React, { useRef } from 'react';
 import { Len, Num, Seg, Check, Row, Basis } from './widgets.jsx';
-import { Group, Tip, TipArea, AddMenu } from './panelkit.jsx';
+import { Group, Tip, TipArea, AddMenu, MenuGroup } from './panelkit.jsx';
 import { SOURCES } from '../data/sources.js';
 import { fmtWithUnit, fmtLen } from '../core/units.js';
-import { PART_TYPES, FOLLOW_BASIS, PLATE_BASIS, CHANNEL_KINDS } from '../data/controls.js';
+import { PICKGUARDS, PICKGUARD_NOTE } from '../data/pickguards.js';
+import { low } from '../model/checks.js';
+import { PART_TYPES, PART_FAMILIES, FOLLOW_BASIS, PLATE_BASIS, CHANNEL_KINDS } from '../data/controls.js';
 import { newId, makeCavity } from '../model/design.js';
-import { makePart, partSizes, partFits, partType, makePlate, plateAround, tStylePlate, turnPlate, movePlate, scalePlate, partsForHoles, defaultFollow, makeChannel, pointsFor, removePlate } from '../model/controls.js';
+import { makePart, partSizes, partFits, partType, makePlate, plateAround, startingGuard, withGuard, tStylePlate, turnPlate, movePlate, scalePlate, partsForHoles, defaultFollow, makeChannel, pointsFor, removePlate } from '../model/controls.js';
 import { bbox } from '../core/poly.js';
 
 const DEG = 180 / Math.PI;
@@ -69,12 +71,12 @@ export default function ControlsPanel({ design, g, sel, setSel, change, onImport
 
   return (
     <>
-      <Group id="ctl-parts" title="Pots, switches and jacks" fixed action={<AddMenu>{Object.entries(PART_TYPES).map(([k, q]) => <button key={k} role="menuitem" data-add={k} onClick={() => newPart(k)}>{q.label}</button>)}</AddMenu>}>
+      <Group id="ctl-parts" title="Pots, switches and jacks" fixed action={<AddMenu>{PART_FAMILIES.map(([name, keys]) => <MenuGroup key={name} label={name}>{keys.map((k) => <button key={k} role="menuitem" data-add={k} onClick={() => newPart(k)}>{PART_TYPES[k].label}</button>)}</MenuGroup>)}</AddMenu>}>
       {design.controls.map((c) => {
         const t = partType(c), fit = fits.find((f) => f.id === c.id), P = t.basis, bad = fit && (fit.offPlate || fit.open || fit.gap < -0.005 || fit.under < -0.005), set = (patch) => setItem('controls', c.id, patch);
         const host = plates.find((p) => p.id === c.mount);
-        return card('controls', 'control', c, t.label, <>{bad ? <span style={{ color: 'var(--torch)' }}>does not fit</span> : host ? host.name.toLowerCase() : 'in the wood'}</>, () => <>
-          <Row label="Part" wide><select id="ct-type" aria-label="Part" value={c.type} onChange={(e) => { const type = e.target.value; set({ type, kind: PART_TYPES[type].kind, ...partSizes(type) }); }}>{Object.entries(PART_TYPES).map(([k, q]) => <option key={k} value={k}>{q.label}</option>)}</select></Row>
+        return card('controls', 'control', c, t.label, <>{bad ? <span style={{ color: 'var(--torch)' }}>does not fit</span> : host ? low(host.name) : 'in the wood'}</>, () => <>
+          <Row label="Part" wide><select id="ct-type" aria-label="Part" value={c.type} onChange={(e) => { const type = e.target.value; set({ type, kind: PART_TYPES[type].kind, ...partSizes(type) }); }}>{PART_FAMILIES.map(([name, keys]) => <optgroup key={name} label={name}>{keys.map((k) => <option key={k} value={k}>{PART_TYPES[k].label}</option>)}</optgroup>)}</select></Row>
           <Row label="Mounted on" wide><select id="ct-mount" aria-label="Mounted on" value={c.mount || ''} onChange={(e) => mount(c, e.target.value)}><option value="">The body’s wood, in a back cavity</option>{plates.map((p) => <option key={p.id} value={p.id}>{p.name}, on the top</option>)}</select></Row>
           <PartCut c={c} fit={fit} units={u} thickness={design.body.thickness} />
           <Row label="Across, from the centerline" htmlFor="ct-x"><Len id="ct-x" units={u} value={c.x} onChange={(v) => set({ x: v })} /></Row>
@@ -101,16 +103,22 @@ export default function ControlsPanel({ design, g, sel, setSel, change, onImport
       </Group>
 
       <Group id="ctl-plates" title="Pickguards and plates" hint={plates.length || ''} open={!!(sel && plates.some((p) => p.id === sel.id)) || undefined} action={<><input ref={file} data-k="plate-input" type="file" accept=".svg,.dxf" hidden onChange={(e) => { if (e.target.files[0]) onImportPlate(e.target.files[0], middle()); e.target.value = ''; }} /><AddMenu>
+        <MenuGroup label="Make one">
         <button role="menuitem" data-k="plate-around" onClick={() => { const p = plateAround(design, newId('pl')); startPlate(p, null, (d) => ({ controls: d.controls.map((c) => (c.mount ? c : { ...c, mount: p.id })), cavities: [...d.cavities.filter((c) => c.side !== 'back' || c.shape === 'free'), defaultFollow(p.id, newId('cv'), 'Control cavity', d.body.thickness)] })); }}>Pickguard around the parts</button>
         <button role="menuitem" data-k="plate-blank" onClick={() => { const m = middle(), p = makePlate(newId('pl'), { name: 'Control plate', x: m.x, y: m.y, w: 34, h: 140, r: 10, pickups: false }); startPlate(p, null, () => ({})); }}>Blank plate</button>
         <button role="menuitem" data-k="plate-file" onClick={() => file.current.click()}>From an SVG or DXF</button>
         <button role="menuitem" data-k="plate-t" onClick={() => { const m = middle(), t = tStylePlate(newId, m.x, m.y - 5); startPlate(t.plate, t.parts, (d) => ({ controls: t.parts, cavities: [...d.cavities.filter((c) => c.shape === 'free'), defaultFollow(t.plate.id, newId('cv'), 'Control cavity', d.body.thickness)] })); }}>T-style control plate</button>
+        </MenuGroup>
+        <MenuGroup label="Starting pickguards, drawn for this app">
+        {Object.entries(PICKGUARDS).map(([k, q]) => <button key={k} role="menuitem" data-guard={k} onClick={() => { const p = startingGuard(design, k, newId('pl')); change((d) => withGuard(d, p, newId)); setSel({ kind: 'plate', id: p.id }); }}>{q.label}<small>{q.like}</small></button>)}
+        </MenuGroup>
       </AddMenu></>}>
       {!plates.length && <p className="note">Hang the controls from a pickguard or plate, not the wood.</p>}
       {plates.map((p) => {
         const set = (patch) => setItem('plates', p.id, patch), b = g.plates.find((q) => q.id === p.id), size = b ? bbox(b.outline) : { w: 0, h: 0 }, free = p.shape === 'free', rout = topRouts.find((c) => c.shape === 'follow' && c.follow === p.id);
         const holes = (p.holes || []).filter((h) => h.d >= 5.8 && h.d <= 14).length + (p.cutouts || []).length;
         return card('plates', 'plate', p, p.name, `${fmtLen(size.w, u)} × ${fmtLen(size.h, u)}`, () => <>
+          {p.from && PICKGUARDS[p.from] && <p className="note" data-k="guard-note">{PICKGUARD_NOTE}</p>}
           <Row label="Name" wide><input id="pl-name" type="text" value={p.name} onChange={(e) => set({ name: e.target.value || 'Plate' })} /></Row>
           {free ? <Row label="Width" htmlFor="pl-w"><Len id="pl-w" units={u} value={size.w} min={10} max={600} onChange={(v) => change((d) => ({ ...d, plates: d.plates.map((q) => (q.id === p.id ? scalePlate(q, v / size.w) : q)) }))} title="Changing it scales the whole plate, holes included" /></Row> : <>
             <Row label="Width" htmlFor="pl-w"><Len id="pl-w" units={u} value={p.w} min={5} max={400} onChange={(v) => set({ w: v })} /></Row>

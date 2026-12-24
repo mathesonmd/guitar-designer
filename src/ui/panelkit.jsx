@@ -72,3 +72,8 @@ export function Facts({ items, title }) {
 export function AddMenu({ children, label = 'Add' }) {
   return <Menu label={label} plus>{children}</Menu>;
 }
+
+// One group of a long Add menu, under a small heading.
+export function MenuGroup({ label, children }) {
+  return <div className="mgroup" role="group" aria-label={label}><div className="mh" aria-hidden="true">{label}</div>{children}</div>;
+}

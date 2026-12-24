@@ -1,10 +1,74 @@
 // Bridges. Local frame: x = 0 on the centerline (+x treble side), y = 0 on the scale line
 // (the theoretical saddle line, exactly one scale length from the nut), +y toward the neck. Lengths in mm.
 import { roundRect, translate, circlePoly } from '../core/poly.js';
+import { union, largestOuter } from '../core/clip.js';
 import { SHOP } from './shop.js';
 
 const IN = 25.4;
 const row = (n, spacing) => Array.from({ length: n }, (_, i) => (i - (n - 1) / 2) * spacing);
+
+/* ---- shapes shared by the bridges below ---- */
+const box = (x0, y0, x1, y1, r = 6.35) => translate(roundRect(x1 - x0, y1 - y0, r), (x0 + x1) / 2, (y0 + y1) / 2);
+// `kind` 'bridge' is a rout in the ordinary way; 'bridgePart' is a deeper step inside one, with a template of its own; 'cover' is a shallow recess for a plate.
+const rout = (id, label, side, poly, depth, kind = 'bridge') => ({ id: `bridge:${id}`, ref: 'bridge', kind, label, side, poly, depth });
+
+// Holes for a hardtail: a row of string holes and a row of screws. Everything is measured from the string holes.
+function hardtail({ spacing, hole = 3.18, screws, screw = 3.18, plate }) {
+  return (b) => {
+    const y = -b.params.stringsBehind;
+    return {
+      outlines: [box(-plate[0] / 2, y + plate[2], plate[0] / 2, y + plate[1], 2)],
+      holes: [
+        ...screws.map(([x, dy]) => ({ x, y: y + dy, d: screw, kind: 'mount', label: 'Bridge screw', side: 'top' })),
+        ...row(6, spacing).map((x) => ({ x, y, d: hole, kind: 'through', label: 'String hole', side: 'through' })),
+        ...row(6, spacing).map((x) => ({ x, y, d: (5 / 16) * IN, kind: 'ferrule', label: 'String ferrule', side: 'back' })),
+      ],
+      routes: [],
+    };
+  };
+}
+const BEHIND = { params: { stringsBehind: 12 }, paramLabels: { stringsBehind: 'String holes behind the scale line' }, paramBasis: { stringsBehind: 'assumed' } };
+const BEHIND_NOTE = 'No published distance from the scale line to this bridge’s holes was found: 12 mm is a starting value, between the Black Chapel T-style template (10.2 mm) and the Hipshot drawing (14.2 mm). Set the saddles on your bridge a quarter of the way into their travel, measure from there to the string holes, and enter it.';
+const PLATE_NOTE = ' The plate’s edge on the drawing is a starting shape.';
+
+// A tremolo that swings in the body. Everything is measured from the screws or studs it pivots on:
+//   studs     how far apart they are; `six` for six screws
+//   slot      the opening in the top: [across, along, how far behind the pivots it starts, how far toward the treble side its middle sits]
+//   recess    for one set down into the body: [half width, past the pivots, behind them, half width of the tail, its end], from Warmoth's drawing
+// From the back: the spring cavity, and the deeper part of it where the tremolo's block swings.
+function tremolo({ studs, six, insert, slot, recess, plate }) {
+  return (b, ctx) => {
+    const p = b.params, y = p.pivotAhead, T = ctx.thickness, [w, along, gap, shift] = slot;
+    const s1 = y - gap, s0 = s1 - along, half = w / 2;
+    const swing = 6, cw = p.springWidth / 2, far = s0 - swing + p.springLength;
+    const block = box(shift - half, s0 - swing, shift + half, s1);
+    const spring = largestOuter(union([block, box(-cw, s0 - swing, cw, far)]));
+    const blockDepth = T - (3 / 16) * IN, routes = [];
+    if (recess) {
+      const [rw, ahead, back, tw, tail] = recess;
+      const all = largestOuter(union([box(-rw, y - back, rw, y + ahead, 5), box(-tw, y - tail, tw, y - back + 8, 5)]));
+      const rear = largestOuter(union([box(-rw, y - back, rw, s1, 5), box(-tw, y - tail, tw, y - back + 8, 5)]));
+      routes.push(rout('recess', 'Tremolo recess', 'top', all, p.recessFront), rout('recessrear', 'Tremolo recess, deeper rear', 'top', rear, p.recessRear, 'bridgePart'));
+    }
+    routes.push(rout('slot', 'Tremolo opening', 'top', box(shift - half, s0, shift + half, s1), Math.min(T, (9 / 8) * IN), recess ? 'bridgePart' : 'bridge'));
+    routes.push(rout('spring', 'Spring cavity', 'back', spring, Math.min(T, (5 / 8) * IN)), rout('block', 'Tremolo block cavity', 'back', block, blockDepth, 'bridgePart'));
+    return {
+      outlines: [box(-plate[0] / 2, y - plate[1] + plate[2], plate[0] / 2, y + plate[2], 2)],
+      holes: six
+        ? row(6, studs / 5).map((x) => ({ x, y, d: 3.18, kind: 'mount', label: 'Bridge screw', side: 'top' }))
+        : [-1, 1].map((s) => ({ x: (s * studs) / 2, y, d: insert, kind: 'stud', label: `Tremolo stud (${s < 0 ? 'bass' : 'treble'})`, side: 'top' })),
+      routes,
+    };
+  };
+}
+const TREM = {
+  family: 'Tremolos',
+  params: { pivotAhead: 6.35, springWidth: 57, springLength: 112 },
+  paramLabels: { pivotAhead: 'Pivots ahead of the scale line', springWidth: 'Spring cavity width', springLength: 'Spring cavity length' },
+  paramBasis: { pivotAhead: 'assumed', springWidth: 'assumed', springLength: 'assumed' },
+};
+const SPRING_NOTE = ' Depths are StewMac’s: the opening 1-1/8 in from the top, the spring cavity 5/8 in from the back, and the block’s part of it to within 3/16 in of the top. The spring cavity’s width and length are starting values, picked so StewMac’s cover plate (3-3/8 x 5-7/16 in) hides it: measure your springs, claw and cover. The holes for the claw’s screws are not drawn: StewMac puts them 7/16 in from the back.';
+const AHEAD_NOTE = 'StewMac’s template for a 25-1/2 in scale is set with its line 25-1/4 in from the nut, which puts the pivots 1/4 in ahead of the scale line. That its line runs through the pivots is a reading of their drawing, so check it on your own bridge: set the saddles a quarter of the way into their travel and measure to the pivots.';
 
 export const BRIDGES = {
   hipshot: {
@@ -33,7 +97,7 @@ export const BRIDGES = {
     holeNote: 'String holes 1/8 in (3.18 mm) through the body; back side drilled 5/16 in for ferrules (Warmoth). Mounting screw marks are shown at 1/8 in: drill pilots to suit your screws.',
   },
   tom: {
-    label: 'Tune-o-matic and stop tailpiece (Gotoh)',
+    label: 'Tune-o-matic and stop tailpiece (Gotoh)', family: 'Stud-mounted', tall: 9,
     basis: 'published', src: ['gotohTom', 'warmothBridgeRouts'],
     stringSpacing: 10.4,
     note: 'Gotoh: bridge studs 74 mm apart, tailpiece studs 82 mm apart, saddles 10.4 mm apart (52 mm string spread), bridge anchors 11.3 mm diameter. The bass-side post sits 1/8 in (3.18 mm) farther back than the treble post.',
@@ -81,6 +145,162 @@ export const BRIDGES = {
     },
     holeNote: 'Holes are drawn 3.3 mm as on the Black Chapel template; back side 5/16 in for ferrules (Warmoth).',
   },
+  hipshotMetric: {
+    label: 'Hardtail, string-through (Hipshot 10.5 mm)', ...BEHIND,
+    basis: 'scaled', src: ['warmothBridgeRouts'], stringSpacing: 10.5,
+    note: 'Warmoth’s diagram for the Hipshot 41060: strings 0.416 in (10.5 mm) apart, three screws 0.875 in (22 mm) apart. The screws’ distance behind the string holes (6.8 mm) is scaled from the diagram.' + PLATE_NOTE,
+    placementNote: BEHIND_NOTE,
+    geometry: hardtail({ spacing: 10.5, screws: [-22.2, 0, 22.2].map((x) => [x, -6.8]), plate: [73, 29, -12] }),
+    holeNote: 'String and screw holes are 1/8 in (3.18 mm) on Warmoth’s diagram; back side 5/16 in for ferrules.',
+  },
+  stratHardtail: {
+    label: 'S-style hardtail, vintage (six strings through)', ...BEHIND,
+    basis: 'scaled', src: ['warmothBridgeRouts'], stringSpacing: 0.446 * IN,
+    note: 'Warmoth’s diagram: strings 0.446 in (11.3 mm) apart, three screws 0.89 in (22.6 mm) apart. The screws’ distance behind the string holes (6.9 mm) is scaled from the diagram.' + PLATE_NOTE,
+    placementNote: BEHIND_NOTE,
+    geometry: hardtail({ spacing: 0.446 * IN, screws: [-0.89, 0, 0.89].map((x) => [x * IN, -6.9]), plate: [70, 29, -12] }),
+    holeNote: 'String and screw holes are 1/8 in (3.18 mm) on Warmoth’s diagram; back side 5/16 in for ferrules.',
+  },
+  stratHardtailModern: {
+    label: 'S-style hardtail, modern (six strings through)', ...BEHIND,
+    basis: 'scaled', src: ['warmothBridgeRouts'], stringSpacing: 10.5,
+    note: 'Warmoth’s American Standard flat mount diagram: strings 0.413 in (10.5 mm) apart, three screws 0.827 in (21 mm) apart. The screws’ distance behind the string holes (6.8 mm) is scaled from the diagram.' + PLATE_NOTE,
+    placementNote: BEHIND_NOTE,
+    geometry: hardtail({ spacing: 10.5, screws: [-21, 0, 21].map((x) => [x, -6.8]), plate: [70, 29, -12] }),
+    holeNote: 'String and screw holes are 1/8 in (3.18 mm) on Warmoth’s diagram; back side 5/16 in for ferrules.',
+  },
+  teleVintage: {
+    label: 'T-style bridge, vintage (four screws)', ...BEHIND,
+    basis: 'scaled', src: ['warmothBridgeRouts'], stringSpacing: 0.429 * IN,
+    note: 'Warmoth’s diagram: strings 0.429 in (10.9 mm) apart, four screws 0.85 in (21.6 mm) apart. The screws sit 8.1 mm ahead of the string holes, scaled from the diagram. The plate that carries the pickup is not drawn.',
+    placementNote: BEHIND_NOTE,
+    geometry: (b, ctx) => ({ ...hardtail({ spacing: 0.429 * IN, screws: [-1.5, -0.5, 0.5, 1.5].map((x) => [x * 0.85 * IN, 8.1]), plate: [80, 20, -8] })(b, ctx), outlines: [] }),
+    holeNote: 'String and screw holes are 1/8 in (3.18 mm) on Warmoth’s diagram; back side 5/16 in for ferrules.',
+  },
+  teleModern: {
+    label: 'T-style bridge, modern (three screws)', ...BEHIND,
+    basis: 'scaled', src: ['warmothBridgeRouts'], stringSpacing: 10.5,
+    note: 'Warmoth’s American Standard diagram: strings 0.413 in (10.5 mm) apart, three screws 1.276 in (32.4 mm) apart. The screws’ distance behind the string holes (5.3 mm) is scaled from the diagram. The plate that carries the pickup is not drawn.',
+    placementNote: BEHIND_NOTE,
+    geometry: (b, ctx) => ({ ...hardtail({ spacing: 10.5, screws: [-32.4, 0, 32.4].map((x) => [x, -5.3]), plate: [80, 20, -8] })(b, ctx), outlines: [] }),
+    holeNote: 'String and screw holes are 1/8 in (3.18 mm) on Warmoth’s diagram; back side 5/16 in for ferrules.',
+  },
+  gotoh101: {
+    label: 'Hardtail, five screws (Gotoh 101 and 102)', ...BEHIND,
+    basis: 'scaled', src: ['warmothBridgeRouts'], stringSpacing: 10.5,
+    note: 'Warmoth’s diagram: strings 10.5 mm apart, back screws 1.29 in apart, holes 0.187 in for the strings and 0.109 in for the screws. The two front screws (21.5 mm ahead of the strings) and the three back ones (13.3 mm behind) are scaled from the diagram.' + PLATE_NOTE,
+    placementNote: BEHIND_NOTE,
+    geometry: hardtail({ spacing: 10.5, hole: 4.75, screw: 2.77, screws: [[-32.8, 21.5], [32.8, 21.5], [-32.8, -13.3], [0, -13.3], [32.8, -13.3]], plate: [76, 26, -18] }),
+    holeNote: 'String holes 0.187 in, screw holes 0.109 in (Warmoth); back side 5/16 in for ferrules, which may need to be bigger for these string holes.',
+  },
+  trem6: {
+    label: 'S-style tremolo, vintage six screws', ...TREM,
+    basis: 'scaled', src: ['warmothBridgeRouts', 'stewmacStratTrem', 'stewmacTremCover'], stringSpacing: 0.446 * IN,
+    note: 'Warmoth’s diagram: six screws across 2.2 in (55.9 mm), 1/8 in holes. The opening behind them (78 x 17.5 mm, starting 12.4 mm behind the screws, its middle 4.9 mm toward the treble side) is scaled from the diagram. String spacing is the vintage 2-7/32 in.' + SPRING_NOTE,
+    placementNote: AHEAD_NOTE,
+    geometry: tremolo({ studs: 2.2 * IN, six: true, slot: [78, 17.5, 12.4, 4.9], plate: [68, 44, 5] }),
+    holeNote: 'Six 1/8 in holes on Warmoth’s diagram: drill pilots to suit your screws.',
+  },
+  trem2: {
+    label: 'S-style tremolo, modern two studs', ...TREM,
+    basis: 'scaled', src: ['warmothBridgeRouts', 'stewmacStratTrem', 'stewmacTremCover'], stringSpacing: 10.5,
+    note: 'Warmoth’s American Standard diagram: studs 2.2 in (55.9 mm) apart in 0.375 in holes, an opening 3.11 x 0.69 in. Where the opening sits (12.7 mm behind the studs, its middle 4.9 mm toward the treble side) is scaled from the diagram. The 10.5 mm string spacing is Warmoth’s for the same maker’s hardtail.' + SPRING_NOTE,
+    placementNote: AHEAD_NOTE,
+    geometry: tremolo({ studs: 2.2 * IN, insert: 0.375 * IN, slot: [3.11 * IN, 0.69 * IN, 12.7, 4.9], plate: [70, 44, 5] }),
+    holeNote: 'Stud inserts in 0.375 in holes (Warmoth).',
+  },
+  gotoh510: {
+    label: 'Tremolo, two studs (Gotoh 510)', ...TREM,
+    basis: 'scaled', src: ['warmothBridgeRouts', 'gotoh510', 'stewmacStratTrem', 'stewmacTremCover'], stringSpacing: 10.8,
+    note: 'Warmoth’s diagram: studs 2.2 in apart in 0.388 in holes, an opening 3.15 x 0.79 in. Its place (12.9 mm behind the studs, its middle 5 mm toward the treble side) is scaled from the diagram. Strings 54 mm across and a 42 mm block are from a seller’s sheet for the 510TS-FE1: on a thin body the block can reach the cover.' + SPRING_NOTE,
+    placementNote: AHEAD_NOTE,
+    geometry: tremolo({ studs: 2.2 * IN, insert: 0.388 * IN, slot: [3.15 * IN, 0.79 * IN, 12.9, 5], plate: [83.5, 40, 5] }),
+    holeNote: 'Stud inserts in 0.388 in holes (Warmoth). The seller gives the anchors as 10 mm across and 22.5 mm long.',
+  },
+  vs100: {
+    label: 'Tremolo, two studs (Wilkinson VS100)', ...TREM,
+    basis: 'scaled', src: ['warmothBridgeRouts', 'vs100', 'stewmacStratTrem', 'stewmacTremCover'], stringSpacing: 10.8,
+    note: 'Warmoth’s diagram: studs 2.15 in (54.5 mm) apart in 0.382 in holes. StewMac gives 2-3/16 in between the studs and 2-1/8 in across the strings: measure yours. The opening (79 x 21 mm, 10.5 mm behind the studs, its middle 6 mm toward the treble side) is scaled from the diagram, without the small step at its corner.' + SPRING_NOTE,
+    placementNote: AHEAD_NOTE,
+    geometry: tremolo({ studs: 2.15 * IN, insert: 0.382 * IN, slot: [79, 21, 10.5, 6], plate: [84, 42, 5] }),
+    holeNote: 'Stud inserts in 0.382 in holes (Warmoth); StewMac asks for a 3/8 in drill.',
+  },
+  floyd: {
+    label: 'Floyd Rose, on top of the body', ...TREM, family: 'Locking tremolos',
+    params: { ...TREM.params, pivotAhead: 12.7 }, paramBasis: { ...TREM.paramBasis, pivotAhead: 'published' },
+    basis: 'scaled', src: ['warmothBridgeRouts', 'stewmacFloyd', 'floydSpacing', 'stewmacTremCover'], stringSpacing: 0.42 * IN,
+    note: 'Warmoth’s diagram: studs 2.913 in (74 mm) apart in 0.390 in holes. The opening (80.7 x 23 mm, 10.7 mm behind the studs, its middle 4.8 mm toward the treble side) is scaled from the diagram. Floyd Rose gives 0.420 in from string to string. The locking nut is not drawn.' + SPRING_NOTE,
+    placementNote: 'StewMac sets the two mounting holes 25 in from the nut on a 25-1/2 in scale: 1/2 in ahead of the scale line.',
+    geometry: tremolo({ studs: 2.913 * IN, insert: 0.39 * IN, slot: [80.7, 23, 10.7, 4.8], plate: [90, 60, 7] }),
+    holeNote: 'Stud inserts in 0.390 in holes (Warmoth). StewMac also describes an older version held by wood screws.',
+  },
+  floydRecessed: {
+    label: 'Floyd Rose, set down into the body', ...TREM, family: 'Locking tremolos',
+    params: { ...TREM.params, pivotAhead: 12.7, recessFront: (1 / 8) * IN, recessRear: (5 / 16) * IN },
+    paramLabels: { ...TREM.paramLabels, recessFront: 'Recess depth by the studs', recessRear: 'Recess depth behind them' },
+    paramBasis: { ...TREM.paramBasis, pivotAhead: 'published', recessFront: 'published', recessRear: 'published' },
+    basis: 'scaled', src: ['warmothBridgeRouts', 'stewmacFloyd', 'stewmacFloydRecess', 'floydSpacing', 'stewmacTremCover'], stringSpacing: 0.42 * IN,
+    note: 'Warmoth’s diagram for a recessed original: studs 2.913 in (74 mm) apart in 0.390 in holes. The recess (91.4 mm wide around the bridge, 68.4 mm wide behind it) and the opening are scaled from the diagram. StewMac routs the recess between 1/8 and 5/16 in deep: the shallow end is used by the studs, so they keep their wood, and the deep end behind them. The locking nut is not drawn.' + SPRING_NOTE,
+    placementNote: 'StewMac sets the two mounting holes 25 in from the nut on a 25-1/2 in scale: 1/2 in ahead of the scale line.',
+    geometry: tremolo({ studs: 2.913 * IN, insert: 0.39 * IN, slot: [80.7, 22, 10.7, 4.8], recess: [45.7, 5.4, 34.4, 34.2, 72.3], plate: [90, 60, 5] }),
+    holeNote: 'Stud inserts in 0.390 in holes (Warmoth).',
+  },
+  evertune: {
+    label: 'EverTune F', family: 'Constant tension',
+    basis: 'published', src: ['evertune'], stringSpacing: 10.4,
+    note: 'EverTune’s own drawing (ET001 F, 2017): a pocket 2.600 in wide right through the body, four 0.200 in holes, and stepped cavities from the back, all measured from the scale line. It is drawn for a body 1.750 in thick, and the depths from the back are worked out so that the wood left under the top is as they draw it. Not drawn: the small ramp that thins the wood just ahead of the pocket, and the holes for the back plate. EverTune also makes a T model, whose top opening runs on around the pickup, and a G model, whose inner pocket cannot be cut straight in from either face: neither is here.',
+    placementNote: 'EverTune’s drawing puts the front pair of holes on the scale line. Its compensation is in the bridge.',
+    params: { move: 0 }, paramLabels: { move: 'Moved toward the neck by' }, paramBasis: { move: 'published' },
+    geometry(b, ctx) {
+      const y = b.params.move, T = ctx.thickness, w = 1.3 * IN, up = (left) => Math.max(0.1, T - left * IN);
+      const pocket = largestOuter(union([box(-w, y - 2.15 * IN, w, y + 0.25 * IN), box(-w - 0.025 * IN, y - 0.821 * IN, 0, y - 0.321 * IN, 0.6)]));
+      return {
+        outlines: [box(-1.5985 * IN, y - 2.291 * IN, 1.5985 * IN, y + 0.406 * IN, 3)],
+        holes: [[-1, 0], [1, 0], [-1, 1], [1, 1]].map(([s, k]) => ({ x: s * 1.441 * IN, y: y - k * 2.047 * IN, d: 0.2 * IN, kind: 'through', label: 'EverTune mounting hole', side: 'through' })),
+        routes: [
+          rout('pocket', 'EverTune pocket', 'top', pocket, T),
+          rout('back', 'EverTune back cavity', 'back', box(-w, y - 2.15 * IN, w, y + 4 * IN), up(0.85)),
+          rout('step', 'EverTune back cavity, deeper step', 'back', box(-w, y - 2.15 * IN, w, y + 2.375 * IN), up(0.25), 'bridgePart'),
+          rout('frame', 'EverTune frame recess', 'back', box(-1.605 * IN, y - 2.3 * IN, 1.605 * IN, y + 0.4 * IN), up(1), 'cover'),
+          rout('foot', 'EverTune footplate recess', 'back', box(-1.625 * IN, y + 2.7 * IN, 1.625 * IN, y + 3.7 * IN), up(1.7), 'cover'),
+        ],
+      };
+    },
+    holeNote: 'Four 0.200 in holes right through (EverTune).',
+  },
+  wrap: {
+    label: 'Wraparound on two studs (Gotoh)', family: 'Stud-mounted', tall: 11,
+    basis: 'published', src: ['warmothBridgeRouts'], stringSpacing: 10.4,
+    note: 'Warmoth’s diagram: studs 3.23 in (82 mm) apart in 0.421 in (11 mm) holes. No string spacing was found: the 10.4 mm here is that of Gotoh’s tune-o-matic. The bar’s edge on the drawing is a starting shape.',
+    placementNote: 'No published distance from the scale line to the studs was found. They start level with it, moved back by your average compensation. The bridge’s own set screws push it back from there: measure yours.',
+    params: { studsBehind: 0 }, paramLabels: { studsBehind: 'Studs farther back by' }, paramBasis: { studsBehind: 'assumed' },
+    geometry(b, ctx) {
+      const y = -(ctx.compTreble + ctx.compBass) / 2 - b.params.studsBehind;
+      return { outlines: [box(-50, y - 9, 50, y + 9, 8)], holes: [-1, 1].map((s) => ({ x: s * 41, y, d: 0.421 * IN, kind: 'stud', label: `Bridge post (${s < 0 ? 'bass' : 'treble'})`, side: 'top' })), routes: [] };
+    },
+    holeNote: 'Post inserts in 0.421 in holes (Warmoth).',
+  },
+  jazzmaster: {
+    label: 'Offset bridge and floating tremolo (Jazzmaster style)', family: 'Tremolos', tall: 10,
+    basis: 'scaled', src: ['warmothBridgeRouts', 'stewmacOffset'], stringSpacing: (2.1875 * IN) / 5,
+    note: 'StewMac: bridge posts 2-7/8 in (73 mm) apart in 11/32 in holes 13/16 in deep, strings 2-3/16 in across. Warmoth: the tremolo’s cavity is 2.75 x 2.53 in, 3.05 in with the tongue at its front. The tongue’s shape and the six screws are scaled from Warmoth’s diagram.',
+    placementNote: 'The posts start on the scale line, moved back by your average compensation. No published distance from the bridge to the tremolo, and no depth for its cavity, was found: both are starting values. Lay the tremolo on the body with the strings on, mark its place, and measure how far it reaches below its plate.',
+    params: { tremBehind: 92, tremDepth: 28.6 }, paramLabels: { tremBehind: 'Front of the tremolo’s cavity behind the bridge', tremDepth: 'Depth of the tremolo’s cavity' }, paramBasis: { tremBehind: 'assumed', tremDepth: 'assumed' },
+    geometry(b, ctx) {
+      const y = -(ctx.compTreble + ctx.compBass) / 2, k = (2.75 * IN) / 207, top = y - b.params.tremBehind, h = 2.53 * IN, w = 1.375 * IN, tongue = 0.52 * IN;
+      const poly = largestOuter(union([box(-w, top - tongue - h, w, top - tongue, 7), box(-21 * k, top - tongue - 10, 21 * k, top, 7)]));
+      const at = (px, py) => ({ x: px * k, y: top - (py - 451) * k });
+      return {
+        outlines: [box(-41, y - 7, 41, y + 7, 3), box(-47, top - tongue - h - 6, 47, top + 5, 8)],
+        holes: [
+          ...[-1, 1].map((s) => ({ x: s * 1.4375 * IN, y, d: (11 / 32) * IN, kind: 'stud', label: `Bridge post (${s < 0 ? 'bass' : 'treble'})`, side: 'top' })),
+          ...[[-52, 464], [52, 464], [-125, 603], [124, 603], [-117, 678], [117, 678]].map(([px, py]) => ({ ...at(px, py), d: 2.5, kind: 'mount', label: 'Tremolo screw', side: 'top' })),
+        ],
+        routes: [rout('trem', 'Tremolo cavity', 'top', poly, Math.min(ctx.thickness, b.params.tremDepth))],
+      };
+    },
+    holeNote: 'Post holes 11/32 in, 13/16 in deep (StewMac). The tremolo’s screw holes are marked at 2.5 mm, a starting value.',
+  },
   none: {
     label: 'No bridge yet',
     basis: 'assumed', src: [],
@@ -98,7 +318,7 @@ export const BRIDGES = {
 export const HOLE_DEPTH_GROUPS = {
   mount: 'Bridge screw holes',
   ferrule: 'String ferrule holes',
-  post: 'Bridge post holes',
+  post: 'Post and stud holes',
   tail: 'Tailpiece stud holes',
 };
 export function holeDepthGroup(h) {
@@ -107,5 +327,8 @@ export function holeDepthGroup(h) {
   if (h.kind === 'stud') return /tailpiece/i.test(h.label || '') ? 'tail' : 'post';
   return null;
 }
+
+// The menu, in groups.
+export const BRIDGE_FAMILIES = ['Fixed bridges', 'Tremolos', 'Locking tremolos', 'Stud-mounted', 'Constant tension'].map((name) => [name, Object.keys(BRIDGES).filter((k) => k !== 'none' && (BRIDGES[k].family || 'Fixed bridges') === name)]);
 
 export const holePoly = (h, tol = 0.01) => circlePoly(h.x, h.y, h.d / 2, tol);
