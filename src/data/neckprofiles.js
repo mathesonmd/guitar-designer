@@ -36,6 +36,7 @@ export const NECK_SHAPE_START = { board: 0.25 * IN, fullness: 2, blend: 45 };
 //   drop          flat only: how far the headstock's face is below the neck's top (the face the fretboard is glued to)
 //   scoop         flat only: the length past the nut over which the face curves down to that level
 //   tuners        the tuner holes (see TUNER_START)
+//   shape         which starting shape the outline came from (data/headstocks.js)
 //   transition    the length past the nut over which the neck's round back becomes the headstock's flat one
 //   ridge         the ridge volute (see ridgeSurface in model/neck.js): the ridge is a U across the back, its bottom
 //                 under the nut and its arms running out at the headstock's sides. points: its stations, from the
@@ -63,7 +64,7 @@ export const TUNER_START = { layout: 'none', side: 'bass', hole: 10, first: 38, 
 // what the four position numbers start at when a layout is chosen
 export const TUNER_LAYOUTS = { '3+3': { first: 38, pitch: 40, inFirst: 24, inLast: 30 }, 6: { first: 32, pitch: 25, inFirst: 8, inLast: 26 } };
 
-export const HEADSTOCK_START = { angle: 14, thickness: 15, voluteHeight: 4, voluteLength: 40, voluteAhead: 25, voluteWidth: 0.8, voluteStyle: 'ridge', tongueTip: 'round', tongueCove: 8, transition: 45, side: { on: false, points: [] }, tongueLine: { on: false, points: [] }, kind: 'angled', drop: 5, scoop: 22, tuners: { ...TUNER_START } };
+export const HEADSTOCK_START = { angle: 14, thickness: 15, voluteHeight: 4, voluteLength: 40, voluteAhead: 25, voluteWidth: 0.8, voluteStyle: 'ridge', tongueTip: 'round', tongueCove: 8, transition: 45, side: { on: false, points: [] }, tongueLine: { on: false, points: [] }, shape: 'rounded', kind: 'angled', drop: 5, scoop: 22, tuners: { ...TUNER_START } };
 
 // A starting outline for the headstock: an original shape to redraw. It is drawn flat, at its true shape,
 // x across and y along the headstock's face from the nut. Its two ends are pinned to the corners of the

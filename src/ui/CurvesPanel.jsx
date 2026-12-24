@@ -14,6 +14,8 @@ export function outlinesOf(design, g) {
     put: (d, nodes) => ({ ...d, outline: { ...d.outline, nodes } }) }];
   const h = design.neck.head;
   if (h && h.on) list.push({ key: 'head', of: 'head', label: 'The headstock', word: 'headstock', nodes: h.outline.nodes, dx: 0, dy: g.nutY, closed: false, open: true, put: (d, nodes) => ({ ...d, neck: { ...d.neck, head: { ...d.neck.head, outline: { ...d.neck.head.outline, nodes } } } }) });
+  const bl = design.body.edgeBevel && design.body.edgeBevel.on && design.body.edgeBevel.line;
+  if (bl) list.push({ key: 'bevel', of: 'bevel', label: 'The bevel’s inner line', word: 'bevel', nodes: bl.nodes, dx: 0, dy: 0, half: bl.symmetric, closed: !bl.symmetric, open: false, put: (d, nodes) => ({ ...d, body: { ...d.body, edgeBevel: { ...d.body.edgeBevel, line: { ...d.body.edgeBevel.line, nodes } } } }) });
   for (const [lk, of, word] of [['plates', 'plate', 'plate'], ['cavities', 'cavity', 'rout']]) for (const q of design[lk]) if (q.shape === 'free' && q.outline) list.push({ key: q.id, id: q.id, of, label: q.name || `The drawn ${word}`, word, nodes: q.outline.nodes, dx: q.x, dy: q.y, closed: true, open: false,
     put: (d, nodes) => ({ ...d, [lk]: d[lk].map((r) => (r.id === q.id ? { ...r, outline: { ...r.outline, nodes } } : r)) }) });
   return list;
@@ -30,14 +32,14 @@ export function followOn(design, g, curve, target) {
   return done ? { design: target.put(design, nodes.map((n) => at(n, -1))) } : { why };
 }
 
-export default function CurvesPanel({ design, g, sel, setSel, change }) {
+export default function CurvesPanel({ design, g, sel, setSel, change, home }) {
   const u = design.units, [said, setSaid] = useState(null), c = sel && sel.kind === 'curve' ? design.curves.find((q) => q.id === sel.id) : null;
-  const targets = outlinesOf(design, g), wanted = sel && sel.on ? (sel.on.id || sel.on.of || 'body') : 'body', target = targets.find((t) => t.key === wanted) || targets[0];
+  const targets = outlinesOf(design, g), wanted = sel && sel.on ? (sel.on.id || sel.on.of || 'body') : home || 'body', target = targets.find((t) => t.key === wanted) || targets[0];
   useEffect(() => setSaid(null), [sel, design.curves]);
   const set = (patch) => change((d) => ({ ...d, curves: d.curves.map((q) => (q.id === c.id ? { ...q, ...patch } : q)) }));
   const add = (kind) => {
     // it starts across the left edge of the outline being worked on, halfway up
-    const on = sel && sel.of ? { of: sel.of, id: sel.id } : sel && sel.kind === 'curve' ? sel.on : null, t = targets.find((q) => q.key === (on ? on.id || on.of : 'body')) || targets[0];
+    const on = sel && sel.of ? { of: sel.of, id: sel.id } : sel && sel.kind === 'curve' ? sel.on : home ? { of: home } : null, t = targets.find((q) => q.key === (on ? on.id || on.of : 'body')) || targets[0];
     const xs = t.nodes.map((n) => n.x + t.dx), ys = t.nodes.map((n) => n.y + t.dy), small = t.key === 'body' ? 1 : Math.min(1, (Math.max(...ys) - Math.min(...ys)) / 300), mid = (Math.max(...ys) + Math.min(...ys)) / 2, flat = flattenNodes(t.half ? expandOutline({ symmetric: true, nodes: t.nodes }) : t.nodes, true, 0.5).map((p) => ({ x: p.x + t.dx, y: p.y + t.dy }));
     const edge = Math.min(Math.max(...xs), ...flat.flatMap((p, i) => { const q = flat[(i + 1) % flat.length]; return (p.y > mid) !== (q.y > mid) ? [p.x + ((q.x - p.x) * (mid - p.y)) / (q.y - p.y)] : []; })), n = makeCurve(newId('dc'), kind, Math.round(edge * 10) / 10, Math.round(mid * 10) / 10);
     for (const k of ['chord', 'd', 'w', 'h']) if (n[k]) n[k] = Math.round(n[k] * small);
@@ -57,7 +59,7 @@ export default function CurvesPanel({ design, g, sel, setSel, change }) {
       {!design.curves.length && <p className="note">Circles and French curves to shape an outline against.</p>}
       {design.curves.map((q) => (
         <div className={'card' + (c === q ? ' sel' : '')} key={q.id} data-card="curve">
-          <div className="head" onClick={() => setSel(c === q ? null : { kind: 'curve', id: q.id, on: sel && sel.of ? { of: sel.of, id: sel.id } : sel ? sel.on : null })}>
+          <div className="head" onClick={() => setSel(c === q ? null : { kind: 'curve', id: q.id, on: sel && sel.of ? { of: sel.of, id: sel.id } : sel && sel.on ? sel.on : home ? { of: home } : null })}>
             <span className="t">{curveName(q)}</span><span className="s">{fmtWithUnit(q.type === 'circle' ? q.d : q.type === 'ellipse' ? q.w : q.chord, u)}{q.both ? ', both sides' : ''}</span>
             <button className="x" aria-label={`Remove this ${curveName(q).toLowerCase()}`} onClick={(e) => { e.stopPropagation(); change((d) => ({ ...d, curves: d.curves.filter((r) => r.id !== q.id) })); if (c === q) setSel(null); }}>×</button>
           </div>

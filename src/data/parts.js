@@ -27,7 +27,7 @@ export const BITS = [
 
 // Binding channel: a starting size only (basis: assumed). Binding strip comes in many sizes, so the
 // channel has to be set to the strip in hand: its thickness is the channel's width, its height the depth.
-export const BINDING_START = { width: 1.5, depth: 6 };
+export const BINDING_START = { width: 1.5, depth: 6, material: 'cream' };
 
 // Bevel around the top edge: a starting width and depth only (basis: assumed). It is shaped by eye.
 export const EDGE_BEVEL_START = { width: 15, drop: 6 };

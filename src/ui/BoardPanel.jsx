@@ -1,9 +1,11 @@
 import React from 'react';
 import { Group, Tip, Facts } from './panelkit.jsx';
-import { Len, Num, Seg, Check, Row, Basis } from './widgets.jsx';
+import { Len, Num, Seg, Check, Row, Basis, memory } from './widgets.jsx';
 import { STRING_SETS, RADIUS_PRESETS, UNIT_PER_IN, gaugesFor } from '../fretboard/engine.js';
 import { mmPer, presetPatch, PRESET_NAMES, GUITAR_PRESETS } from '../fretboard/board.js';
+import { BINDING_MATERIALS } from '../data/binding.js';
 import { fmtLen, unitLabel } from '../core/units.js';
+import OwnInlays from './OwnInlays.jsx';
 
 const WIRE = [[0.04, 'Narrow, 0.040 in'], [0.053, 'Narrow, 0.053 in'], [0.065, 'Narrow, 0.065 in'], [0.078, 'Medium, 0.078 in'], [0.084, 'Medium, 0.084 in (Jescar FW47104)'], [0.09, 'Medium, 0.090 in'], [0.1, 'Wide, 0.100 in'], [0.11, 'Wide, 0.110 in (Jescar FW57110)']];
 const BRIDGE = [['none', 'None'], ['strat6', 'Fender 6-screw tremolo'], ['strat2', 'Fender 2-point tremolo'], ['tom', 'Tune-o-matic and stopbar'], ['hardtail', 'Hardtail, strings through the body'], ['custom', 'Your own…']];
@@ -30,6 +32,9 @@ export default function BoardPanel({ p, d, u, set, guitar }) {
   const n = p.numStrings, gaps = Math.max(1, n - 1), margins = p.overhangBass + p.overhangTreble, info = d.info;
   const by = (mode) => ({ show: (v) => (mode === 'center' ? v / gaps : mode === 'edge' ? v + margins : v), read: (v) => (mode === 'center' ? v * gaps : mode === 'edge' ? Math.max(0, v - margins) : v) });
   const multi = p.scaleMode === 'multi', gauges = gaugesFor(p), wire = WIRE.find(([w]) => Math.abs((w * 25.4) / k - p.fretWireWidth) < 1e-3);
+  // An acoustic guitar's two numbers (where its neck joins the body, and its bridge pins) stay out of the way until asked for
+  const [acoustic, setAcousticNow] = React.useState(() => !!memory.get('bcs.gd.acoustic', false));
+  const setAcoustic = (v) => { setAcousticNow(v); memory.set('bcs.gd.acoustic', v); };
   const setPreset = (name) => {
     const q = presetPatch(name, p.units);
     if (guitar) { delete q.saddleSpread; delete q.numStrings; }
@@ -87,8 +92,8 @@ export default function BoardPanel({ p, d, u, set, guitar }) {
         <Tip>Equal temperament is the modern standard: the 12th fret is at half the scale. The Rule of 18 puts it short of that; use it only to copy an old instrument.</Tip>
       </Group>
 
-      <Group id="fb-inlays" title="Inlays" hint={{ none: 'none', dots: 'dots', blocks: 'blocks', trapezoids: 'trapezoids' }[p.inlayStyle]}>
-        {pick('inlayStyle', 'On the face', [['none', 'None'], ['dots', 'Dots'], ['blocks', 'Blocks'], ['trapezoids', 'Trapezoids']])}
+      <Group id="fb-inlays" title="Inlays" hint={{ none: 'none', dots: 'dots', blocks: 'blocks', trapezoids: 'trapezoids', custom: 'your own' }[p.inlayStyle]}>
+        {pick('inlayStyle', 'On the face', [['none', 'None'], ['dots', 'Dots'], ['blocks', 'Blocks'], ['trapezoids', 'Trapezoids'], ['custom', 'Your own shapes (from a file)']])}
         {p.inlayStyle === 'dots' && <>
           {len('inlayDotDia', 'Dot diameter', { basis: start })}
           {pick('inlayDotAlign', 'Dots sit', [['center', 'On the centerline'], ['bass', 'Toward the bass edge'], ['treble', 'Toward the treble edge'], ['split', 'Bass edge up to the 12th fret, then treble']])}
@@ -98,8 +103,12 @@ export default function BoardPanel({ p, d, u, set, guitar }) {
         {(p.inlayStyle === 'blocks' || p.inlayStyle === 'trapezoids') && <>
           {len('inlayBlockInset', 'In from each edge', { basis: start })}
           {num('inlayBlockLen', 'Length, as a part of the fret gap', 0.1, 0.96, { step: 0.02, digits: 2, basis: start })}
-          {p.inlayStyle === 'trapezoids' && num('inlayTrapTaper', 'Nut end, as a part of the bridge end', 0.15, 1, { step: 0.05, digits: 2, basis: start })}
+          {p.inlayStyle === 'trapezoids' && <>
+            <Row label="Wide end toward"><Seg label="Wide end toward" value={p.inlayTrapFlip ? 'nut' : 'bridge'} onChange={(v) => set({ inlayTrapFlip: v === 'nut' ? true : undefined })} options={[{ value: 'bridge', label: 'The bridge' }, { value: 'nut', label: 'The nut' }]} /></Row>
+            {num('inlayTrapTaper', 'Narrow end, as a part of the wide end', 0.15, 1, { step: 0.05, digits: 2, basis: start })}
+          </>}
         </>}
+        {p.inlayStyle === 'custom' && <OwnInlays p={p} d={d} u={u} set={set} />}
         {tick('inlaySideDots', 'Side dots')}
         {p.inlaySideDots && len('inlaySideDia', 'Side dot diameter', { basis: start })}
         <Tip>Markers sit between the frets at 3, 5, 7, 9, 12, 15, 17, 19, 21 and 24, doubled at 12 and 24. Side dots ride the bass edge. {p.inlayStyle === 'dots' && p.inlayDotAlign !== 'center' ? 'The distance in is a percentage of half the width there, so the gap stays even as the fretboard widens.' : ''}</Tip>
@@ -128,19 +137,20 @@ export default function BoardPanel({ p, d, u, set, guitar }) {
       <Group id="fb-binding" title="Binding" hint={p.bindingCompensate ? 'room left' : ''}>
         {tick('bindingCompensate', 'Cut the wood narrower to leave room for binding')}
         {len('bindingWidth', 'Binding thickness', { basis: start })}
-        {pick('bindingMaterial', 'Shown as', [['cream', 'Cream plastic'], ['white', 'White plastic'], ['ivoroid', 'Ivoroid'], ['black', 'Black plastic'], ['tortoise', 'Tortoise'], ['maple', 'Maple'], ['walnut', 'Walnut'], ['rosewood', 'Rosewood']])}
+        {pick('bindingMaterial', 'Shown as', BINDING_MATERIALS)}
         <Tip>With room left for binding, the wood in every file is narrower by the binding’s thickness on each side, so the finished width comes out as set. The material only changes the picture.</Tip>
       </Group>
 
-      <Group id="fb-strings" title="Strings and neck joint">
+      <Group id="fb-strings" title="Strings">
         {pick('stringSet', 'String set', [['none', 'None (thin lines)'], ...(STRING_SETS[n] || []).map((e) => [e[0], e[1]]), ['custom', 'Your own gauges…']])}
         {p.stringSet === 'custom' && <Row label="Gauges, treble to bass" wide htmlFor="fb-gauges"><GaugeBox value={p.customGauges} onChange={(v) => set({ customGauges: v })} /></Row>}
         {gauges && <p className="note">Drawn at their real thickness: {gauges.map((v) => +(v * 1000).toFixed(1)).join(' · ')}</p>}
         {!guitar && len('compTreble', 'Compensation, treble', { basis: start, min: -50 })}
         {!guitar && len('compBass', 'Compensation, bass', { basis: start, min: -50 })}
-        {num('neckJoinFret', 'Neck joins the body at fret', 1, 48)}
-        {!guitar && len('bridgePinSetback', 'Bridge pins behind the saddle', { basis: start })}
-        <Facts items={[['Outer strings at the nut', L(info.nutStringSpan)], [`Outer strings, fret ${info.joinFret}`, L(info.joinStringSpan)], ['Outer strings at the saddle', L(info.saddleStringSpan)], [`Fretboard width, fret ${info.joinFret}`, L(info.joinWidth + bind(p))], ...(guitar ? [] : [['Outer bridge pins', L(info.pinSpan)]])]} />
+        {!guitar && <Row label=""><Check id="fb-acoustic" checked={acoustic} onChange={setAcoustic}>Acoustic: neck joint and bridge pins</Check></Row>}
+        {!guitar && acoustic && num('neckJoinFret', 'Neck joins the body at fret', 1, 48)}
+        {!guitar && acoustic && len('bridgePinSetback', 'Bridge pins behind the saddle', { basis: start })}
+        <Facts items={[['Outer strings at the nut', L(info.nutStringSpan)], ['Outer strings at the saddle', L(info.saddleStringSpan)], ...(!guitar && acoustic ? [[`Outer strings, fret ${info.joinFret}`, L(info.joinStringSpan)], [`Fretboard width, fret ${info.joinFret}`, L(info.joinWidth + bind(p))], ['Outer bridge pins', L(info.pinSpan)]] : [])]} />
         <Tip>{guitar ? 'How far behind the scale line each saddle sits is under Bridge.' : 'Compensation is how far behind the scale length each saddle sits, so the guitar plays in tune. The dashed line on the drawing is exactly one scale from the nut; the solid red one is where the saddles go.'}</Tip>
       </Group>
 

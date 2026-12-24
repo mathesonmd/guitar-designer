@@ -92,10 +92,10 @@ export const FOLLOW_BASIS = {
 };
 
 // Pickguards and control plates.
-export const PLATE_START = { thickness: 2.5, screwD: 3.5, inset: 5, gap: 0.5, edge: 2 };
+export const PLATE_START = { thickness: 2.5, screwD: 3.5, inset: 5, gap: 0.5, edge: 2, screwWood: 2.5 };
 export const PLATE_BASIS = {
   thickness: ['assumed', null, 'Pickguard sheet comes in several thicknesses: measure yours.'],
-  screws: ['assumed', null, 'A starting layout, evenly spaced around the edge. Set the hole to your screws.'],
+  screws: ['assumed', null, 'A starting layout, evenly spaced around the edge. A screw that would come down in a rout, or within 2.5 mm (0.098 in) of one, moves along the edge to the nearest solid wood by itself. Set the hole to your screws.'],
   edge: ['assumed', null, 'How far the plate stops short of the body’s edge, or of its roundover, bevel or binding. A starting value with no source.'],
   gap: ['assumed', null, 'Air between the plate and the neck, and around each pickup.'],
 };

@@ -194,12 +194,13 @@ export function edgeRounds(design) {
 }
 
 // The bevel around the top edge, or null when it is off. `width` and `drop` are its general width and its
-// general depth at the body edge; an outline point can carry its own (`bw`, `bd`). `roll` is 0 for a flat
+// general depth at the body edge; an outline point can carry its own (`bw`, `bd`). `line` is its inner line once that
+// has been drawn (bevelline.js), and the widths are then not used. `roll` is 0 for a flat
 // bevel, up to 1 for one that leaves the top level and steepens toward the edge.
 export function edgeBevel(design) {
   const c = design.body.edgeBevel, T = design.body.thickness;
   if (!c || !c.on) return null;
-  return { width: Math.max(0, c.width || 0), drop: Math.max(0, Math.min(c.drop || 0, T - 3)), roll: Math.max(0, Math.min(1, c.roll || 0)) };
+  return { width: Math.max(0, c.width || 0), drop: Math.max(0, Math.min(c.drop || 0, T - 3)), roll: Math.max(0, Math.min(1, c.roll || 0)), line: c.line && Array.isArray(c.line.nodes) && c.line.nodes.length > 2 ? c.line : null };
 }
 
 // The purfling channel that follows the edge bevel's inner line, or null when it is off (or there is no bevel).

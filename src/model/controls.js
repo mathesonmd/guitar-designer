@@ -78,29 +78,50 @@ export function buildPlates(design, g, tol = 0.02) {
     const kept = p.body ? intersect(outline, keepIn(p.edge)) : null, cropped = !!kept && Math.abs(signedArea(outline)) - regionArea(kept) > 0.05;
     const shape = difference(difference(cropped ? kept.map((e) => e.outer) : outline, neck), bridge), outer = largestOuter(shape) || outline;
     const lost = regionArea(shape) - Math.abs(signedArea(outer)); // pieces cut right off the plate
-    for (const s of edgeScrews(outer, p.screws)) holes.push({ ...s, what: 'Screw' });
+    // its screws keep clear of everything under the plate and everything in it
+    const wells = [...(g.cuts || []).filter((c) => c.side === 'top').map((c) => c.poly), ...parts.map((c) => footprint(c)), ...open.map((o) => o.poly)], bored = [...holes, ...(g.holes || []).filter((h) => h.side !== 'back')];
+    const wood = (q) => Math.min(...wells.map((w) => { const e = distToPoly(q, w, true).d; return pointInPoly(q, w) ? -e : e; }), ...bored.map((h) => Math.hypot(h.x - q.x, h.y - q.y) - h.d / 2), Infinity);
+    for (const s of edgeScrews(outer, p.screws, wood)) holes.push({ ...s, what: 'Screw' });
     const region = difference(outer, open.map((o) => o.poly));
     return { id: p.id, name: p.name, thickness: p.thickness, outline, outer, region, holes, open, parts, clearsNeck: neck.length > 0, clearsBridge: bridge.length > 0, cropped, edge: flat ? flat.edge : null, lost };
   });
 }
-// Screw holes spaced evenly around a plate, `inset` in from its edge, starting at the end of its longest reach.
-export function edgeScrews(outline, s) {
+// Screw holes around a plate, `inset` in from its edge: spaced evenly, starting at the end of its longest reach. Each
+// one that would come down in a rout or a part, or too near one, moves along that line to the nearest place with wood
+// under it (the owner, 23 December 2026: "Pickguard screws should avoid routs automatically, not be static").
+// `wood(q)` is how far a point is from the nearest rout, part or hole, negative inside one. Where a plate has no room
+// for a screw at all, the screw stays at its even place and the build checks say so.
+export function edgeScrews(outline, s, wood = null) {
   if (!s || !(s.n > 0) || !(s.d > 0)) return [];
   const line = largestOuter(offset(outline, -Math.max(0.01, s.inset), 0.02));
   if (!line) return [];
   const c = centroid(line), n = line.length, seg = line.map((p, i) => Math.hypot(line[(i + 1) % n].x - p.x, line[(i + 1) % n].y - p.y)), total = seg.reduce((a, b) => a + b, 0);
   // the start: the middle of the stretch farthest from the plate's middle, so two screws land on its two ends
-  const far = line.map((p) => Math.hypot(p.x - c.x, p.y - c.y)), most = Math.max(...far);
-  const ends = line.filter((p, i) => far[i] > most - 1e-3), at0 = line.indexOf(ends[0]);
-  const from = (q) => { let run = 0; for (let i = 0; i < q; i++) run += seg[i]; return run; };
-  const start = from(at0), out = [];
-  for (let k = 0; k < s.n; k++) {
-    let want = (start + (total * k) / s.n) % total, i = 0;
-    while (want > seg[i] && i < n - 1) { want -= seg[i]; i++; }
-    const p = line[i], q = line[(i + 1) % n], t = seg[i] > 0 ? want / seg[i] : 0;
-    out.push({ x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t, d: s.d });
-  }
-  return out;
+  const far = line.map((p) => Math.hypot(p.x - c.x, p.y - c.y)), most = Math.max(...far), run = [0];
+  for (let i = 0; i < n; i++) run.push(run[i] + seg[i]);
+  const start = run[far.findIndex((f) => f > most - 1e-3)];
+  const spot = (at) => {
+    let want = ((at % total) + total) % total, lo = 0, hi = n - 1;
+    while (lo < hi) { const m = (lo + hi + 1) >> 1; if (run[m] <= want) lo = m; else hi = m - 1; }
+    want -= run[lo];
+    const p = line[lo], q = line[(lo + 1) % n], t = seg[lo] > 0 ? Math.min(1, want / seg[lo]) : 0;
+    return { x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t };
+  };
+  const even = Array.from({ length: s.n }, (_, k) => start + (total * k) / s.n), room = (at) => (wood ? wood(spot(at)) - s.d / 2 : Infinity);
+  const put = even.map((at) => (room(at) >= PLATE_START.screwWood ? at : null)), gap = total / s.n, apart = 0.35 * gap;
+  const between = (a, b) => { const d = Math.abs(a - b) % total; return Math.min(d, total - d); };
+  even.forEach((at, k) => {
+    if (put[k] !== null) return;
+    // moving costs its length; coming closer to a rout than is comfortable costs more
+    let best = null, least = Infinity;
+    for (let step = 0; step <= total / 2 && step < least; step += 1) for (const to of step ? [at + step, at - step] : [at]) {
+      if (put.some((q) => q !== null && between(q, to) < apart)) continue;
+      const r = room(to), cost = step + 15 * Math.max(0, PLATE_START.screwWood - r);
+      if (r > 0 && cost < least) { least = cost; best = to; }
+    }
+    put[k] = best;
+  });
+  return put.map((at, k) => ({ ...spot(at === null ? even[k] : at), d: s.d, ...(at !== even[k] ? { moved: at !== null } : {}) }));
 }
 
 export function makePlate(id, patch = {}) {

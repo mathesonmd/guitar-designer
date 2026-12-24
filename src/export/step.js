@@ -136,12 +136,13 @@ function bellyCone(rc, oc, dish) {
 
 // Take several cutting shapes out of the body in one operation. The cutters may overlap each other
 // (a cover recess over its cavity, neck screws inside the pocket).
-function cutAll(rc, oc, body, tools) {
+function cutAll(rc, oc, body, tools, fuzz = 0) {
   const args = new oc.NCollection_List_TopoDS_Shape(), list = new oc.NCollection_List_TopoDS_Shape();
   args.Append(body.wrapped);
   for (const t of tools) list.Append(t.wrapped);
   const op = new oc.BRepAlgoAPI_Cut();
   op.SetArguments(args); op.SetTools(list);
+  if (fuzz > 0) op.SetFuzzyValue(fuzz); // how far apart two surfaces can be and still count as meeting
   op.Build(new oc.Message_ProgressRange());
   if (!op.IsDone() || op.HasErrors()) { op.delete(); throw new Error('The pockets and holes could not be cut out of the 3D model.'); }
   const out = rc.cast(op.Shape());
@@ -192,10 +193,14 @@ export function buildBodySolid(rc, oc, design, g, opts = {}) {
   let first = null, why = null;
   try { first = buildOnce(rc, oc, design, g, opts); } catch (err) { why = err; }
   if (first && agrees(first)) return first;
-  if (g.bevelEdge && g.bevelEdge.rolled) {
-    let second = null;
-    try { second = buildOnce(rc, oc, design, g, { ...opts, smoothBevel: false }); } catch (err) { if (!why) why = err; }
-    if (second && agrees(second)) return { ...second, bevelStrips: true };
+  // Another way of building it, tried only when the one before came out wrong: with a rolled bevel, in flat strips; and
+  // with the engine told that surfaces a ten-thousandth of a millimeter apart are touching (the bevel's cutter was
+  // sometimes left out altogether without it: a T-style with its bevel line drawn, December 2026).
+  const rolled = !!(g.bevelEdge && g.bevelEdge.rolled), others = [...(rolled ? [{ smoothBevel: false }] : []), ...(g.bevelEdge || first ? [{ fuzz: 1e-4 }, { fuzz: 1e-3 }] : []), ...(rolled ? [{ smoothBevel: false, fuzz: 1e-4 }] : [])];
+  if (expectVolume > 0 || rolled) for (const way of others) {
+    let next = null;
+    try { next = buildOnce(rc, oc, design, g, { ...opts, ...way }); } catch (err) { if (!why) why = err; }
+    if (next && agrees(next)) return { ...next, ...(way.smoothBevel === false ? { bevelStrips: true } : {}) };
   }
   if (why && !first) throw why;
   throw new Error('The 3D model did not come out the same size as the body in the 3D view, so it was not saved. Something in this design is more than the 3D engine can cut cleanly: try a smaller roundover, a narrower or less rolled edge bevel, or a smaller blend.');
@@ -216,7 +221,7 @@ export function holesLeftOut(g) {
 // `roundovers: false` leaves the body edges square (for rounding over by hand after the body is cut).
 // `pockets: false` leaves every pocket and hole out (for cutting them from the 2D CNC vectors instead).
 // Throws an Error with a plain-language message when a part of the body cannot be built.
-function buildOnce(rc, oc, design, g, { roundovers = true, pockets = true, smoothBevel = true } = {}) {
+function buildOnce(rc, oc, design, g, { roundovers = true, pockets = true, smoothBevel = true, fuzz = 0 } = {}) {
   const T = design.body.thickness;
   const rounds = edgeRounds(design);
   const rT = roundovers ? rounds.top : 0, rB = roundovers ? rounds.back : 0;
@@ -340,7 +345,7 @@ function buildOnce(rc, oc, design, g, { roundovers = true, pockets = true, smoot
   }
   // (The purfling channel is not cut here: along the bevel's crease the engine does not cut it reliably. It is
   // in the 3D picture and the CNC vectors, and the save dialog says it is not in the 3D file.)
-  if (tools.length) body = cutAll(rc, oc, body, tools);
+  if (tools.length) body = cutAll(rc, oc, body, tools, fuzz);
   // the engine's own check that the result is a sound, closed solid
   const checker = new oc.BRepCheck_Analyzer(body.wrapped, true, false);
   const valid = checker.IsValid();

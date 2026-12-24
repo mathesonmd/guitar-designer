@@ -168,3 +168,19 @@ test('a pickguard follows the body: clear of the edge, its roundover, bevel, bin
   assert.ok(!titles(at(60, 0).d).some((t) => /hangs over the edge/.test(t)));
   assert.equal(C.makePlate('x').body, true);
 });
+
+test('a plate\u2019s screws move off a rout by themselves, and follow it when it moves', () => {
+  const d = defaultDesign();
+  d.plates = [C.makePlate('pg', { x: 60, y: -40, w: 70, h: 160, r: 12, pickups: false, bridge: false, body: false, screws: { n: 8, inset: 5, d: 3.5 } })];
+  const even = derive(d).plates[0].holes.filter((h) => h.what === 'Screw');
+  for (const h of [even[1], even[4]]) for (const [w, l] of [[24, 24], [50, 30]]) {
+    const q = { ...d, cavities: [{ ...d.cavities[0], id: 'rt', name: 'Rout', side: 'top', shape: 'rect', x: h.x, y: h.y, w, h: l, r: 6, angle: 0, depth: 20, cover: false }] };
+    const g = derive(q), cut = g.cuts.find((c) => c.ref === 'rt'), now = g.plates[0].holes.filter((s) => s.what === 'Screw');
+    assert.ok(cut, 'the rout is cut'); assert.equal(now.length, 8);
+    for (const s of now) { assert.ok(!pointInPoly(s, cut.poly), 'over wood'); assert.ok(minDistPolys([s], cut.poly).d >= 3.5 / 2 + 2.4, 'with wood beside it'); }
+    assert.ok(now.filter((s) => s.moved).length >= 1);
+    // the ones with nothing under them have not moved
+    now.forEach((s, i) => { if (!s.moved) assert.ok(Math.hypot(s.x - even[i].x, s.y - even[i].y) < 1e-9); });
+    for (let i = 0; i < 8; i++) for (let j = 0; j < i; j++) assert.ok(Math.hypot(now[i].x - now[j].x, now[i].y - now[j].y) > 8, 'no two screws together');
+  }
+});

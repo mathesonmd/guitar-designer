@@ -23,7 +23,7 @@ const ok = (v) => typeof v === 'number' && Number.isFinite(v);
 const pt = (q) => q && ok(q.x) && ok(q.y);
 export const unitsPerFile = (j) => (j.units === 'mm' ? 1 : j.units === 'cm' ? 10 : 25.4);
 const METHOD_WORDS = { et: 'equal temperament', rule18: 'the Rule of 18', constant: 'a divide-by constant' };
-export const INLAY_WORDS = { none: 'no inlays', dots: 'dots', blocks: 'blocks', trapezoids: 'trapezoids' };
+export const INLAY_WORDS = { none: 'no inlays', dots: 'dots', blocks: 'blocks', trapezoids: 'trapezoids', custom: 'your own shapes' };
 
 // Reads a build file. Returns { board } or { why } (a plain sentence saying why its drawing cannot be used).
 export function fretboardFromFile(j) {
@@ -59,6 +59,7 @@ export function fretboardFromFile(j) {
       blind: !!p.blindSlots, relief: p.blindSlots ? r4(num(p.slotRelief) * k) : 0,
       radiusNut: r4(num(p.radiusNut) * k), radiusTail: r4(num(p.radiusTail) * k), thickness: r4(num(p.boardThickness) * k),
       binding: p.bindingCompensate ? r4(Math.max(0, num(p.bindingWidth)) * k) : 0,
+      bindingMaterial: typeof p.bindingMaterial === 'string' ? p.bindingMaterial : 'cream',
       nutSpread: r4(num(p.nutSpread) * k), saddleSpread: r4(num(p.saddleSpread) * k), strings: Math.max(1, Math.round(num(p.numStrings)) || 6),
       outline: flat(G.outline), fretLines: frets, slots,
       inlayStyle: INLAY_WORDS[p.inlayStyle] ? p.inlayStyle : 'none',
@@ -80,6 +81,7 @@ export function cleanFretboard(raw) {
     scale: raw.scale, frets: Math.round(raw.frets), zeroFret: !!raw.zeroFret, fretless: !!raw.fretless, lines: !!raw.lines,
     method: METHOD_WORDS[raw.method] ? raw.method : 'et', slotWidth: n0(raw.slotWidth), blind: !!raw.blind, relief: n0(raw.relief),
     radiusNut: n0(raw.radiusNut), radiusTail: n0(raw.radiusTail), thickness: n0(raw.thickness), binding: Math.max(0, n0(raw.binding)),
+    bindingMaterial: typeof raw.bindingMaterial === 'string' ? raw.bindingMaterial : 'cream',
     nutSpread: n0(raw.nutSpread), saddleSpread: n0(raw.saddleSpread), strings: Math.max(1, Math.round(n0(raw.strings)) || 6),
     outline: raw.outline.slice(), fretLines: raw.fretLines.map((f) => f.slice()), slots: list(raw.slots, (s) => nums(s, 9)),
     inlayStyle: INLAY_WORDS[raw.inlayStyle] ? raw.inlayStyle : 'none',
@@ -108,6 +110,7 @@ function halfWidths(b) {
 //   frets       [{ n, y, half, x0, x1 }] (half: half the fret's length, for drawings that center it)
 //   slots       polygons, one per fret slot (empty for a fretless board, or one marked with lines only)
 //   dots        [{ x, y, r }], blocks: polygons; sideDots: how many, since they are in the board's edge
+//   bindings    the binding strips, one along each edge of the wood, as polygons (none when it has no binding)
 //   tailY       where the fretboard ends, toward the bridge
 //   woodHalf(y), half(y)   half the width of the wood, and of the finished board with its binding
 //   widthNut, widthHeel    finished width at the nut line and at the end of the heel
@@ -132,6 +135,7 @@ export function buildFretboard(design, g) {
     usable: true, stored: b,
     face: [P(left(0), 0), P(right(0), 0), P(right(tailS), tailS), P(left(tailS), tailS)],
     outline: poly(b.outline), frets,
+    bindings: b.binding > 0 ? [[left, -b.binding], [right, b.binding]].map(([e, w]) => [P(e(0), 0), P(e(0) + w, 0), P(e(tailS) + w, tailS), P(e(tailS), tailS)]) : [],
     slots: shown ? b.slots.map((s) => poly(s.slice(1))) : [],
     dots: b.dots.map(([x, s, r]) => ({ x, y: Y(s), r })), blocks: b.blocks.map(poly), sideDots: b.sideDots.length,
     tailY: Y(tailS), tailS, headS, woodHalf, half,

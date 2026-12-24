@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Menu, memory } from './widgets.jsx';
-import { bridgeGeom, inlayGeom, sideViewGeom, gaugesFor, BINDING_COLORS, VIEW_PRESETS, UNIT_PER_IN } from '../fretboard/engine.js';
+import { bridgeGeom, sideViewGeom, gaugesFor, BINDING_COLORS, VIEW_PRESETS, UNIT_PER_IN } from '../fretboard/engine.js';
+import { inlaysOf } from '../fretboard/inlays.js';
 
 // The fretboard by itself, close up: the standalone Fretboard Designer's drawing. The nut is at the top, the
 // bass side on the left (for a right-handed one). `p` and `d` are in the unit on screen.
@@ -15,13 +16,13 @@ const pts = (a) => a.map((q) => `${q.x},${q.y}`).join(' ');
 export default function BoardView({ p, d, set, table = true, onClose }) {
   const svg = useRef(null), drag = useRef(null);
   const [own, setOwn] = useState(null); // the view, once it has been moved; null = all of it
-  const [show, setShowNow] = useState(() => ({ ...VIEW_PRESETS.Design, ...memory.get('bcs.gd.boardshow', {}) }));
-  const setShow = (s) => { setShowNow(s); memory.set('bcs.gd.boardshow', s); };
+  const [show, setShowNow] = useState(() => ({ ...VIEW_PRESETS.Design, binding: 1, ...memory.get('bcs.gd.boardlayers', {}) }));
+  const setShow = (s) => { setShowNow(s); memory.set('bcs.gd.boardlayers', s); };
   const [open, setOpenNow] = useState(() => memory.get('bcs.gd.boardtable', table));
   const setOpen = (v) => { setOpenNow(v); memory.set('bcs.gd.boardtable', v); };
   useEffect(() => { setOwn(null); }, [p.units]);
 
-  const bg = useMemo(() => bridgeGeom(d, p), [d, p]), ig = useMemo(() => inlayGeom(d, p), [d, p]), sv = useMemo(() => (show.sideprofile ? sideViewGeom(d, p, ig) : null), [d, p, ig, show.sideprofile]);
+  const bg = useMemo(() => bridgeGeom(d, p), [d, p]), ig = useMemo(() => inlaysOf(d, p), [d, p]), sv = useMemo(() => (show.sideprofile ? sideViewGeom(d, p, ig) : null), [d, p, ig, show.sideprofile]);
   const bb = d.info.bbox, pad = Math.max(bb.w, bb.h) * 0.05, ex = sv ? sv.reach * 1.3 : 0;
   const view = own || { x: bb.x - pad - ex, y: bb.y - pad, w: bb.w + 2 * (pad + ex), h: bb.h + 2 * pad };
   const live = useRef(null); live.current = view;
@@ -54,10 +55,10 @@ export default function BoardView({ p, d, set, table = true, onClose }) {
       <div className="bvdraw">
         <svg ref={svg} className="draw" viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`} preserveAspectRatio="xMidYMid meet" style={{ cursor: 'grab' }} role="img" aria-label="The fretboard, seen from the front"
           onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onDoubleClick={() => setOwn(null)}>
-          {show.binding && <polygon points={pts(d.outline)} fill="none" stroke={BINDING_COLORS[p.bindingMaterial]} strokeWidth="9" strokeLinejoin="round" {...NS} />}
           <polygon data-k="fb-outline" points={pts(d.outline)} fill="var(--board)" stroke="var(--text)" strokeWidth="1.5" strokeLinejoin="round" {...NS} />
+          {show.binding && p.bindingCompensate && p.bindingWidth > 0 && (() => { const [TL, TR, BR, BL] = d.outline, w = times(unit(minus(TR, TL)), p.bindingWidth); return [[TL, BL, minus(BL, w), minus(TL, w)], [TR, BR, plus(BR, w), plus(TR, w)]].map((q, i) => <polygon key={'bind' + i} data-k="fb-binding" points={pts(q)} fill={BINDING_COLORS[p.bindingMaterial]} stroke="var(--text)" strokeWidth="1" {...NS} />); })()}
           {show.scallops && d.frets.slice(0, -1).map((f, i) => { const g = d.frets[i + 1]; return f.n < p.scallopFrom || f.n >= p.scallopTo ? null : <polygon key={'sc' + i} points={pts([f.left, f.right, g.right, g.left])} fill="var(--brass)" fillOpacity={i % 2 ? 0.16 : 0.26} />; })}
-          {show.inlays && ig && ig.face.map((s, i) => (s.type === 'dot' ? <circle key={'if' + i} data-k="fb-inlay" cx={s.x} cy={s.y} r={s.r} fill="var(--inlay)" stroke="var(--brass)" strokeWidth="1" {...NS} /> : <polygon key={'if' + i} data-k="fb-inlay" points={pts(s.pts)} fill="var(--inlay)" stroke="var(--brass)" strokeWidth="1" {...NS} />))}
+          {show.inlays && ig && ig.face.map((s, i) => (s.type === 'dot' ? <circle key={'if' + i} data-k="fb-inlay" cx={s.x} cy={s.y} r={s.r} fill="var(--inlay)" stroke="var(--brass)" strokeWidth="1" {...NS} /> : i > 0 && s.fret && ig.face[i - 1].fret === s.fret ? null : <path key={'if' + i} data-k="fb-inlay" d={(s.fret ? ig.face.filter((q) => q.fret === s.fret) : [s]).map((q) => `M${pts(q.pts)}Z`).join('')} fillRule="evenodd" fill="var(--inlay)" stroke="var(--brass)" strokeWidth="1" {...NS} />))}
           {show.slots && !p.fretless && (lined ? d.frets.map((f) => line('fl' + f.n, f.left, f.right, { color: 'var(--steel)', w: 1.4, k: 'fb-fret' }))
             : d.slots.map((s) => <line key={'sl' + s.n} data-k="fb-fret" x1={s.A.x} y1={s.A.y} x2={s.B.x} y2={s.B.y} stroke="var(--steel)" strokeWidth={2 * s.hw} strokeLinecap={s.radiused ? 'round' : 'butt'} />))}
           {show.centerlines && d.frets.map((f) => line('fc' + f.n, f.left, f.right, { color: 'var(--ghost)', w: 0.8 }))}
@@ -103,7 +104,7 @@ export default function BoardView({ p, d, set, table = true, onClose }) {
         <div className="viewopts">
           {onClose && <button className="btn small" data-k="board-close" onClick={onClose}>Back to the guitar</button>}
           <Menu label="Show" keep>
-            <div className="chips">{VIEWS.map(([k, label]) => <button key={k} type="button" onClick={() => setShow({ ...Object.fromEntries(LAYERS.map(([l]) => [l, 0])), ...VIEW_PRESETS[k] })}>{label}</button>)}</div>
+            <div className="chips">{VIEWS.map(([k, label]) => <button key={k} type="button" onClick={() => setShow({ ...Object.fromEntries(LAYERS.map(([l]) => [l, 0])), ...VIEW_PRESETS[k], binding: 1 })}>{label}</button>)}</div>
             <div className="sep" />
             {LAYERS.map(([k, label]) => <Check key={k} checked={!!show[k]} onChange={(v) => setShow({ ...show, [k]: v ? 1 : 0 })}>{label}</Check>)}
           </Menu>

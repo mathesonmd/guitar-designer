@@ -58,6 +58,12 @@ export function pointInPoly(pt, p) {
   return inside;
 }
 
+// Closed lines sorted into shapes: each outer line with the holes directly inside it.
+export function nest(polys) {
+  const inside = polys.map((p, i) => polys.reduce((n, q, j) => n + (i !== j && pointInPoly(p[0], q) ? 1 : 0), 0));
+  return polys.flatMap((outer, i) => (inside[i] % 2 ? [] : [{ outer, holes: polys.filter((q, j) => inside[j] === inside[i] + 1 && pointInPoly(q[0], outer)) }]));
+}
+
 // Minimum distance from a point to a polygon boundary (closed) or polyline (open).
 export function distToPoly(pt, p, closed = true) {
   let best = { d: Infinity, x: 0, y: 0, i: -1 };

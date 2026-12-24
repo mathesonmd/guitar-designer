@@ -1,3 +1,6 @@
+import { drawnLine } from '../model/bevelline.js';
+import { distToPoly, pointInPoly } from '../core/poly.js';
+import { BINDING_MATERIALS } from '../data/binding.js';
 import React, { useRef } from 'react';
 import { Group, Tip, TipArea, Facts, AddMenu } from './panelkit.jsx';
 import ControlsPanel from './ControlsPanel.jsx';
@@ -13,11 +16,12 @@ import { TUNER_START, TUNER_LAYOUTS } from '../data/neckprofiles.js';
 import { TRUSS_START, NUT_START } from '../model/truss.js';
 import { makeBridge, makePickup, neckBasis, makeNeckBack, makeHeadstock, makeSideLine, makeTongueLine, makeRidge, seatOnPocket, saddleRange } from '../model/design.js';
 import { setRidgePoint, addRidgePoint, removeRidgePoint, ridgeApart, ridgePoints, ridgePointName, RIDGE_LIMITS } from './ridgeEdit.js';
-import { tunersAligned, inlineOutline } from '../model/tuners.js';
+import { tunersAligned, changeTuners, pickShape, untouchedShape } from '../model/tuners.js';
+import { HEADSTOCK_SHAPES } from '../data/headstocks.js';
 import { INLAY_WORDS } from '../model/fretboard.js';
 import { SETUP_LABELS, SETUP_BASIS, SADDLE_BASIS } from '../data/setup.js';
 import { NECK_PROFILES, NECK_PROFILE_BASIS } from '../data/neckprofiles.js';
-import { setSymmetric, storedIndex } from '../core/path.js';
+import { setSymmetric } from '../core/path.js';
 import { fmtWithUnit, fmtLen, unitLabel } from '../core/units.js';
 import { toolOffset, defaultRegHoles } from '../model/templates.js';
 import { bevelPlane, bellyDish } from '../model/solid.js';
@@ -88,7 +92,9 @@ export default function Panels({ step, tab, go, onSaveCnc, design, g, sel, setSe
   const guess = (text) => <Basis kind="assumed" text={text} />;
   const hd = nk.head, shape = g.neck && g.neck.head;
   const tu = { ...TUNER_START, ...(hd.tuners || {}) }, six = String(tu.layout) === '6', hasTuners = tu.layout === '3+3' || six, lined = tunersAligned(tu);
-  const setTuners = (patch) => setHead({ tuners: { ...tu, ...patch } });
+  const putHead = (fn) => change((d) => ({ ...d, neck: { ...d.neck, head: fn(d.neck.head, d.neck.nutWidth) } }));
+  const setTuners = (patch) => putHead((h, w) => changeTuners(h, patch, g.strings, w));
+  const untouched = hd.on ? untouchedShape(hd, g.strings, nk.nutWidth) : null;
   const ridged = hd.voluteStyle === 'ridge', drawn = !ridged && !!(hd.side && hd.side.on), outlined = !!(hd.voluteStyle === 'tongue' && hd.tongueLine && hd.tongueLine.on);
   const setHead = (patch) => change((d) => ({ ...d, neck: { ...d.neck, head: { ...d.neck.head, ...patch } } }));
   const mine = (text) => <Basis kind="assumed" text={`A starting value with no source. ${text}`} />;
@@ -169,7 +175,7 @@ export default function Panels({ step, tab, go, onSaveCnc, design, g, sel, setSe
         <Group id="shape-start" title="Shape" defaultOpen>
           <button className="btn block" onClick={onStarter}>Choose a starting shape…</button>
         <Row label="">
-          <Check id="sym" checked={design.outline.symmetric} onChange={(v) => change((d) => ({ ...d, outline: setSymmetric(d.outline, v) }))}>Mirror left and right</Check>
+          <Check id="sym" checked={design.outline.symmetric} onChange={(v) => change((d) => { const e = d.body.edgeBevel; return { ...d, outline: setSymmetric(d.outline, v), ...(e.line ? { body: { ...d.body, edgeBevel: { ...e, line: setSymmetric(e.line, v) } } } : {}) }; })}>Mirror left and right</Check>
         </Row>
           <Tip>Click the outline on the drawing to show its points. Drag a point or its handles; double-click the line to add a point. Everything else stays put while you reshape.</Tip>
           <Facts items={[['Length', fmtWithUnit(g.bbox.h, u)], ['Width', fmtWithUnit(g.bbox.w, u)]]} />
@@ -291,27 +297,51 @@ export default function Panels({ step, tab, go, onSaveCnc, design, g, sel, setSe
     ),
     head: () => (
       <>
-        <Group id="head-shape" title="Headstock" check={{ checked: !!hd.on, onChange: (v) => setHead({ on: v }) }}>
+        <Group id="head-shape" title="Headstock shape" check={{ checked: !!hd.on, onChange: (v) => setHead({ on: v }) }}>
+          {hd.on && <Row label="Start from" wide htmlFor="hs-shape" basis={mine('An original outline drawn here by eye, not measured from any maker’s headstock.')}>
+            <select id="hs-shape" value={untouched || ''} onChange={(e) => { const key = e.target.value; if (key) putHead((h, w) => pickShape(h, key, g.strings, w)); }}>
+              {!untouched && <option value="">Your own shape</option>}
+              {[['6', 'Six in a line'], ['3+3', 'Three a side']].map(([lay, name]) => <optgroup key={lay} label={name}>{Object.entries(HEADSTOCK_SHAPES).filter(([, q]) => q.layout === lay).map(([k, q]) => <option key={k} value={k}>{q.label}</option>)}</optgroup>)}
+            </select>
+          </Row>}
+          {hd.on && <div className="addrow"><button className="btn small" onClick={() => setSel({ kind: 'outline', of: 'head' })}>Reshape the headstock outline</button>{!untouched && hasTuners && <button className="btn small" data-k="fit-head" onClick={() => putHead((h, w) => pickShape(h, HEADSTOCK_SHAPES[h.shape] && HEADSTOCK_SHAPES[h.shape].layout === String(tu.layout) ? h.shape : six ? 'scroll' : 'rounded', g.strings, w, true))}>Draw it again around the tuners</button>}</div>}
+          {!hd.on && <p className="note">With the headstock off, the neck ends square at the nut.</p>}
+          {hd.on && <Tip>Each shape comes with the tuner layout it is drawn around. Until you move one of its points, it is drawn again whenever the tuners change, so the two stay fitted. After that it is yours and only you change it. Guitar makers register their headstock outlines as trademarks: these are original shapes in the old styles.</Tip>}
+        </Group>
+        {hd.on && <Group id="head-tuners" title="Tuners" defaultOpen hint={tu.layout === '3+3' ? '3 a side' : six ? '6 in a line' : 'none'}>
+                    {hd.on && <Row label="Layout"><Seg value={tu.layout === '3+3' ? '3+3' : String(tu.layout) === '6' ? '6' : 'none'} onChange={(v) => setTuners(v === 'none' ? { layout: 'none' } : { layout: v, align: undefined, ...TUNER_LAYOUTS[v] })} options={[{ value: 'none', label: 'None' }, { value: '3+3', label: '3 a side' }, { value: '6', label: '6 in a line' }]} /></Row>}
+                    {hd.on && String(tu.layout) === '6' && <Row label="On the"><Seg value={tu.side === 'treble' ? 'treble' : 'bass'} onChange={(v) => setTuners({ side: v })} options={[{ value: 'bass', label: 'Bass side' }, { value: 'treble', label: 'Treble side' }]} /></Row>}
+                    {hd.on && hasTuners && <Row label="Hole across" htmlFor="tu-hole" basis={mine('Tuner makers publish the hole their tuners need. Set it to that.')}><Len id="tu-hole" units={u} value={tu.hole} min={3} max={16} onChange={(v) => setTuners({ hole: v })} /></Row>}
+                    {hd.on && hasTuners && <Row label="First hole from the nut" htmlFor="tu-first" basis={mine('Measured along the headstock.')}><Len id="tu-first" units={u} value={tu.first} min={10} max={300} onChange={(v) => setTuners({ first: v })} /></Row>}
+                    {hd.on && hasTuners && <Row label="From one hole to the next" htmlFor="tu-pitch" basis={mine('Measured along the headstock. Check it against the bodies of your tuners.')}><Len id="tu-pitch" units={u} value={tu.pitch} min={12} max={80} onChange={(v) => setTuners({ pitch: v })} /></Row>}
+                    {hd.on && hasTuners && <Row label="Post across" htmlFor="tu-post" basis={mine('Measure the post your string winds on. The string runs to the side of the post, so this sets how far the hole sits from the string’s line.')}><Len id="tu-post" units={u} value={tu.post} min={2} max={12} onChange={(v) => setTuners({ post: v })} /></Row>}
+                    {hd.on && hasTuners && <Row label=""><Check id="tu-align" checked={lined} onChange={(v) => setTuners({ align: v })}>Line the posts up with the strings</Check></Row>}
+                    {hd.on && hasTuners && !lined && <Row label="First hole from the centerline" htmlFor="tu-in1" basis={mine('Set it to suit your outline.')}><Len id="tu-in1" units={u} value={tu.inFirst} min={0} max={90} onChange={(v) => setTuners({ inFirst: v })} /></Row>}
+                    {hd.on && hasTuners && !lined && <Row label="Last hole from the centerline" htmlFor="tu-in2" basis={mine('Set it to suit your outline.')}><Len id="tu-in2" units={u} value={tu.inLast} min={0} max={90} onChange={(v) => setTuners({ inLast: v })} /></Row>}
+                    {hd.on && six && shape && <Row label="Posts to the headstock’s edge" htmlFor="tu-edge" basis={mine('Used only by the button below. Measure from the middle of the post to the outside of your tuner’s body, or to the edge of a headstock you like.')}><Len id="tu-edge" units={u} value={tu.edge} min={6} max={40} onChange={(v) => setTuners({ edge: v })} /></Row>}
+                    {hd.on && hasTuners && shape && lined && <Tip>Each string runs in one straight line from its saddle, across the nut, to {six ? <>the {tu.side === 'treble' ? 'bass' : 'treble'} side of its post, where it winds {tu.side === 'treble' ? 'clockwise' : 'counterclockwise'} seen from the front</> : 'the side of its post nearest the centerline'}. The post nearest the nut takes the {six ? (tu.side === 'treble' ? 'treble-most' : 'bass-most') : 'outside'} string, so the others pass it on its open side. Changing the bridge, the string spacing at the nut or the post’s size moves the holes with the strings.</Tip>}
+                    {hd.on && hasTuners && shape && !lined && <Tip>The holes of each row lie on a straight line between the two distances above. Seen from the front, the strings turn by up to <b className="mono">{Math.max(...shape.tuners.map((t) => t.bend)).toFixed(1)}°</b> at the nut to reach their posts.</Tip>}
+                    {hd.on && hasTuners && shape && <Tip>{shape.tuners.length} holes, right through the headstock and square to its face. {shape.tuners.some((t) => t.gap < 0) ? <b>A hole breaks out of the outline.</b> : <>The hole nearest the edge has <b className="mono">{fmtWithUnit(Math.min(...shape.tuners.map((t) => t.gap)), u)}</b> of wood outside it.</>} Drag a hole on the drawing: the first moves the whole row, any other changes the spacing. They are in the 3D view and in the headstock’s own vector file with the CNC files (Export). They are not in the 3D model of the neck.</Tip>}
+        </Group>}
+        {hd.on && <Group id="head-build" title="Angle and thickness" hint={hd.kind === 'flat' ? 'flat' : `${+(+hd.angle).toFixed(1)}° back`}>
                     {hd.on && <Row label="Kind"><Seg value={hd.kind === 'flat' ? 'flat' : 'angled'} onChange={(v) => setHead({ kind: v })} options={[{ value: 'angled', label: 'Angled back' }, { value: 'flat', label: 'Flat' }]} /></Row>}
                     {hd.on && hd.kind !== 'flat' && <Row label="Angle back from the neck" htmlFor="hs-angle" basis={mine('Set it to the angle you build to.')}><Num id="hs-angle" value={hd.angle} min={1} max={25} step={0.5} digits={1} suffix="°" onChange={(v) => setHead({ angle: v })} /></Row>}
                     {hd.on && <Row label="Headstock thickness" htmlFor="hs-thick" basis={mine('Measure a headstock you like, or the tuners you will fit.')}><Len id="hs-thick" units={u} value={hd.thickness} min={6} max={30} onChange={(v) => setHead({ thickness: v })} /></Row>}
                     {hd.on && hd.kind === 'flat' && <Row label="Face below the neck’s top" htmlFor="hs-drop" basis={mine('How far the headstock’s face is below the face the fretboard is glued to. Measure a neck you like.')}><Len id="hs-drop" units={u} value={hd.drop} min={0} max={15} onChange={(v) => setHead({ drop: v })} /></Row>}
                     {hd.on && hd.kind === 'flat' && <Row label="Scoop length" htmlFor="hs-scoop" basis={mine('The length over which the face curves down to that level. It starts at the nut line, or at the fretboard’s end past the nut once a Fretboard Designer file has brought its nut.')}><Len id="hs-scoop" units={u} value={hd.scoop} min={5} max={60} onChange={(v) => setHead({ scoop: v })} /></Row>}
                     {hd.on && <Row label="Transition length" htmlFor="hs-tr" basis={mine('The length past the nut over which the neck’s round back becomes the headstock’s flat back.')}><Len id="hs-tr" units={u} value={hd.transition} min={20} max={80} onChange={(v) => setHead({ transition: v })} /></Row>}
-                    {hd.on && <div className="addrow"><button className="btn small" onClick={() => { setSel({ kind: 'outline', of: 'head' }); }}>Reshape the headstock outline</button><button className="btn small" onClick={() => setHead({ outline: makeHeadstock().outline })}>Starting outline</button></div>}
-          {!hd.on && <p className="note">With the headstock off, the neck ends square at the nut.</p>}
-                    {hd.on && <Tip>{hd.kind === 'flat' ? 'The headstock is a flat slab level with the neck, its face stepped down below the neck’s top. From ' + (shape && shape.scoopFrom > 0 ? 'the end of the fretboard (past the nut line, as your Fretboard Designer file gives it)' : 'the nut') + ' the face curves down to that level through a scoop: an arc of a circle seen from the side, straight across, as a sanding drum leaves it. The back of the neck curves down to meet the headstock’s back. The transition is never shorter than the scoop.' : 'The headstock is a flat slab tilted back from the nut.'} Its outline is on the drawing above the nut, laid flat at its true shape: click it and drag its points like the body outline. Its two ends stay on the corners of the nut. The starting outline is only a shape to redraw.{shape ? <> It is <b className="mono">{fmtWithUnit(shape.length, u)}</b> long.</> : null}</Tip>}
+                    {hd.on && <Tip>{hd.kind === 'flat' ? 'The headstock is a flat slab level with the neck, its face stepped down below the neck’s top. From ' + (shape && shape.scoopFrom > 0 ? 'the end of the fretboard (past the nut line, as your Fretboard Designer file gives it)' : 'the nut') + ' the face curves down to that level through a scoop: an arc of a circle seen from the side, straight across, as a sanding drum leaves it. The back of the neck curves down to meet the headstock’s back. The transition is never shorter than the scoop.' : 'The headstock is a flat slab tilted back from the nut.'} Its outline is on the drawing above the nut, laid flat at its true shape: click it and drag its points like the body outline. Its two ends stay on the corners of the nut. {shape ? <> It is <b className="mono">{fmtWithUnit(shape.length, u)}</b> long.</> : null}</Tip>}
                     {hd.on && <Tip>The back of the neck and the back of the headstock are one continuous surface. Seen from the side, the line of the neck’s back bends into the line of the headstock’s back, starting a third of the transition length behind the nut. Past the nut the round back widens and flattens, and by the end of the transition length it is the flat back of the headstock. The headstock’s edges are square to its face: thinner at the nut, where they grow out of the neck’s sides, and full thickness where the carve runs out.</Tip>}
-        </Group>
-        {hd.on && <Group id="head-volute" title="Volute" defaultOpen>
-                    {hd.on && <Row label="Volute shape" wide><Seg value={hd.voluteStyle || 'smooth'} onChange={(v) => { setHead({ voluteStyle: v }); if (sel && ['volute', 'side', 'tongue'].includes(sel.kind)) setSel(null); }} options={[{ value: 'ridge', label: 'U ridge' }, { value: 'smooth', label: 'Smooth' }, { value: 'peak', label: 'Peaked' }, { value: 'tongue', label: 'Tongue' }]} /></Row>}
+        </Group>}
+        {hd.on && <Group id="head-volute" title="Volute" hint={{ ridge: 'U ridge', peak: 'peaked', tongue: 'tongue' }[hd.voluteStyle] || 'smooth'}>
+                    {hd.on && <Row label="Volute shape" wide><Seg value={hd.voluteStyle || 'smooth'} onChange={(v) => { setHead({ voluteStyle: v }); if (sel && ['side', 'tongue'].includes(sel.kind)) setSel({ kind: 'volute' }); }} options={[{ value: 'ridge', label: 'U ridge' }, { value: 'smooth', label: 'Smooth' }, { value: 'peak', label: 'Peaked' }, { value: 'tongue', label: 'Tongue' }]} /></Row>}
+                    {hd.on && shape && (() => { const open = !!(sel && sel.kind === 'volute'); return <div className="addrow"><button className={'btn small' + (open ? ' on' : '')} data-k="volute-view" onClick={() => setSel(open ? null : { kind: 'volute', i: 0, side: 'r' })}>{open ? 'Back to the drawing' : ridged ? 'Shape the volute in 3D' : 'Look at the volute in 3D'}</button></div>; })()}
                     {hd.on && ridged && shape && shape.ridge && (() => {
                       const made = shape.ridge, raw = hd.ridge, side = sel && sel.kind === 'volute' && sel.side ? sel.side : 'r', list = ridgePoints(made, side), i = Math.min(sel && sel.kind === 'volute' ? sel.i || 0 : 0, list.length - 1), p = list[i];
-                      const setRidge = (r) => r && setHead({ ridge: r }), put = (patch) => setRidge(setRidgePoint(raw, made, side, i, patch)), open = !!(sel && sel.kind === 'volute');
+                      const setRidge = (r) => r && setHead({ ridge: r }), put = (patch) => setRidge(setRidgePoint(raw, made, side, i, patch));
                       const go = (j, key = side) => setSel({ kind: 'volute', i: j, side: key });
                       return (
                         <>
-                          <div className="addrow"><button className={'btn small' + (open ? ' on' : '')} data-k="volute-view" onClick={() => (open ? setSel(null) : go(0))}>{open ? 'Back to the drawing' : 'Shape the volute in 3D'}</button></div>
                           <Row label="Point on the ridge" wide><Seg value={i} onChange={(j) => go(j)} options={list.map((q, j) => ({ value: j, label: list.length > 4 ? (j === 0 ? 'Center' : j === list.length - 1 ? 'Edge' : String(j + 1)) : ridgePointName(j, list.length) }))} /></Row>
                           {made.treble && <Row label="Side"><Seg value={side} onChange={(v) => go(Math.min(i, ridgePoints(made, v).length - 1), v)} options={[{ value: 'l', label: 'Bass' }, { value: 'r', label: 'Treble' }]} /></Row>}
                           <Row label="Past the nut" htmlFor="rv-s" basis={mine('Where the ridge is at this point, along the neck from the nut. More is farther onto the headstock; a minus is on the heel side.')}><Len id="rv-s" units={u} value={p.s} min={RIDGE_LIMITS.s[0]} max={RIDGE_LIMITS.s[1]} onChange={(v) => put({ s: v })} /></Row>
@@ -347,23 +377,7 @@ export default function Panels({ step, tab, go, onSaveCnc, design, g, sel, setSe
                     {hd.on && !drawn && !ridged && hd.voluteStyle !== 'tongue' && <Tip>The volute is a broad swell across the back, highest under the nut, where the web between thumb and first finger sits. The shoulders of the neck fill out with it, and its foot toward the heel is a wide U. It dies away to nothing at the edges of the neck and toward the headstock, and each of those two sides has its own length. Smooth is rounded over the top. Peaked comes to a ridge. The volute cannot reach past the end of the transition: a longer one is shortened to fit.</Tip>}
                     {hd.on && hd.voluteStyle === 'tongue' && <Tip>The tongue is the flat back of the headstock carried down the back of the neck to a tip, with a crisp edge. {outlined ? 'Its outline is the one you drew; past its last point' : 'At the nut it is four fifths of the nut’s width; past the nut'} it widens with the headstock to its full width before the transition ends, so the whole back of the headstock is one flat. Outside its edge the surface drops back to the neck’s round back through a cove: upright at the tongue’s edge, running out level into the neck. </Tip>}
         </Group>}
-        {hd.on && <Group id="head-tuners" title="Tuners" hint={tu.layout === '3+3' ? '3 a side' : six ? '6 in a line' : 'none'}>
-                    {hd.on && <Row label="Layout"><Seg value={tu.layout === '3+3' ? '3+3' : String(tu.layout) === '6' ? '6' : 'none'} onChange={(v) => setTuners(v === 'none' ? { layout: 'none' } : { layout: v, align: undefined, ...TUNER_LAYOUTS[v] })} options={[{ value: 'none', label: 'None' }, { value: '3+3', label: '3 a side' }, { value: '6', label: '6 in a line' }]} /></Row>}
-                    {hd.on && String(tu.layout) === '6' && <Row label="On the"><Seg value={tu.side === 'treble' ? 'treble' : 'bass'} onChange={(v) => setTuners({ side: v })} options={[{ value: 'bass', label: 'Bass side' }, { value: 'treble', label: 'Treble side' }]} /></Row>}
-                    {hd.on && hasTuners && <Row label="Hole across" htmlFor="tu-hole" basis={mine('Tuner makers publish the hole their tuners need. Set it to that.')}><Len id="tu-hole" units={u} value={tu.hole} min={3} max={16} onChange={(v) => setTuners({ hole: v })} /></Row>}
-                    {hd.on && hasTuners && <Row label="First hole from the nut" htmlFor="tu-first" basis={mine('Measured along the headstock.')}><Len id="tu-first" units={u} value={tu.first} min={10} max={300} onChange={(v) => setTuners({ first: v })} /></Row>}
-                    {hd.on && hasTuners && <Row label="From one hole to the next" htmlFor="tu-pitch" basis={mine('Measured along the headstock. Check it against the bodies of your tuners.')}><Len id="tu-pitch" units={u} value={tu.pitch} min={12} max={80} onChange={(v) => setTuners({ pitch: v })} /></Row>}
-                    {hd.on && hasTuners && <Row label="Post across" htmlFor="tu-post" basis={mine('Measure the post your string winds on. The string runs to the side of the post, so this sets how far the hole sits from the string’s line.')}><Len id="tu-post" units={u} value={tu.post} min={2} max={12} onChange={(v) => setTuners({ post: v })} /></Row>}
-                    {hd.on && hasTuners && <Row label=""><Check id="tu-align" checked={lined} onChange={(v) => setTuners({ align: v })}>Line the posts up with the strings</Check></Row>}
-                    {hd.on && hasTuners && !lined && <Row label="First hole from the centerline" htmlFor="tu-in1" basis={mine('Set it to suit your outline.')}><Len id="tu-in1" units={u} value={tu.inFirst} min={0} max={90} onChange={(v) => setTuners({ inFirst: v })} /></Row>}
-                    {hd.on && hasTuners && !lined && <Row label="Last hole from the centerline" htmlFor="tu-in2" basis={mine('Set it to suit your outline.')}><Len id="tu-in2" units={u} value={tu.inLast} min={0} max={90} onChange={(v) => setTuners({ inLast: v })} /></Row>}
-                    {hd.on && six && shape && <Row label="Posts to the headstock’s edge" htmlFor="tu-edge" basis={mine('Used only by the button below. Measure from the middle of the post to the outside of your tuner’s body, or to the edge of a headstock you like.')}><Len id="tu-edge" units={u} value={tu.edge} min={6} max={40} onChange={(v) => setTuners({ edge: v })} /></Row>}
-                    {hd.on && six && shape && <div className="addrow"><button className="btn small" data-k="fit-head" onClick={() => setHead({ outline: inlineOutline(shape.tuners, nk.nutWidth, tu.edge) })}>Draw an outline around these tuners</button></div>}
-                    {hd.on && six && shape && <Tip>The button replaces the headstock’s outline with a plain one whose edge runs straight beside the posts, to redraw as you like. Undo brings yours back.</Tip>}
-                    {hd.on && hasTuners && shape && lined && <Tip>Each string runs in one straight line from its saddle, across the nut, to {six ? <>the {tu.side === 'treble' ? 'bass' : 'treble'} side of its post, where it winds {tu.side === 'treble' ? 'clockwise' : 'counterclockwise'} seen from the front</> : 'the side of its post nearest the centerline'}. The post nearest the nut takes the {six ? (tu.side === 'treble' ? 'treble-most' : 'bass-most') : 'outside'} string, so the others pass it on its open side. Changing the bridge, the string spacing at the nut or the post’s size moves the holes with the strings.</Tip>}
-                    {hd.on && hasTuners && shape && !lined && <Tip>The holes of each row lie on a straight line between the two distances above. Seen from the front, the strings turn by up to <b className="mono">{Math.max(...shape.tuners.map((t) => t.bend)).toFixed(1)}°</b> at the nut to reach their posts.</Tip>}
-                    {hd.on && hasTuners && shape && <Tip>{shape.tuners.length} holes, right through the headstock and square to its face. {shape.tuners.some((t) => t.gap < 0) ? <b>A hole breaks out of the outline.</b> : <>The hole nearest the edge has <b className="mono">{fmtWithUnit(Math.min(...shape.tuners.map((t) => t.gap)), u)}</b> of wood outside it.</>} Drag a hole on the drawing: the first moves the whole row, any other changes the spacing. They are in the 3D view and in the headstock’s own vector file with the CNC files (Export). They are not in the 3D model of the neck.</Tip>}
-        </Group>}
+        {hd.on && <CurvesPanel design={design} g={g} sel={sel} setSel={setSel} change={change} home="head" />}
       </>
     ),
     bridge: () => (
@@ -507,7 +521,8 @@ export default function Panels({ step, tab, go, onSaveCnc, design, g, sel, setSe
 
               {bd.on && <Row label="Channel width" htmlFor="bind-w" basis={size}><Len id="bind-w" units={u} value={bd.width} min={0.5} max={10} onChange={(v) => setB({ width: v })} /></Row>}
               {bd.on && <Row label="Channel depth" htmlFor="bind-d" basis={size}><Len id="bind-d" units={u} value={bd.depth} min={0.5} max={design.body.thickness - 3} onChange={(v) => setB({ depth: v })} /></Row>}
-              <Tip>A square ledge all the way around the top, set in from the body outline by its width. It is in the 3D view, the 3D model and the CNC vectors.</Tip>
+              {bd.on && <Row label="Shown as" wide htmlFor="bind-m"><select id="bind-m" value={bd.material || 'cream'} onChange={(e) => setB({ material: e.target.value })}>{BINDING_MATERIALS.map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></Row>}
+              <Tip>A square ledge all the way around the top, set in from the body outline by its width. The binding is drawn in it on the drawing and in the 3D picture. The files (3D model, CNC vectors) have the channel only.</Tip>
               {bd.on && <p className="note">Not on the routing templates.</p>}
               </Group>
               {(() => {
@@ -517,27 +532,30 @@ export default function Panels({ step, tab, go, onSaveCnc, design, g, sel, setSe
                 const strip = <Basis kind="assumed" text="A starting size only. Purfling strip comes in many sizes: measure the strip you have." />;
                 const narrow = made ? made.handles.filter((h) => h.width < h.asked - 0.05).length : 0;
                 const shallow = made ? made.handles.filter((h) => h.depth < h.askedDepth - 0.05).length : 0;
-                // the outline point whose diamond is picked on the drawing
-                const j = sel && sel.kind === 'edgebevel' && eb.on ? storedIndex(design.outline, sel.i) : -1;
-                const node = j >= 0 ? design.outline.nodes[j] : null;
-                const setNode = (patch) => change((d) => ({ ...d, outline: { ...d.outline, nodes: d.outline.nodes.map((q, k) => (k === j ? { ...q, ...patch } : q)) } }));
-                const clear = (q) => { const { bw, bd: depthHere, ...rest } = q; return rest; };
+                // the point of the inner line that is picked on the drawing
+                const picked = !!(sel && sel.of === 'bevel' && made), line = picked ? eb.line || drawnLine(design, made) : null, j = line && sel.kind === 'node' && sel.i < line.nodes.length ? sel.i : -1, node = j >= 0 ? line.nodes[j] : null;
+                const setNode = (fn) => change((d) => { const e = d.body.edgeBevel, l = e.line || line; return { ...d, body: { ...d.body, edgeBevel: { ...e, line: { ...l, nodes: l.nodes.map((q, k) => (k === j ? fn(q) : q)) } } } }; });
+                const edgeAt = node ? distToPoly(node, g.outline) : null, off = node ? (node.seat ? 0 : edgeAt.d) : 0;
+                // a width typed for a point moves it straight in from the nearest place on the body's edge
+                const setOff = (v) => setNode((q) => { const { seat, ...rest } = q, at = distToPoly(q, g.outline); let nx = q.x - at.x, ny = q.y - at.y, l = Math.hypot(nx, ny); if (l < 0.2) { const a = g.outline[at.i], b = g.outline[(at.i + 1) % g.outline.length], m = Math.hypot(b.x - a.x, b.y - a.y) || 1; nx = -(b.y - a.y) / m; ny = (b.x - a.x) / m; l = 1; if (!pointInPoly({ x: at.x + nx, y: at.y + ny }, g.outline)) { nx = -nx; ny = -ny; } } const mid = line.symmetric && (j === 0 || j === line.nodes.length - 1); return v < 0.05 ? { ...rest, x: at.x, y: at.y, seat: true } : { ...rest, x: mid ? 0 : at.x + (nx / l) * v, y: at.y + (ny / l) * v }; });
+                const varied = !!eb.line || design.outline.nodes.some((q) => q.bw !== undefined || q.bd !== undefined), clear = (q) => { const { bw, bd: depthHere, ...rest } = q; return rest; };
                 return (
-                  <Group id="cont-bevel" title="Bevel around the top edge" check={{ checked: eb.on, onChange: (v) => setE({ on: v }) }}>
-                <Tip>A bevel carved around the top, whose width and depth you can change at every point of the outline.</Tip>
-                    {eb.on && <Row label="Width" htmlFor="eb-width" basis={start}><Len id="eb-width" units={u} value={eb.width} min={0} max={150} onChange={(v) => setE({ width: v })} /></Row>}
+                  <Group id="cont-bevel" title="Bevel around the top edge" check={{ checked: eb.on, onChange: (v) => { setE({ on: v }); setSel(v ? { kind: 'outline', of: 'bevel' } : null); } }}>
+                <Tip>A bevel carved around the top, from an inner line down to the body’s edge. You can reshape that line like any outline.</Tip>
+                    {eb.on && !eb.line && <Row label="Width" htmlFor="eb-width" basis={start}><Len id="eb-width" units={u} value={eb.width} min={0} max={150} onChange={(v) => setE({ width: v })} /></Row>}
                     {eb.on && <Row label="Depth at the body edge" htmlFor="eb-drop" basis={start}><Len id="eb-drop" units={u} value={eb.drop} min={0} max={design.body.thickness - 3} onChange={(v) => setE({ drop: v })} /></Row>}
                     {eb.on && <Row label="How far the bevel is rolled" htmlFor="eb-roll"><Num id="eb-roll" value={Math.round((eb.roll || 0) * 100)} min={0} max={100} step={5} suffix="%" onChange={(v) => setE({ roll: v / 100 })} /></Row>}
-                    {eb.on && <Tip>A bevel from an inner line on the top down to the body edge. The width and depth above apply all the way around until you change a point: every point of the outline has a brass diamond on the inner line. Drag a diamond to set how wide the bevel is there, or click it to give that point its own width and depth below. Add a point to the outline to get another diamond.</Tip>}
-                    {eb.on && <Tip><b>To make the bevel taper to nothing</b>, drag a diamond onto the outline or set that point’s width to 0. The bevel then narrows to a point there, from full size at the points either side. <b>Rolled 0%</b> the bevel is flat. <b>100%</b> it is a smooth curve that leaves the top almost level (at a tenth of the flat bevel’s slope, so there is the faintest crease) and steepens toward the edge.</Tip>}
+                    {eb.on && <div className="addrow"><button className={'btn small' + (picked ? ' on' : '')} data-k="bevel-line" onClick={() => setSel(picked ? null : { kind: 'outline', of: 'bevel' })}>{picked ? 'Done with the inner line' : 'Reshape the inner line'}</button>{varied && <button className="btn small" onClick={() => { change((d) => ({ ...d, outline: { ...d.outline, nodes: d.outline.nodes.map(clear) }, body: { ...d.body, edgeBevel: { ...d.body.edgeBevel, line: null } } })); setSel({ kind: 'outline', of: 'bevel' }); }}>One width all the way around</button>}</div>}
                     {node && (
                       <div className="card sel" data-k="eb-point">
-                        <Row label="This point: width" htmlFor="eb-pt-w"><Len id="eb-pt-w" units={u} value={node.bw !== undefined ? node.bw : eb.width} min={0} max={150} onChange={(v) => setNode({ bw: v })} /></Row>
-                        <Row label="This point: depth at the edge" htmlFor="eb-pt-d"><Len id="eb-pt-d" units={u} value={node.bd !== undefined ? node.bd : eb.drop} min={0} max={design.body.thickness - 3} onChange={(v) => setNode({ bd: v })} /></Row>
-                        <Row label=""><button className="btn small" onClick={() => change((d) => ({ ...d, outline: { ...d.outline, nodes: d.outline.nodes.map((q, k) => (k === j ? clear(q) : q)) } }))}>Use the general sizes at this point</button></Row>
+                        <Row label="This point: in from the edge" htmlFor="eb-pt-w"><Len id="eb-pt-w" units={u} value={off} min={0} max={200} onChange={setOff} /></Row>
+                        <Row label="This point: depth at the edge" htmlFor="eb-pt-d"><Len id="eb-pt-d" units={u} value={node.bd !== undefined ? node.bd : eb.drop} min={0} max={design.body.thickness - 3} onChange={(v) => setNode((q) => ({ ...q, bd: v }))} /></Row>
+                        {node.bd !== undefined && <div className="addrow"><button className="btn small" onClick={() => setNode(clear)}>Use the general depth here</button></div>}
                       </div>
                     )}
-                    {eb.on && <Row label=""><button className="btn small" onClick={() => change((d) => ({ ...d, outline: { ...d.outline, nodes: d.outline.nodes.map(clear) } }))}>Set every point to the general sizes</button></Row>}
+                    {eb.on && <Tip>Click the brown line on the drawing and it takes points and handles like the body’s outline: drag them, double-click the line to add a point, make a point Smooth or a Corner, or delete it. Points settle onto drafting curves too. Each point can have its own depth at the body’s edge, blended smoothly to the next.</Tip>}
+                    {eb.on && <Tip><b>To make the bevel taper to nothing</b>, drag a point onto the body’s edge: it stays there, and between two such neighbors there is no bevel at all. Once you have reshaped the line it stays where you put it when the body’s outline changes. <b>Rolled 0%</b> the bevel is flat. <b>100%</b> it is a smooth curve that leaves the top almost level (at a tenth of the flat bevel’s slope, so there is the faintest crease) and steepens toward the edge.</Tip>}
+                    {eb.on && made && made.lost && <p className="note" style={{ color: 'var(--torch)' }}>The line you drew folds back on itself, so it cannot be used: the bevel shown is the even one. Undo, or move the points back into order.</p>}
                     {eb.on && narrow > 0 && <p className="note">At {narrow} {narrow === 1 ? 'point' : 'points'} the bevel is held narrower than asked, because the body has no room for more there (a horn tip, a corner or a tight curve).</p>}
                     {eb.on && shallow > 0 && <p className="note">At {shallow} {shallow === 1 ? 'point' : 'points'} the depth is held to three times the width there, so the bevel is never steeper than that.</p>}
                     {eb.on && made && made.crosses && <p className="note" style={{ color: 'var(--torch)' }}>The inner line crosses itself. Make the bevel narrower where the outline turns tightly; it cannot be cut as drawn.</p>}

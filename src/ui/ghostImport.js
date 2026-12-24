@@ -46,7 +46,7 @@ export function parseDXF(text) {
       const a0 = e.t === 'ARC' ? (get(e, 50) * Math.PI) / 180 : 0;
       let a1 = e.t === 'ARC' ? (get(e, 51) * Math.PI) / 180 : Math.PI * 2;
       if (a1 <= a0) a1 += Math.PI * 2;
-      const n = Math.max(8, Math.ceil(((a1 - a0) * r) / 1.5));
+      const n = fine ? Math.max(400, Math.min(8000, Math.ceil((len * k) / 0.02))) : Math.max(8, Math.ceil(((a1 - a0) * r) / 1.5));
       const pts = [];
       for (let k = 0; k <= n; k++) pts.push({ x: cx + r * Math.cos(a0 + ((a1 - a0) * k) / n), y: cy + r * Math.sin(a0 + ((a1 - a0) * k) / n) });
       if (e.t === 'CIRCLE') pts.pop();
@@ -74,7 +74,9 @@ export function parseDXF(text) {
 
 // SVG: let the browser do the curve math. Lengths come out in CSS pixels unless the file declares
 // real units, so we read width/height + viewBox to find millimeters per user unit.
-export function parseSVG(text) {
+// A path can hold several closed lines; between them the points jump, and that is where it is cut apart.
+// `fine` samples a small drawing closely enough to keep its points and corners.
+export function parseSVG(text, fine = false) {
   const doc = new DOMParser().parseFromString(text, 'image/svg+xml');
   const root = doc.documentElement;
   if (!root || root.nodeName.toLowerCase() !== 'svg') throw new Error('not an SVG');
@@ -90,22 +92,31 @@ export function parseSVG(text) {
     const k = wmm && vb.length === 4 && vb[2] > 0 ? wmm / vb[2] : 25.4 / 96;
     const polys = [];
     live.querySelectorAll('path,polygon,polyline,rect,circle,ellipse,line').forEach((el) => {
-      if (typeof el.getTotalLength !== 'function') return;
+      if (typeof el.getTotalLength !== 'function' || el.closest('clipPath,mask,marker,pattern')) return;
       let len = 0;
       try { len = el.getTotalLength(); } catch (e) { return; }
       if (!(len > 0)) return;
       const m = el.getCTM ? el.getCTM() : null, base = live.getCTM ? live.getCTM() : null;
-      const n = Math.max(8, Math.min(4000, Math.ceil((len * k) / 0.5)));
-      const pts = [];
+      const n = fine ? Math.max(400, Math.min(8000, Math.ceil((len * k) / 0.02))) : Math.max(8, Math.min(4000, Math.ceil((len * k) / 0.5))), ds = (len * k) / n;
+      const t = m && base ? base.inverse().multiply(m) : null, F = t ? t.a * t.a + t.b * t.b + t.c * t.c + t.d * t.d : 0, det = t ? t.a * t.d - t.b * t.c : 0;
+      const grow = t ? Math.sqrt((F + Math.sqrt(Math.max(0, F * F - 4 * det * det))) / 2) : 1; // the most a transform can stretch a step
+      const runs = [];
+      let pts = null;
       for (let i = 0; i <= n; i++) {
         const p = el.getPointAtLength((len * i) / n);
         let x = p.x, y = p.y;
-        if (m && base) { const inv = base.inverse().multiply(m); const q = new DOMPoint(x, y).matrixTransform(inv); x = q.x; y = q.y; }
-        pts.push({ x: x * k, y: -y * k });
+        if (t) { const q = new DOMPoint(x, y).matrixTransform(t); x = q.x; y = q.y; }
+        const at = { x: x * k, y: -y * k }, last = pts && pts[pts.length - 1];
+        if (last && Math.hypot(at.x - last.x, at.y - last.y) > ds * grow * 1.02 + 1e-6) pts = null;
+        if (!pts) runs.push((pts = []));
+        pts.push(at);
       }
-      const closed = Math.hypot(pts[0].x - pts[n].x, pts[0].y - pts[n].y) < 0.05;
-      if (closed) pts.pop();
-      polys.push({ pts, closed });
+      for (const run of runs) {
+        if (run.length < 2) continue;
+        const closed = Math.hypot(run[0].x - run[run.length - 1].x, run[0].y - run[run.length - 1].y) < Math.max(0.05, runs.length > 1 ? ds * grow * 2.1 : 0);
+        if (closed && runs.length === 1) run.pop();
+        polys.push({ pts: run, closed });
+      }
     });
     return { polys, units: wmm ? 'declared' : 'px' };
   } finally { holder.remove(); }

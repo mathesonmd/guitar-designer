@@ -15,6 +15,8 @@
 //   touch     where that string meets the post: { x, v }
 //   bend      degrees the string turns, seen from the front, at the nut (0 when the post is lined up)
 //   gap       wood left between the hole and the nearest place on the headstock's edge (negative: it breaks out)
+import { HEADSTOCK_SHAPES } from '../data/headstocks.js';
+import { TUNER_START, TUNER_LAYOUTS, HEADSTOCK_OUTLINE_START } from '../data/neckprofiles.js';
 import { distToPoly, pointInPoly } from '../core/poly.js';
 
 const num = (v, lo, hi, d) => (Number.isFinite(+v) && v !== null && v !== '' ? Math.max(lo, Math.min(hi, +v)) : d);
@@ -84,4 +86,47 @@ export function inlineOutline(tuners, nutWidth, edge) {
   const out = nodes.map((n) => ({ ...n, x: r(n.x), y: r(n.y), ix: r(n.ix), iy: r(n.iy), ox: r(n.ox), oy: r(n.oy) }));
   // (the outline is stored from the bass corner of the nut round to the treble one)
   return { open: true, nodes: s > 0 ? out : out.reverse().map((n) => ({ ...n, ix: n.ox, iy: n.oy, ox: n.ix, oy: n.iy })) };
+}
+
+// One of the starting shapes (data/headstocks.js) drawn around these tuner holes, ready to store.
+export function shapedHeadstock(shape, tuners, nutWidth, edge) {
+  const hw = nutWidth / 2, r = (v) => Math.round(v * 100) / 100;
+  const turn = (nodes) => nodes.slice().reverse().map((n) => ({ ...n, x: -n.x, ix: -n.ox, iy: n.oy, ox: -n.ix, oy: n.iy }));
+  let nodes;
+  if (shape.half) {
+    // drawn as the bass half, then mirrored; the middle point belongs to both halves
+    const half = shape.half(hw), mid = half[half.length - 1];
+    nodes = [...half.slice(0, -1), { ...mid, ox: -mid.ix, oy: mid.iy }, ...turn(half.slice(0, -1))];
+  } else {
+    if (tuners.length !== 6) return null;
+    const s = tuners[0].side === 'treble' ? -1 : 1, A = { x: s * tuners[0].x, y: tuners[0].v }, B = { x: s * tuners[5].x, y: tuners[5].v }, L = Math.hypot(B.x - A.x, B.y - A.y), u = { x: (B.x - A.x) / L, y: (B.y - A.y) / L };
+    nodes = shape.draw({ A, B, u, out: { x: -u.y, y: u.x }, tilt: (Math.atan2(u.y, u.x) * 180) / Math.PI }, hw, edge);
+    if (s < 0) nodes = turn(nodes);
+  }
+  return { open: true, nodes: nodes.map((n) => ({ x: r(n.x), y: r(n.y), ix: r(n.ix), iy: r(n.iy), ox: r(n.ox), oy: r(n.oy), k: n.k })) };
+}
+
+// The headstock's outline and its tuners go together. While the outline is still a starting shape nobody has
+// reshaped, a change to the tuners draws it again around them; once a point has been moved it is left alone.
+// `strings` are the guitar's (their lines set where lined-up holes go).
+const holesOf = (head, strings) => buildTuners(head.tuners, { strings, cos: head.kind === 'flat' ? 1 : Math.cos((head.angle * Math.PI) / 180), poly: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }], length: 400 });
+const draws = (head, key, strings, nutWidth) => { const s = HEADSTOCK_SHAPES[key]; return s ? shapedHeadstock(s, holesOf(head, strings), nutWidth, (head.tuners || {}).edge || 13) : null; };
+const alike = (a, b) => !!a && !!b && a.length === b.length && a.every((n, i) => ['x', 'y', 'ix', 'iy', 'ox', 'oy'].every((k) => ((i === 0 || i === a.length - 1) && k === 'x') || Math.abs(n[k] - b[i][k]) < 0.02) && n.k === b[i].k);
+export function untouchedShape(head, strings, nutWidth) {
+  if (alike(head.outline.nodes, HEADSTOCK_OUTLINE_START)) return 'rounded';
+  const o = draws(head, head.shape, strings, nutWidth);
+  return o && alike(head.outline.nodes, o.nodes) ? head.shape : null;
+}
+export function changeTuners(head, patch, strings, nutWidth) {
+  const was = untouchedShape(head, strings, nutWidth), next = { ...head, tuners: { ...TUNER_START, ...(head.tuners || {}), ...patch } }, layout = String(next.tuners.layout);
+  if (!was || layout === 'none') return next;
+  const key = HEADSTOCK_SHAPES[was].layout === layout ? was : Object.keys(HEADSTOCK_SHAPES).find((k) => HEADSTOCK_SHAPES[k].layout === layout);
+  return pickShape(next, key, strings, nutWidth, true);
+}
+// Give the headstock one of the starting shapes, with the tuners it is drawn for unless `keep` says they are set.
+export function pickShape(head, key, strings, nutWidth, keep = false) {
+  const s = HEADSTOCK_SHAPES[key], tu = { ...TUNER_START, ...(head.tuners || {}) };
+  const tuners = keep || String(tu.layout) === s.layout ? tu : { ...tu, layout: s.layout, align: undefined, ...TUNER_LAYOUTS[s.layout], ...(s.tuners || {}) };
+  const next = { ...head, tuners, shape: key };
+  return { ...next, outline: draws(next, key, strings, nutWidth) || head.outline };
 }

@@ -8,7 +8,8 @@
 // scale, frets and width, the nut, the strings' spacing, `design.fretboard`) is worked out from them each
 // time one changes: applyBoard. The other way round, a change to the neck is turned into the settings that
 // give it: changeNeck. So there is one fretboard, whichever side it is changed from.
-import { computeDesign, toBuildFile, DEFAULTS, LENGTH_FIELDS, UNIT_PER_IN, STRING_SETS, PRESETS } from './engine.js';
+import { computeDesign, DEFAULTS, LENGTH_FIELDS, UNIT_PER_IN, STRING_SETS, PRESETS } from './engine.js';
+import { boardBuildFile, cleanArt } from './inlays.js';
 import { applyFretboardFile, fretboardFromFile } from '../model/fretboard.js';
 import { applyNeckPreset, seatOnPocket } from '../model/design.js';
 import { NECK_PRESETS } from '../data/necks.js';
@@ -19,7 +20,7 @@ const r6 = (v) => Math.round(v * 1e6) / 1e6;
 const CHOICES = {
   units: ['in', 'mm', 'cm'], scaleMode: ['single', 'multi'], fretMethod: ['et', 'rule18', 'constant'], handed: ['right', 'left'],
   nutAdjustBy: ['outer', 'center', 'edge'], bridgeAdjustBy: ['outer', 'center', 'edge'], nutMount: ['flush', 'shelf'], slotEnds: ['radiused', 'square'],
-  fretStyle: ['line', 'slot', 'wire'], bridge: ['none', 'strat6', 'strat2', 'tom', 'hardtail', 'custom'], inlayStyle: ['none', 'dots', 'blocks', 'trapezoids'],
+  fretStyle: ['line', 'slot', 'wire'], bridge: ['none', 'strat6', 'strat2', 'tom', 'hardtail', 'custom'], inlayStyle: ['none', 'dots', 'blocks', 'trapezoids', 'custom'],
   inlayDotAlign: ['center', 'bass', 'treble', 'split'], cadAlign: ['match', 'legacy'], exportOrigin: ['nut', 'corner', 'design'], exportScope: ['board', 'full'],
 };
 const LIMITS = { numStrings: [1, 18], numFrets: [1, 48], neckJoinFret: [1, 48], perpDistance: [0, 1], scallopFrom: [1, 48], scallopTo: [1, 48], fretConstant: [2, 100] };
@@ -43,6 +44,9 @@ export function cleanBoard(raw) {
   // files from before the two edges had their own margins carry one for both
   if (typeof raw.overhang === 'number') for (const k of ['overhangBass', 'overhangTreble']) if (typeof raw[k] !== 'number') p[k] = raw.overhang;
   if (!CHOICES.scaleMode.includes(raw.scaleMode)) p.scaleMode = Math.abs(p.scaleBass - p.scaleTreble) > 1e-6 ? 'multi' : 'single';
+  // the settings of this app's own inlays (inlays.js) are there only when used, so other files stay as the standalone page writes them
+  if (raw.inlayTrapFlip === true) p.inlayTrapFlip = true; else delete p.inlayTrapFlip;
+  const art = cleanArt(raw.inlayArt); if (art) p.inlayArt = art; else delete p.inlayArt;
   return p;
 }
 
@@ -76,7 +80,7 @@ export const PRESET_NAMES = Object.keys(PRESETS);
 // ... of which these can go on a guitar here: six strings, one scale
 export const GUITAR_PRESETS = PRESET_NAMES.filter((k) => PRESETS[k].numStrings === 6 && PRESETS[k].scaleBass === PRESETS[k].scaleTreble);
 
-export const buildFile = (p) => toBuildFile(p, computeDesign(p));
+export const buildFile = (p) => boardBuildFile(p);
 // Why this fretboard cannot go on a guitar here, or null when it can.
 export function whyNotOnGuitar(p) {
   if (p.numStrings !== 6) return `It has ${p.numStrings} strings, and the guitars here have six.`;

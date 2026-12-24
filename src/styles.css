@@ -148,7 +148,8 @@ select{cursor:pointer;max-width:100%;min-width:0;text-overflow:ellipsis}
 .panel .row.solo .check input:checked,.check.switch input:checked{background:var(--blue)}
 .panel .row.solo .check input:checked::after,.check.switch input:checked::after{transform:translateX(12px)}
 .note{color:var(--muted);font-size:12.5px;margin:6px 0 2px}
-.note b{color:var(--text);font-weight:600}
+.note b{color:var(--text);font-weight:600} .note.warn{color:var(--torch)}
+.inlaylist{margin:8px 0} .inlayrow{display:grid;grid-template-columns:52px 34px minmax(0,1fr) auto;gap:8px;align-items:center;margin:4px 0;font-size:13px} .inlayrow svg{display:block}
 input[type=range]{accent-color:var(--blue);width:110px}
 .facts{border:1px solid var(--edge);border-radius:9px;padding:7px 11px;margin:9px 0 3px;font-size:12.5px}
 .facts .ft{font-weight:500;margin-bottom:2px}

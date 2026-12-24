@@ -654,34 +654,35 @@ await step('the belly cut is sized with three squares, and the arm bevel can be 
   return `length ${b0.len.toFixed(0)} → ${b1.len.toFixed(0)} mm, reach ${b1.reach.toFixed(0)} → ${b2.reach.toFixed(0)} mm, turned ${(b4.angle * 180 / Math.PI).toFixed(0)}° then undone; smooth STEP ${(fs.statSync(smooth).size / 1024).toFixed(0)} KB`;
 });
 
-await step('a bevel around the top edge: drag a diamond for width, give a point its own depth, taper to nothing, roll it, add purfling', async () => {
+await step('a bevel around the top edge: its inner line has points, handles and corners like any outline, runs out to nothing at the edge, rolls, and takes purfling', async () => {
   await tab('Drawing'); await settle(400); await openSec('body');
-  const n0 = (await state()).outline;
-  await page.locator('section[data-sec="body"] label.check:has-text("Bevel around the top edge") input').check();
-  await setField('#eb-width', '15 mm'); await setField('#eb-drop', '6 mm');
-  await settle(600);
-  const count = await page.locator('.stage [data-k="edgebevel"]').count();
-  assert(count === (n0.symmetric ? 2 * (n0.nodes.length - 1) : n0.nodes.length), `one diamond for each point of the outline (${count})`);
-  assert(await page.locator('.stage [data-k="edgeline"]').count() === 1, 'the inner line is drawn');
+  await page.locator('section[data-sec="body"] label.check:has-text("Bevel around the top edge") input').check(); await settle(500);
+  await setField('#eb-width', '15 mm'); await setField('#eb-drop', '6 mm'); await settle(600);
+  const O = (await state()).outline.nodes, lineOf = async () => (await state()).body.edgeBevel.line, dots = page.locator('.stage [data-k="node"]');
+  assert(await page.locator('.stage [data-k="edgeline"]').count() === 1 && await dots.count() === O.length && !(await lineOf()), `the line shows a point beside each of the outline’s ${O.length}`);
   assert(/binding channel is left out while this bevel is on/.test(await says('body')), 'the panel says what the bevel replaces');
-  // drag the diamond of the lowest outline point 20 mm farther into the body
-  const nodes = n0.nodes, low = nodes.reduce((b, q, k) => (q.y < nodes[b].y ? k : b), 0);
-  const bb = await page.locator(`.stage [data-k="edgebevel"][data-i="${low}"]`).boundingBox();
-  const v = await view(), px = bb.x + bb.width / 2, py = bb.y + bb.height / 2;
-  await page.mouse.move(px, py); await page.mouse.down();
-  for (let k = 1; k <= 6; k++) await page.mouse.move(px, py - (20 * v.s * k) / 6);
-  await page.mouse.up();
-  const s1 = await state();
-  near(s1.outline.nodes[low].bw, 35, 1.5, 'that point is now 15 + 20 mm wide');
-  assert(s1.outline.nodes.filter((q) => q.bw !== undefined).length === 1, 'only that point was changed');
-  // the picked diamond's own width and depth can be typed, and a width of 0 tapers the bevel to nothing there
-  assert(await page.locator(`.stage [data-k="edgebevel"][data-picked="1"]`).count() === 1, 'the dragged diamond is picked');
-  await setField('#eb-pt-d', '10 mm');
-  const other = (low + 3) % nodes.length;
-  await page.locator(`.stage [data-k="edgebevel"][data-i="${other}"]`).click();
-  await setField('#eb-pt-w', '0');
-  const s1b = await state();
-  assert(Math.abs(s1b.outline.nodes[low].bd - 10) < 1e-6 && s1b.outline.nodes[other].bw === 0, `depth at one point and zero width at another are stored (${s1b.outline.nodes[low].bd}, ${s1b.outline.nodes[other].bw}; picked ${await page.locator('.stage [data-k="edgebevel"][data-picked="1"]').count()})`);
+  // drag the lowest point 20 mm farther into the body
+  const low = O.reduce((q, n, k) => (n.y < O[q].y ? k : q), 0), v = await view();
+  const pull = async (loc, dx, dy, opt) => { const c = await loc.boundingBox(), x = c.x + c.width / 2, y = c.y + c.height / 2; await page.mouse.move(x, y); await page.mouse.down(); for (let k = 1; k <= 6; k++) await page.mouse.move(x + (dx * k) / 6, y + (dy * k) / 6); await page.mouse.up(); await settle(300); };
+  const lowDot = page.locator(`.stage [data-k="node"][data-i="${low}"]`);
+  await pull(lowDot, 0, -20 * v.s);
+  const l1 = await lineOf(); near(l1.nodes[low].y - O[low].y, 35, 1.5, 'the point is 15 + 20 mm in');
+  assert(l1.nodes.length === O.length && JSON.stringify((await state()).outline.nodes) === JSON.stringify(O), 'the body’s own outline has not moved');
+  near(parseFloat(await page.locator('#eb-pt-w').inputValue()) * ((await state()).units === 'mm' ? 1 : 25.4), 35, 2, 'and the panel gives its distance from the edge');
+  // corner, handle, smooth
+  await page.click('[data-k="pointbar"] button:text-is("Corner")'); await settle(200); assert((await lineOf()).nodes[low].k === 'c', 'a corner');
+  await pull(page.locator('.stage [data-k="hout"]').first(), 25, 30); const c1 = (await lineOf()).nodes[low]; assert(Math.abs(c1.ox * c1.iy - c1.oy * c1.ix) > 1, 'its two handles go their own ways');
+  await page.click('[data-k="pointbar"] button:text-is("Smooth")'); await settle(200); const c2 = (await lineOf()).nodes[low]; assert(Math.abs(c2.ox * c2.iy - c2.oy * c2.ix) < 0.01, 'and line up again');
+  await setField('#eb-pt-d', '10 mm'); near((await lineOf()).nodes[low].bd, 10, 1e-6, 'its own depth');
+  // a point added on the line, then deleted
+  const mid = await page.evaluate((i) => { const el = document.querySelector('.stage [data-k="outline"][data-of="bevel"]'), at = [...document.querySelectorAll('.stage [data-k="node"]')].map((q) => q.getBoundingClientRect()).map((q) => ({ x: q.x + q.width / 2, y: q.y + q.height / 2 })), m = el.getScreenCTM(), L = el.getTotalLength(); let best = null; for (let s = 0; s < L; s += 3) { const q = el.getPointAtLength(s), x = q.x * m.a + m.e, y = q.y * m.d + m.f, d = Math.min(...at.map((r) => Math.hypot(r.x - x, r.y - y))); if (!best || d > best.d) best = { x, y, d }; } return best; }, low);
+  await page.mouse.dblclick(mid.x, mid.y); await settle(300); assert((await lineOf()).nodes.length === O.length + 1, 'double-click adds a point');
+  await page.click('[data-k="pointbar"] button:text-is("Delete point")'); await settle(300); assert((await lineOf()).nodes.length === O.length, 'and it can be deleted');
+  // two neighbors put on the body's edge
+  const a = (low + 2) % O.length, b = (low + 3) % O.length;
+  for (const i of [a, b]) { await page.locator(`.stage [data-k="node"][data-i="${i}"]`).click(); await settle(200); await setField('#eb-pt-w', '0'); await settle(200); }
+  const l2 = await lineOf(); assert(l2.nodes[a].seat && l2.nodes[b].seat, 'they stay on it');
+  await page.screenshot({ path: path.join(out, 'bevel-line.png') });
   await setField('#eb-roll', '100');
   await page.locator('section[data-sec="body"] label.check:has-text("Purfling channel along the inner line") input').check();
   await settle(500);
@@ -701,15 +702,15 @@ await step('a bevel around the top edge: drag a diamond for width, give a point 
   assert(fs.readFileSync(edge, 'utf8').startsWith('ISO-10303-21;'), 'a STEP file with the edge bevel saved');
   await page.keyboard.press('Escape');
   await tab('Drawing'); await openSec('body');
-  await page.locator('section[data-sec="body"] button:has-text("Set every point to the general sizes")').click();
+  await page.locator('section[data-sec="body"] button:has-text("One width all the way around")').click();
   // (the save to the browser's storage can lag behind a heavy 3D save, so wait for it instead of a fixed pause)
   let s2 = await state();
-  for (let i = 0; i < 8 && !s2.outline.nodes.every((q) => q.bw === undefined && q.bd === undefined); i++) s2 = await state();
-  assert(s2.outline.nodes.every((q) => q.bw === undefined && q.bd === undefined), 'every point is back to the general sizes');
+  for (let i = 0; i < 8 && s2.body.edgeBevel.line; i++) s2 = await state();
+  assert(!s2.body.edgeBevel.line, 'back to one width');
   await setField('#eb-roll', '0');
   await page.locator('section[data-sec="body"] label.check:has-text("Purfling channel along the inner line") input').uncheck();
   await page.locator('section[data-sec="body"] label.check:has-text("Bevel around the top edge") input').uncheck();
-  return `${count} diamonds; one dragged to ${s1.outline.nodes[low].bw.toFixed(1)} mm; STEP ${(fs.statSync(edge).size / 1024).toFixed(0)} KB`;
+  return `STEP ${(fs.statSync(edge).size / 1024).toFixed(0)} KB`;
 });
 
 await step('the neck: a back from a thickness profile, a headstock redrawn on the drawing, and a 3D model that sits in the pocket', async () => {
