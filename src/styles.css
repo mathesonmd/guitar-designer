@@ -199,6 +199,8 @@ svg.draw{display:block;width:100%;height:100%;cursor:default;touch-action:none;u
 .hintline > span{background:rgba(255,255,255,.86);border-radius:6px;padding:2px 7px;margin-left:-7px}
 .hintline > span:first-child{overflow:hidden;text-overflow:ellipsis}
 .float{position:absolute;z-index:7;background:var(--paper);border:1px solid var(--edge);border-radius:10px;padding:5px;display:flex;gap:5px;align-items:center;box-shadow:0 6px 18px rgba(25,35,50,.14)}
+.pointbar .grip{display:grid;place-items:center;align-self:stretch;width:20px;margin:-5px -5px -5px 0;border:0;border-left:1px solid var(--edge);border-radius:0 9px 9px 0;background:var(--well);color:var(--muted);cursor:grab;touch-action:none;padding:0}
+.pointbar .grip:hover{color:var(--text)} .pointbar .grip.held{cursor:grabbing;color:var(--text)}
 .toast{position:absolute;left:50%;top:14px;transform:translateX(-50%);z-index:20;background:#27303a;color:#fff;border-radius:9px;padding:9px 14px;box-shadow:0 8px 22px rgba(25,35,50,.25);max-width:min(520px,calc(100% - 28px))}
 .viewopts{position:absolute;right:12px;top:12px;z-index:6;display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;align-items:center}
 

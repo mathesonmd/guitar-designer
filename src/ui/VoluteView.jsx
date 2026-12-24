@@ -2,6 +2,7 @@ import React, { useRef, useState, useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { useSize, Seg } from './widgets.jsx';
 import { attachOrbit, clampPole } from './orbit.js';
+import PointBar from './PointBar.jsx';
 import { fmtWithUnit } from '../core/units.js';
 import { neckTriangles } from '../model/neckmesh.js';
 import { backUnder } from '../model/truss.js';
@@ -143,6 +144,8 @@ export default function VoluteView({ design, g, sel, setSel, edit, begin, commit
     handles.push({ key, i, p, on, own: pick === i && (i === 0 || pickKey === key), ridge: facing(p.a, p.s, key) && seen(c), tip: seen(tip), ramp: p.out > 0 || i === 0 ? facing(p.a, p.s - p.ramp, key) && seen(at(p.a, p.s - p.ramp, key)) : null, cove: p.out > 0 || i === 0 ? facing(p.a, p.s + p.cove, key) && seen(at(p.a, p.s + p.cove, key)) : null });
   });
   const cur = ridge ? ridgePoints(ridge, pickKey)[pick] : null, count = ridge ? ridgePoints(ridge, pickKey).length : 0, liftShows = Math.hypot(...flat([0, 0, -1])) > 0.25 * k;
+  const own = handles.find((h) => h.own), barAt = own && own.ridge ? { x: own.ridge[0], y: own.ridge[1] } : { x: size.w / 2, y: size.h };
+  const barLines = ridge ? ['l', 'r'].flatMap((key) => [(s, a) => s.s(a), (s, a) => s.s(a) - (s.out(a) > 0.02 ? s.ramp(a) : 0), (s, a) => s.s(a) + (s.out(a) > 0.02 ? s.cove(a) : 0)].map((place) => Array.from({ length: 19 }, (_, i) => { const a = i / 18, q = seen(at(a, place(ridge.side[key], a), key)); return { x: q[0], y: q[1] }; }))) : [];
   const nut = [0, 1].map((i) => seen([(i ? 1 : -1) * (neck.halfAt(g.nutY) + 5), g.nutY, neck.top]));
   return (
     <div ref={wrap} data-k="voluteview" style={{ position: 'absolute', inset: 0, touchAction: 'none', userSelect: 'none', WebkitUserSelect: 'none', cursor: 'grab' }} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
@@ -176,11 +179,11 @@ export default function VoluteView({ design, g, sel, setSel, edit, begin, commit
         <div className="seg" role="group" aria-label="Zoom"><button type="button" aria-label="Closer" onClick={() => zoom(0.8)}>+</button><button type="button" aria-label="Farther" onClick={() => zoom(1.25)}>−</button></div>
       </div>
       {ridge && (
-        <div className="float" data-k="pointbar" style={{ left: 12, bottom: 38 }}>
+        <PointBar wrap={wrap} size={size} point={`${pickKey}:${pick}`} at={barAt} lines={barLines} points={handles.flatMap((h) => [h.ridge, h.ridge && liftShows && h.tip, h.ramp, h.cove]).filter(Boolean).map(([x, y]) => ({ x, y }))}>
           <span className="mono" style={{ fontSize: 11, padding: '0 4px', whiteSpace: 'nowrap' }}>{ridgePointName(pick, count)}{ridge.treble && pick ? (pickKey === 'l' ? ', bass side' : ', treble side') : ''}: {L(Math.abs(cur.s))} {cur.s < 0 ? 'behind' : 'past'} the nut, {L(cur.out)} high</span>
           <button type="button" className="btn small" disabled={count >= 8} onClick={() => { const r = addRidgePoint(raw, ridge, pickKey, pick); if (r) { doChange(r.ridge); choose(r.index, pickKey); } }}>Add a point beside it</button>
           {pick > 0 && pick < count - 1 && <button type="button" className="btn small" onClick={() => { doChange(removeRidgePoint(raw, ridge, pickKey, pick)); choose(pick - 1, pickKey); }}>Delete point</button>}
-        </div>
+        </PointBar>
       )}
       <div className="hintline"><span>{ridge ? <><b style={{ color: RIDGE }}>●</b> ridge · <b>△</b> its height · <b style={{ color: RAMP }}>●</b> foot of the ramp · <b style={{ color: COVE }}>●</b> end of the cove</> : 'The numbers on the left shape this one'}</span><span>Drag to turn · right-drag or Shift-drag to slide · scroll to zoom</span></div>
     </div>

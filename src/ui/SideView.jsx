@@ -1,5 +1,6 @@
 import React, { useRef, useState, useEffect } from 'react';
 import { useSize } from './widgets.jsx';
+import PointBar from './PointBar.jsx';
 import { fmtWithUnit } from '../core/units.js';
 import { dragHandle, setPointKind, autoHandles, stored } from './lineEdit.js';
 
@@ -130,9 +131,8 @@ export default function SideView({ design, g, setSel, edit, begin, commit }) {
           <button type="button" className={tall === 3 ? 'on' : ''} onClick={() => setTall(3)}>Height ×3</button>
         </div>
       </div>
-      {sel && !drag.current && (
-        /* kept well clear of the point: below one in the upper half of the view, above one in the lower half */
-        <div className="float" data-k="pointbar" style={{ left: Math.max(8, Math.min(size.w - 470, sx - 200)), top: sy < size.h / 2 ? Math.min(size.h - 50, sy + 96) : Math.max(8, sy - 136) }}>
+      {sel && (
+        <PointBar wrap={wrap} size={size} point={pick} at={{ x: sx, y: sy }} lines={[crown.map((p) => ({ x: X(p[0]), y: Y(p[1]) }))]} points={[...pts.map(spot), ...['hi', 'ho'].filter((w) => side.used[pick][w]).map((w) => tipOf(pick, w))].map((c) => ({ x: X(c[0]), y: Y(c[1]) }))} others={[face.map((p) => ({ x: X(p[0]), y: Y(p[1]) }))]}>
           <span className="mono" style={{ fontSize: 11, padding: '0 4px', whiteSpace: 'nowrap' }}>{fmtWithUnit(Math.abs(sel.s), u)} {sel.s < 0 ? 'behind' : 'past'} the nut{fixedOut(pick) ? '' : `, ${sel.out < 0 ? 'in' : 'out'} ${fmtWithUnit(Math.abs(sel.out), u)}`}</span>
           {!fixedOut(pick) && <div className="seg" role="group" aria-label="Point type">
             <button type="button" className={sel.k === 's' ? 'on' : ''} onClick={() => setKind(pick, 's')}>Smooth</button>
@@ -140,7 +140,7 @@ export default function SideView({ design, g, setSel, edit, begin, commit }) {
           </div>}
           {(sel.hi || sel.ho) && <button type="button" className="btn small" onClick={() => auto(pick)}>Automatic handles</button>}
           {pick > 0 && pick < last && pts.length > 2 && <button type="button" className="btn small" onClick={() => remove(pick)}>Delete point</button>}
-        </div>
+        </PointBar>
       )}
       <div className="hintline"><span>Drag a point, or the handles of the selected point · double-click the line to add one</span><span>Dashed: no volute</span></div>
     </div>

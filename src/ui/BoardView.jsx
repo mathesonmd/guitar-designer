@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Menu, memory } from './widgets.jsx';
 import { bridgeGeom, sideViewGeom, gaugesFor, BINDING_COLORS, VIEW_PRESETS, UNIT_PER_IN } from '../fretboard/engine.js';
 import { inlaysOf } from '../fretboard/inlays.js';
+import { endOf, endPoints } from '../fretboard/ends.js';
 
 // The fretboard by itself, close up: the standalone Fretboard Designer's drawing. The nut is at the top, the
 // bass side on the left (for a right-handed one). `p` and `d` are in the unit on screen.
@@ -23,6 +24,7 @@ export default function BoardView({ p, d, set, table = true, onClose }) {
   useEffect(() => { setOwn(null); }, [p.units]);
 
   const bg = useMemo(() => bridgeGeom(d, p), [d, p]), ig = useMemo(() => inlaysOf(d, p), [d, p]), sv = useMemo(() => (show.sideprofile ? sideViewGeom(d, p, ig) : null), [d, p, ig, show.sideprofile]);
+  const end = useMemo(() => endOf(d, p), [d, p]);
   const bb = d.info.bbox, pad = Math.max(bb.w, bb.h) * 0.05, ex = sv ? sv.reach * 1.3 : 0;
   const view = own || { x: bb.x - pad - ex, y: bb.y - pad, w: bb.w + 2 * (pad + ex), h: bb.h + 2 * pad };
   const live = useRef(null); live.current = view;
@@ -55,8 +57,8 @@ export default function BoardView({ p, d, set, table = true, onClose }) {
       <div className="bvdraw">
         <svg ref={svg} className="draw" viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`} preserveAspectRatio="xMidYMid meet" style={{ cursor: 'grab' }} role="img" aria-label="The fretboard, seen from the front"
           onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onDoubleClick={() => setOwn(null)}>
-          <polygon data-k="fb-outline" points={pts(d.outline)} fill="var(--board)" stroke="var(--text)" strokeWidth="1.5" strokeLinejoin="round" {...NS} />
-          {show.binding && p.bindingCompensate && p.bindingWidth > 0 && (() => { const [TL, TR, BR, BL] = d.outline, w = times(unit(minus(TR, TL)), p.bindingWidth); return [[TL, BL, minus(BL, w), minus(TL, w)], [TR, BR, plus(BR, w), plus(TR, w)]].map((q, i) => <polygon key={'bind' + i} data-k="fb-binding" points={pts(q)} fill={BINDING_COLORS[p.bindingMaterial]} stroke="var(--text)" strokeWidth="1" {...NS} />); })()}
+          <polygon data-k="fb-outline" points={pts(end ? [d.outline[0], d.outline[1], ...endPoints(end.wood, p).reverse()] : d.outline)} fill="var(--board)" stroke="var(--text)" strokeWidth="1.5" strokeLinejoin="round" {...NS} />
+          {show.binding && p.bindingCompensate && p.bindingWidth > 0 && (() => { if (end) return end.strips.map((r, i) => <polygon key={'bind' + i} data-k="fb-binding" points={pts(endPoints(r, p))} fill={BINDING_COLORS[p.bindingMaterial]} stroke="var(--text)" strokeWidth="1" {...NS} />); const [TL, TR, BR, BL] = d.outline, w = times(unit(minus(TR, TL)), p.bindingWidth); return [[TL, BL, minus(BL, w), minus(TL, w)], [TR, BR, plus(BR, w), plus(TR, w)]].map((q, i) => <polygon key={'bind' + i} data-k="fb-binding" points={pts(q)} fill={BINDING_COLORS[p.bindingMaterial]} stroke="var(--text)" strokeWidth="1" {...NS} />); })()}
           {show.scallops && d.frets.slice(0, -1).map((f, i) => { const g = d.frets[i + 1]; return f.n < p.scallopFrom || f.n >= p.scallopTo ? null : <polygon key={'sc' + i} points={pts([f.left, f.right, g.right, g.left])} fill="var(--brass)" fillOpacity={i % 2 ? 0.16 : 0.26} />; })}
           {show.inlays && ig && ig.face.map((s, i) => (s.type === 'dot' ? <circle key={'if' + i} data-k="fb-inlay" cx={s.x} cy={s.y} r={s.r} fill="var(--inlay)" stroke="var(--brass)" strokeWidth="1" {...NS} /> : i > 0 && s.fret && ig.face[i - 1].fret === s.fret ? null : <path key={'if' + i} data-k="fb-inlay" d={(s.fret ? ig.face.filter((q) => q.fret === s.fret) : [s]).map((q) => `M${pts(q.pts)}Z`).join('')} fillRule="evenodd" fill="var(--inlay)" stroke="var(--brass)" strokeWidth="1" {...NS} />))}
           {show.slots && !p.fretless && (lined ? d.frets.map((f) => line('fl' + f.n, f.left, f.right, { color: 'var(--steel)', w: 1.4, k: 'fb-fret' }))

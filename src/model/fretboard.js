@@ -61,7 +61,7 @@ export function fretboardFromFile(j) {
       binding: p.bindingCompensate ? r4(Math.max(0, num(p.bindingWidth)) * k) : 0,
       bindingMaterial: typeof p.bindingMaterial === 'string' ? p.bindingMaterial : 'cream',
       nutSpread: r4(num(p.nutSpread) * k), saddleSpread: r4(num(p.saddleSpread) * k), strings: Math.max(1, Math.round(num(p.numStrings)) || 6),
-      outline: flat(G.outline), fretLines: frets, slots,
+      outline: flat(G.outline), ...(G.end && Array.isArray(G.end.wood) && G.end.wood.length > 1 && G.end.wood.every(pt) && Array.isArray(G.end.binding) && G.end.binding.every((r) => Array.isArray(r) && r.every(pt)) ? { end: { wood: flat(G.end.wood), binding: G.end.binding.map(flat) } } : {}), fretLines: frets, slots,
       inlayStyle: INLAY_WORDS[p.inlayStyle] ? p.inlayStyle : 'none',
       dots: face.filter((s) => s && s.type === 'dot' && pt(s) && ok(s.r)).map((s) => [X(s), S(s), r4(s.r * k)]),
       blocks: face.filter((s) => s && s.type === 'poly' && Array.isArray(s.pts) && s.pts.length >= 3 && s.pts.every(pt)).map((s) => flat(s.pts)),
@@ -83,7 +83,7 @@ export function cleanFretboard(raw) {
     radiusNut: n0(raw.radiusNut), radiusTail: n0(raw.radiusTail), thickness: n0(raw.thickness), binding: Math.max(0, n0(raw.binding)),
     bindingMaterial: typeof raw.bindingMaterial === 'string' ? raw.bindingMaterial : 'cream',
     nutSpread: n0(raw.nutSpread), saddleSpread: n0(raw.saddleSpread), strings: Math.max(1, Math.round(n0(raw.strings)) || 6),
-    outline: raw.outline.slice(), fretLines: raw.fretLines.map((f) => f.slice()), slots: list(raw.slots, (s) => nums(s, 9)),
+    outline: raw.outline.slice(), ...(raw.end && nums(raw.end.wood) && raw.end.wood.length > 3 && raw.end.wood.length % 2 === 0 && Array.isArray(raw.end.binding) && raw.end.binding.every((r) => nums(r) && r.length % 2 === 0) ? { end: { wood: raw.end.wood.slice(), binding: raw.end.binding.map((r) => r.slice()) } } : {}), fretLines: raw.fretLines.map((f) => f.slice()), slots: list(raw.slots, (s) => nums(s, 9)),
     inlayStyle: INLAY_WORDS[raw.inlayStyle] ? raw.inlayStyle : 'none',
     dots: list(raw.dots, (s) => nums(s, 3)), blocks: list(raw.blocks, (s) => nums(s) && s.length >= 6 && s.length % 2 === 0), sideDots: list(raw.sideDots, (s) => nums(s, 3)),
   };
@@ -131,11 +131,15 @@ export function buildFretboard(design, g) {
   let fretOff = 0;
   if (b.method === 'et') for (const f of frets) fretOff = Math.max(fretOff, Math.abs(f.s - fretDistance(b.scale, f.n)));
   const shown = !b.fretless && !b.lines;
+  // an end that is not simply square (fretboard/ends.js): its line across, and the binding, which starts here at the nut line
+  const pairs = (a) => a.reduce((out, v, i) => (i % 2 ? out : [...out, [v, a[i + 1]]]), []), tail = b.end ? pairs(b.end.wood) : null;
+  const fromNut = ([x, s]) => { if (s > 0.5) return P(x, s); const e = Math.abs(x - left(s)) < Math.abs(x - right(s)) ? left : right; return P(x + e(0) - e(s), 0); };
+  const spread = (list) => (list.length > 1 && list[0][0] > list[list.length - 1][0] ? list : list.slice().reverse()); // from the treble side to the bass side
   return {
     usable: true, stored: b,
-    face: [P(left(0), 0), P(right(0), 0), P(right(tailS), tailS), P(left(tailS), tailS)],
+    face: [P(left(0), 0), P(right(0), 0), ...(tail ? spread(tail).map(([x, s]) => P(x, s)) : [P(right(tailS), tailS), P(left(tailS), tailS)])],
     outline: poly(b.outline), frets,
-    bindings: b.binding > 0 ? [[left, -b.binding], [right, b.binding]].map(([e, w]) => [P(e(0), 0), P(e(0) + w, 0), P(e(tailS) + w, tailS), P(e(tailS), tailS)]) : [],
+    bindings: b.end && b.binding > 0 ? b.end.binding.map((r) => pairs(r).map(fromNut)) : b.binding > 0 ? [[left, -b.binding], [right, b.binding]].map(([e, w]) => [P(e(0), 0), P(e(0) + w, 0), P(e(tailS) + w, tailS), P(e(tailS), tailS)]) : [],
     slots: shown ? b.slots.map((s) => poly(s.slice(1))) : [],
     dots: b.dots.map(([x, s, r]) => ({ x, y: Y(s), r })), blocks: b.blocks.map(poly), sideDots: b.sideDots.length,
     tailY: Y(tailS), tailS, headS, woodHalf, half,

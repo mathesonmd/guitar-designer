@@ -1,5 +1,6 @@
 import React, { useRef, useState, useEffect } from 'react';
 import { useSize } from './widgets.jsx';
+import PointBar from './PointBar.jsx';
 import { fmtWithUnit } from '../core/units.js';
 import { dragHandle, setPointKind, autoHandles, stored } from './lineEdit.js';
 
@@ -35,6 +36,7 @@ export default function TongueView({ design, g, setSel, edit, begin, commit }) {
   const X = (s) => ox + (s - s0) * k, Y = (x) => cy - x * k;
   const trace = (fn) => { const out = []; for (let s = s0; s <= s1 + 1e-9; s += 0.5) out.push((out.length ? 'L' : 'M') + X(s).toFixed(1) + ' ' + Y(fn(s)).toFixed(1)); return out.join(' '); };
   const edgePts = (sign) => { const out = []; for (let i = 0; i <= 240; i++) { const t = i / 240, s = line.from + (s1 - line.from) * t * t; out.push(X(s).toFixed(1) + ' ' + Y(sign * Math.min(tg.halfOf(s, sign), edgeAt(s, sign))).toFixed(1)); } return out; };
+  const edgeLine = (sign) => edgePts(sign).map((q) => { const [x, y] = q.split(' '); return { x: +x, y: +y }; });
   const tonguePath = 'M' + [...edgePts(1), ...edgePts(-1).reverse()].join(' L') + ' Z'; // up one edge from the tip, back down the other
 
   const store = (list) => edit((d) => ({ ...d, neck: { ...d.neck, head: { ...d.neck.head, tongueLine: { on: true, points: list.map((p) => stored(p, 'w')) } } } }));
@@ -104,9 +106,8 @@ export default function TongueView({ design, g, setSel, edit, begin, commit }) {
         ))}
       </svg>
       <div className="viewopts" style={{ left: 12, right: 'auto', justifyContent: 'flex-start' }}><button className="btn" onClick={() => setSel(null)}>Done: back to the drawing</button></div>
-      {sel && !drag.current && (
-        /* kept well clear of the point: below one in the upper half of the view, above one in the lower half */
-        <div className="float" data-k="pointbar" style={{ left: Math.max(8, Math.min(size.w - 500, sx - 210)), top: sy < size.h / 2 ? Math.min(size.h - 50, sy + 96) : Math.max(8, sy - 136) }}>
+      {sel && (
+        <PointBar wrap={wrap} size={size} point={pick} at={{ x: sx, y: sy }} lines={[1, -1].map(edgeLine)} points={[...pts.map((p) => [p.s, p.w]), ...['hi', 'ho'].filter((w) => line.used[pick][w]).map((w) => [sel.s + line.used[pick][w][0], sel.w + line.used[pick][w][1]])].map((c) => ({ x: X(c[0]), y: Y(c[1]) }))}>
           <span className="mono" style={{ fontSize: 11, padding: '0 4px', whiteSpace: 'nowrap' }}>{fmtWithUnit(Math.abs(sel.s), u)} {sel.s < 0 ? 'behind' : 'past'} the nut{pick === 0 ? '' : `, ${fmtWithUnit(2 * sel.w, u)} wide`}</span>
           <div className="seg" role="group" aria-label="Point type">
             <button type="button" className={sel.k === 's' ? 'on' : ''} onClick={() => setKind(pick, 's')}>{pick === 0 ? 'Round tip' : 'Smooth'}</button>
@@ -114,7 +115,7 @@ export default function TongueView({ design, g, setSel, edit, begin, commit }) {
           </div>
           {(sel.hi || sel.ho) && <button type="button" className="btn small" onClick={() => auto(pick)}>Automatic handles</button>}
           {pick > 0 && pts.length > 2 && <button type="button" className="btn small" onClick={() => remove(pick)}>Delete point</button>}
-        </div>
+        </PointBar>
       )}
       <div className="hintline"><span>Drag a point, or the handles of the selected point · double-click to add one</span><span>Seen from the back</span></div>
     </div>

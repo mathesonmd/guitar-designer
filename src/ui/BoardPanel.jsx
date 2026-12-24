@@ -3,6 +3,7 @@ import { Group, Tip, Facts } from './panelkit.jsx';
 import { Len, Num, Seg, Check, Row, Basis, memory } from './widgets.jsx';
 import { STRING_SETS, RADIUS_PRESETS, UNIT_PER_IN, gaugesFor } from '../fretboard/engine.js';
 import { mmPer, presetPatch, PRESET_NAMES, GUITAR_PRESETS } from '../fretboard/board.js';
+import { END_START, endOf } from '../fretboard/ends.js';
 import { BINDING_MATERIALS } from '../data/binding.js';
 import { fmtLen, unitLabel } from '../core/units.js';
 import OwnInlays from './OwnInlays.jsx';
@@ -10,6 +11,8 @@ import OwnInlays from './OwnInlays.jsx';
 const WIRE = [[0.04, 'Narrow, 0.040 in'], [0.053, 'Narrow, 0.053 in'], [0.065, 'Narrow, 0.065 in'], [0.078, 'Medium, 0.078 in'], [0.084, 'Medium, 0.084 in (Jescar FW47104)'], [0.09, 'Medium, 0.090 in'], [0.1, 'Wide, 0.100 in'], [0.11, 'Wide, 0.110 in (Jescar FW57110)']];
 const BRIDGE = [['none', 'None'], ['strat6', 'Fender 6-screw tremolo'], ['strat2', 'Fender 2-point tremolo'], ['tom', 'Tune-o-matic and stopbar'], ['hardtail', 'Hardtail, strings through the body'], ['custom', 'Your own…']];
 const start = <Basis kind="assumed" text="The Fretboard Designer’s starting value. Set it to your own parts and taste." src="fretboardDesigner" />;
+const roundStart = <Basis kind="shop" text="Starts at 6.35 mm (1/4 in), the heel corner radius on the Black Chapel T-style neck template." src="shop" />;
+const curveStart = <Basis kind="assumed" text="A starting value with no source. Set it to the curve you want." />;
 const r6 = (v) => Math.round(v * 1e6) / 1e6;
 
 // Every setting of the fretboard. `p` holds them (see fretboard/board.js), `d` is the drawing they give, `u`
@@ -31,7 +34,7 @@ export default function BoardPanel({ p, d, u, set, guitar }) {
 
   const n = p.numStrings, gaps = Math.max(1, n - 1), margins = p.overhangBass + p.overhangTreble, info = d.info;
   const by = (mode) => ({ show: (v) => (mode === 'center' ? v / gaps : mode === 'edge' ? v + margins : v), read: (v) => (mode === 'center' ? v * gaps : mode === 'edge' ? Math.max(0, v - margins) : v) });
-  const multi = p.scaleMode === 'multi', gauges = gaugesFor(p), wire = WIRE.find(([w]) => Math.abs((w * 25.4) / k - p.fretWireWidth) < 1e-3);
+  const end = endOf(d, p), multi = p.scaleMode === 'multi', gauges = gaugesFor(p), wire = WIRE.find(([w]) => Math.abs((w * 25.4) / k - p.fretWireWidth) < 1e-3);
   // An acoustic guitar's two numbers (where its neck joins the body, and its bridge pins) stay out of the way until asked for
   const [acoustic, setAcousticNow] = React.useState(() => !!memory.get('bcs.gd.acoustic', false));
   const setAcoustic = (v) => { setAcousticNow(v); memory.set('bcs.gd.acoustic', v); };
@@ -134,11 +137,20 @@ export default function BoardPanel({ p, d, u, set, guitar }) {
         <Tip>The nut is drawn as wide as the fretboard, its thickness measured along the neck. “Further on” leaves wood behind the nut, so it sits in a slot.</Tip>
       </Group>
 
+      <Group id="fb-end" title="End of the fretboard" hint={p.endShape === 'round' ? 'rounded corners' : p.endShape === 'curve' ? 'curved' : 'square'}>
+        <Row label="Toward the bridge"><Seg label="End toward the bridge" value={p.endShape || 'square'} onChange={(v) => set(v === 'square' ? { endShape: undefined, endSize: undefined } : { endShape: v, endSize: r6(END_START[v] / k) })} options={[{ value: 'square', label: 'Square' }, { value: 'round', label: 'Round corners' }, { value: 'curve', label: 'Curved' }]} /></Row>
+        {p.endShape === 'round' && len('endSize', 'Corner radius', { basis: roundStart })}
+        {p.endShape === 'curve' && len('endSize', 'Curve, corner to middle', { basis: curveStart, min: -200 })}
+        {end && end.held && <p className="note">Drawn with {L(end.size)}, the most that leaves the last fret its full width. More space after the last fret gives the end more room.</p>}
+        <Tip>The fretboard never gets longer than the length set: a curve that bulges has its middle there, with the corners farther back. A curve below 0 is hollow. The flat drawing, the build file and the 3D files carry the shape. A build file opened on the older, separate Fretboard Designer page comes out square there.</Tip>
+      </Group>
+
       <Group id="fb-binding" title="Binding" hint={p.bindingCompensate ? 'room left' : ''}>
         {tick('bindingCompensate', 'Cut the wood narrower to leave room for binding')}
         {len('bindingWidth', 'Binding thickness', { basis: start })}
+        {p.bindingCompensate && <Row label="At the bridge end"><Seg label="At the bridge end" value={p.bindEnd ? 'around' : 'sides'} onChange={(v) => set({ bindEnd: v === 'around' ? true : undefined })} options={[{ value: 'sides', label: 'Sides only' }, { value: 'around', label: 'Goes around' }]} /></Row>}
         {pick('bindingMaterial', 'Shown as', BINDING_MATERIALS)}
-        <Tip>With room left for binding, the wood in every file is narrower by the binding’s thickness on each side, so the finished width comes out as set. The material only changes the picture.</Tip>
+        <Tip>With room left for binding, the wood in every file is narrower by the binding’s thickness on each side, so the finished width comes out as set. When it goes around the end, the wood is shorter by the same amount and the finished length stays as set. The shape of that end is under “End of the fretboard”. The material only changes the picture.</Tip>
       </Group>
 
       <Group id="fb-strings" title="Strings">

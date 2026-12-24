@@ -9,7 +9,8 @@
 // time one changes: applyBoard. The other way round, a change to the neck is turned into the settings that
 // give it: changeNeck. So there is one fretboard, whichever side it is changed from.
 import { computeDesign, DEFAULTS, LENGTH_FIELDS, UNIT_PER_IN, STRING_SETS, PRESETS } from './engine.js';
-import { boardBuildFile, cleanArt } from './inlays.js';
+import { cleanArt } from './inlays.js';
+import { cleanEnd, endBuildFile } from './ends.js';
 import { applyFretboardFile, fretboardFromFile } from '../model/fretboard.js';
 import { applyNeckPreset, seatOnPocket } from '../model/design.js';
 import { NECK_PRESETS } from '../data/necks.js';
@@ -47,7 +48,7 @@ export function cleanBoard(raw) {
   // the settings of this app's own inlays (inlays.js) are there only when used, so other files stay as the standalone page writes them
   if (raw.inlayTrapFlip === true) p.inlayTrapFlip = true; else delete p.inlayTrapFlip;
   const art = cleanArt(raw.inlayArt); if (art) p.inlayArt = art; else delete p.inlayArt;
-  return p;
+  return cleanEnd(raw, p);
 }
 
 // The same settings in another unit, rounded as the standalone page rounds them.
@@ -55,6 +56,7 @@ export function toUnits(p, units) {
   if (p.units === units) return p;
   const f = UNIT_PER_IN[units] / UNIT_PER_IN[p.units], n = { ...p, units };
   for (const k of LENGTH_FIELDS) if (typeof n[k] === 'number') n[k] = Math.round(n[k] * f * 1e4) / 1e4;
+  if (typeof n.endSize === 'number') n.endSize = Math.round(n.endSize * f * 1e4) / 1e4;
   return n;
 }
 
@@ -80,7 +82,7 @@ export const PRESET_NAMES = Object.keys(PRESETS);
 // ... of which these can go on a guitar here: six strings, one scale
 export const GUITAR_PRESETS = PRESET_NAMES.filter((k) => PRESETS[k].numStrings === 6 && PRESETS[k].scaleBass === PRESETS[k].scaleTreble);
 
-export const buildFile = (p) => boardBuildFile(p);
+export const buildFile = (p) => endBuildFile(p);
 // Why this fretboard cannot go on a guitar here, or null when it can.
 export function whyNotOnGuitar(p) {
   if (p.numStrings !== 6) return `It has ${p.numStrings} strings, and the guitars here have six.`;

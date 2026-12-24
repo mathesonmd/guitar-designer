@@ -2,10 +2,11 @@ import { changeTuners } from '../model/tuners.js';
 import { bindingColor } from '../data/binding.js';
 import React, { useRef, useState, useEffect, useMemo, useCallback } from 'react';
 import { seatedCorner } from '../model/design.js';
-import { expandOutline, nodesToSvgPath, nearestOnNodes, insertNode, removeNode, setHandle, setKind } from '../core/path.js';
+import { expandOutline, flattenNodes, nodesToSvgPath, nearestOnNodes, insertNode, removeNode, setHandle, setKind } from '../core/path.js';
 import { fmtLen, unitLabel } from '../core/units.js';
 import { buildCurves, snapToCurves, seatOnCurve, dragEnd, dragBow } from '../model/curves.js';
 import { outlinesOf } from './CurvesPanel.jsx';
+import PointBar from './PointBar.jsx';
 import { useSize } from './widgets.jsx';
 import { partFits, movePlate, removePlate, moveCavity, snapToHole, partType } from '../model/controls.js';
 import { drawnLine } from '../model/bevelline.js';
@@ -360,6 +361,11 @@ export default function Canvas2D({ design, g, sel, setSel, edit, begin, commit, 
   const channelSel = sel && sel.kind === 'channel' ? design.channels.find((c) => c.id === sel.id) : null;
   const selNode = nodeSel >= 0 ? nodes[nodeSel] : null;
   const selNodeScreen = selNode ? S(selNode) : null;
+  // what the bar with the point's buttons keeps off: the line being shaped, every point on it and the picked one's
+  // handles, and, when there is room, the other lines the shape is judged against
+  const barLines = selNode ? [[...flattenNodes(sym ? expandOutline(cur) : nodes, !open, 0.2)].map(S)].map((l) => (open ? l : [...l, l[0]])) : [];
+  const barPoints = selNode ? [...nodes.map(S), S({ x: selNode.x + selNode.ix, y: selNode.y + selNode.iy }), S({ x: selNode.x + selNode.ox, y: selNode.y + selNode.oy })] : [];
+  const barOthers = selNode && of !== 'body' && of !== 'head' ? [[...g.outline, g.outline[0]].map(S)] : selNode && g.bevelEdge ? [[...g.bevelEdge.innerPoly, g.bevelEdge.innerPoly[0]].map(S)] : [];
   const isCenterNode = (i) => (sym || open) && (i === 0 || i === nodes.length - 1);
   const NS = { vectorEffect: 'non-scaling-stroke' };
 
@@ -569,15 +575,14 @@ export default function Canvas2D({ design, g, sel, setSel, edit, begin, commit, 
         })}
       </svg>
 
-      {selNode && selNodeScreen && !drag.current && (
-        /* kept well clear of the point and its handles: below a point in the upper half of the drawing, above one in the lower half */
-        <div className="float" data-k="pointbar" style={{ left: Math.max(8, Math.min(size.w - 250, selNodeScreen.x - 120)), top: selNodeScreen.y < size.h / 2 ? Math.min(size.h - 50, selNodeScreen.y + 96) : Math.max(8, selNodeScreen.y - 136) }}>
+      {selNode && selNodeScreen && (
+        <PointBar wrap={wrap} size={size} point={`${of}:${ofId || ''}:${nodeSel}`} at={selNodeScreen} lines={barLines} points={barPoints} others={barOthers}>
           <div className="seg" role="group" aria-label="Point type">
             <button type="button" className={selNode.k === 's' ? 'on' : ''} onClick={() => { begin(); edit((ds) => store(ds, stored(ds).map((n, i) => (i === nodeSel ? setKind(n, 's') : n)))); commit(); }}>Smooth</button>
             <button type="button" className={selNode.k === 'c' ? 'on' : ''} onClick={() => { begin(); edit((ds) => store(ds, stored(ds).map((n, i) => (i === nodeSel ? setKind(n, 'c') : n)))); commit(); }}>Corner</button>
           </div>
           {!isCenterNode(nodeSel) && nodes.length > 3 && <button type="button" className="btn small" onClick={() => { begin(); edit((ds) => store(ds, removeNode(stored(ds), nodeSel))); setSel(pick({ kind: 'outline' })); commit(); }}>Delete point</button>}
-        </div>
+        </PointBar>
       )}
 
       <div className="zoomctl">
