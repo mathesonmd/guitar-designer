@@ -3,13 +3,15 @@ import { fmtLen, parseLen, unitLabel, fractionLabel, MM_PER_IN } from '../core/u
 import { SOURCES, BASIS_LABEL } from '../data/sources.js';
 
 // Length field. Stores millimeters; shows and accepts the chosen unit, including fractions (2-3/16).
-export function Len({ value, onChange, units, min = -1e6, max = 1e6, id, disabled, title }) {
+// `digits` shows more decimals than usual, without trailing zeros.
+export function Len({ value, onChange, units, min = -1e6, max = 1e6, id, disabled, title, digits }) {
+  const show = (v) => (digits ? String(+fmtLen(v, units, digits)) : fmtLen(v, units));
   const [text, setTextState] = useState(null); // null = not editing
   const live = useRef(null);                   // the same text, readable at once (Enter commits, then blur fires)
   const setText = (t) => { live.current = t; setTextState(t); };
   const typed = useRef(false);                 // a box that was only clicked into, not typed in, changes nothing when left
   const [bad, setBad] = useState(false);
-  const shown = text !== null ? text : fmtLen(value, units);
+  const shown = text !== null ? text : show(value);
   const commit = () => {
     const t = live.current;
     if (t === null) return;
@@ -20,17 +22,17 @@ export function Len({ value, onChange, units, min = -1e6, max = 1e6, id, disable
     if (Number.isNaN(v)) { setBad(true); setTimeout(() => setBad(false), 700); return; }
     const c = Math.max(min, Math.min(max, v));
     // Typing back the number already shown is not a change (the stored value can be finer than the display).
-    if (fmtLen(c, units) !== fmtLen(value, units)) onChange(c);
+    if (show(c) !== show(value)) onChange(c);
   };
   const nudge = (dir, big) => {
-    const step = units === 'mm' ? (big ? 1 : 0.1) : (big ? MM_PER_IN / 16 : MM_PER_IN / 64);
+    const step = units !== 'in' ? (big ? 1 : 0.1) : (big ? MM_PER_IN / 16 : MM_PER_IN / 64);
     onChange(Math.max(min, Math.min(max, value + dir * step)));
   };
   const frac = units === 'in' ? fractionLabel(value / MM_PER_IN) : null;
   return (
     <span className="len" title={title || (frac && frac.includes('/') ? `${frac} in` : undefined)}>
       <input id={id} type="text" inputMode="decimal" className={bad ? 'bad' : ''} disabled={disabled} value={shown}
-        onFocus={(e) => { typed.current = false; setText(fmtLen(value, units)); requestAnimationFrame(() => e.target.select()); }}
+        onFocus={(e) => { typed.current = false; setText(show(value)); requestAnimationFrame(() => e.target.select()); }}
         onChange={(e) => { typed.current = true; setText(e.target.value); }} onBlur={commit}
         onKeyDown={(e) => {
           if (e.key === 'Enter') { commit(); e.target.blur(); }

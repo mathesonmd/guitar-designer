@@ -15,6 +15,7 @@ import { SHOP } from '../data/shop.js';
 import { DEFAULT_THICKNESS, WOOD_LEFT_UNDER_CONTROLS } from '../data/parts.js';
 import { SETUP_START, SADDLE_HEIGHTS } from '../data/setup.js';
 import { cleanFretboard, fretboardInUse } from './fretboard.js';
+import { cleanBoard } from '../fretboard/board.js';
 
 export const SCHEMA = 'blackchapel.guitar/v1';
 const IN = 25.4;
@@ -270,7 +271,8 @@ export function defaultDesign() {
     strings: { count: 6, nutSpread: 1.375 * IN },
     compensation: { treble: 0.03 * IN, bass: 0.09 * IN },
     setup: { ...SETUP_START }, // string height: see data/setup.js
-    fretboard: null,           // a Fretboard Designer build file, once one is loaded: see model/fretboard.js
+    board: null,               // the settings of the fretboard designed for this guitar: see fretboard/board.js
+    fretboard: null,           // its drawing (or that of a build file that was loaded): see model/fretboard.js
     bridge: makeBridge('hipshot'),
     pickups: [makePickup('humbucker', 'bridge'), makePickup('strat', 'middle'), makePickup('strat', 'neck')],
     controls: [makeControl('switch', 108, 3), makeControl('pot', 97, -32), makeControl('pot', 86, -66)],
@@ -320,6 +322,7 @@ export function normalizeDesign(raw) {
   out.compensation = { ...d.compensation, ...(raw.compensation || {}) };
   out.setup = cleanSetup(raw.setup);
   out.fretboard = cleanFretboard(raw.fretboard);
+  out.board = out.fretboard ? cleanBoard(raw.board) : null;
   out.bridge = raw.bridge && BRIDGES[raw.bridge.type]
     ? {
       type: raw.bridge.type, params: { ...(BRIDGES[raw.bridge.type].params || {}), ...(raw.bridge.params || {}) },

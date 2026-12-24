@@ -19,20 +19,23 @@ export function fractionLabel(inches, tolIn = 0.0006) {
 export function fmtLen(mm, units = 'in', digits) {
   if (!isFinite(mm)) return '—';
   if (units === 'mm') return mm.toFixed(digits ?? 2);
+  if (units === 'cm') return (mm / 10).toFixed(digits ?? 3);
   return (mm / MM_PER_IN).toFixed(digits ?? 3);
 }
-export const unitLabel = (units) => (units === 'mm' ? 'mm' : 'in');
+export const unitLabel = (units) => (units === 'mm' || units === 'cm' ? units : 'in');
 export const fmtWithUnit = (mm, units, digits) => `${fmtLen(mm, units, digits)} ${unitLabel(units)}`;
 
-// Parse what someone types: 55.5, 2.1875, 2-3/16, 2 3/16, 3/16, with optional in / " / mm suffix.
+const mmIn = (units) => (units === 'mm' ? 1 : units === 'cm' ? 10 : MM_PER_IN);
+
+// Parse what someone types: 55.5, 2.1875, 2-3/16, 2 3/16, 3/16, with optional in / " / mm / cm suffix.
 // Returns millimeters, or NaN when the text is not a length.
 export function parseLen(text, units = 'in') {
-  if (typeof text === 'number') return units === 'mm' ? text : text * MM_PER_IN;
+  if (typeof text === 'number') return text * mmIn(units);
   let s = String(text).trim().toLowerCase();
   if (!s) return NaN;
   let u = units;
-  const m = s.match(/(mm|in|inch|inches|")\s*$/);
-  if (m) { u = m[1] === 'mm' ? 'mm' : 'in'; s = s.slice(0, m.index).trim(); }
+  const m = s.match(/(mm|cm|in|inch|inches|")\s*$/);
+  if (m) { u = m[1] === 'mm' || m[1] === 'cm' ? m[1] : 'in'; s = s.slice(0, m.index).trim(); }
   let neg = false;
   if (s.startsWith('-')) { neg = true; s = s.slice(1).trim(); }
   let v;
@@ -44,5 +47,5 @@ export function parseLen(text, units = 'in') {
   else return NaN;
   if (!isFinite(v)) return NaN;
   if (neg) v = -v;
-  return u === 'mm' ? v : v * MM_PER_IN;
+  return v * mmIn(u);
 }

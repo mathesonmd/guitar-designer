@@ -1,7 +1,11 @@
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { LOGO } from '../assets/logo.js';
 import { defaultDesign, normalizeDesign, STARTERS, newId, SCHEMA, seatOnPocket, checkedValue } from '../model/design.js';
-import { applyFretboardFile } from '../model/fretboard.js';
+import { applyBoard, boardForNeck, boardLive, changeBoard, openBuildFile, removeBoard, toUnits, cleanBoard, mmPer, whyNotOnGuitar } from '../fretboard/board.js';
+import { computeDesign } from '../fretboard/engine.js';
+import BoardView from './BoardView.jsx';
+import BoardFilesDialog from './BoardFilesDialog.jsx';
+import ModeSwitch from './ModeSwitch.jsx';
 import { derive } from '../model/derive.js';
 import { buildLayers } from '../model/solid.js';
 import { runChecks } from '../model/checks.js';
@@ -40,13 +44,14 @@ const unflat = (a) => { const p = []; for (let i = 0; i < a.length; i += 2) p.pu
 const BUILTIN_GHOSTS = { tStyle: { name: 'T-style (shop template)' }, jStyle: { name: 'J-style (shop template)' } };
 const readTab = () => { const h = (typeof location !== 'undefined' ? location.hash : '').replace('#', ''); return TABS.some((t) => t.value === h) ? h : 'design'; };
 
-export default function App() {
+export default function App({ keep, setMode, onAlone }) {
   const [design, setDesign] = useState(() => {
+    if (keep.design) return keep.design;
     const saved = memory.get('bcs.gd.design', null);
     return saved && saved.schema === SCHEMA ? normalizeDesign(saved) : defaultDesign();
   });
   const ref = useRef(design); ref.current = design;
-  const hist = useRef({ past: [], future: [] });
+  const hist = useRef(keep.hist || { past: [], future: [] });
   const [, bump] = useState(0);
   const [sel, setSel] = useState(null);
   const [tab, setTab] = useState(readTab);
@@ -57,6 +62,7 @@ export default function App() {
   const [toastMsg, setToast] = useState('');
   const [viewCmd, setViewCmd] = useState(null);
   const openRef = useRef(null);
+  const [part, setPart] = useState('neck'); // the Neck stage shows the neck, or its fretboard close up
 
   const toast = useCallback((m, ms = 5200) => { setToast(m); clearTimeout(toast.t); toast.t = setTimeout(() => setToast(''), ms); }, []);
 
@@ -82,6 +88,9 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, [undo, redo]);
 
+  // (kept while the fretboard-only page is on screen, undo steps included)
+  useEffect(() => { Object.assign(keep, { design, hist: hist.current }); }, [design, keep]);
+  useEffect(() => () => memory.set('bcs.gd.design', ref.current), []);
   useEffect(() => { const t = setTimeout(() => memory.set('bcs.gd.design', design), 600); return () => clearTimeout(t); }, [design]);
   useEffect(() => {
     const onHash = () => { const t = readTab(); setTab(t); if (t === 'templates') setStageNow('routing'); };
@@ -122,6 +131,29 @@ export default function App() {
     if (gh.image) return gh;
     return { ...gh, polys: gh.polys.map((p) => unflat(p.pts)), closedFlags: gh.polys.map((p) => p.closed) };
   }), [design.ghosts]);
+
+  /* ---- the fretboard ---- */
+  const live = boardLive(design);
+  const board = useMemo(() => (live ? toUnits(design.board, design.units) : null), [live, design.board, design.units]);
+  const boardDrawing = useMemo(() => (board ? computeDesign(board) : null), [board]);
+  const boardInOwnUnit = useMemo(() => (!live ? null : design.board.units === design.units ? boardDrawing : computeDesign(design.board)), [live, design.board, design.units, boardDrawing]);
+  // (the guitar keeps the fretboard in the unit it was started in: a length typed in another is turned into it)
+  const setBoard = (patch) => change((d) => changeBoard(d, patch));
+  const showBoard = (on) => { setPart(on ? 'board' : 'neck'); if (on) { setSel(null); if (tab !== 'design') go('design'); } };
+  const fretboard = {
+    live, part, show: showBoard, p: design.board, drawing: boardInOwnUnit, set: setBoard,
+    start: () => { change((d) => applyBoard(d, boardForNeck(d, g.saddleSpread))); showBoard(true); },
+    remove: () => { change(removeBoard); setPart('neck'); },
+    files: () => setDialog('boardfiles'), alone: () => onAlone(board),
+    useBridge: () => setBoard({ saddleSpread: Math.round((g.saddleSpread / mmPer(design.board.units)) * 1e6) / 1e6 }),
+  };
+  // A fretboard sent over from the fretboard-only page
+  useEffect(() => {
+    if (!keep.put) return;
+    const p = keep.put; keep.put = null;
+    change((d) => applyBoard(d, p)); setStageNow('neck'); showBoard(true);
+    toast('The fretboard is on the guitar. The neck and its pocket took its scale, frets and width; Undo puts them back.', 8000);
+  }, []); // eslint-disable-line
 
   /* ---- actions ---- */
   const addGhost = async (arg) => {
@@ -181,7 +213,9 @@ export default function App() {
     try {
       const j = JSON.parse(await readText(file));
       if (!j || typeof j.schema !== 'string' || !j.schema.startsWith('blackchapel.fretboard') || !j.params) { toast('That is not a Fretboard Designer build file.'); return; }
-      const res = applyFretboardFile(ref.current, j, (mm) => fmtWithUnit(mm, ref.current.units));
+      const p = j.geometry && cleanBoard({ ...j.params, units: j.units }), why = p && whyNotOnGuitar(p);
+      if (why) { toast(`This fretboard cannot go on a guitar here yet. ${why} Switch to “Fretboard only” at the top to open it by itself.`, 9000); return; }
+      const res = openBuildFile(ref.current, j, (mm) => fmtWithUnit(mm, ref.current.units));
       change(() => res.design);
       toast(res.message, res.board ? 11000 : 5200);
     } catch (e) { toast('That file could not be read.'); }
@@ -198,6 +232,7 @@ export default function App() {
   };
 
   const onGo = (f) => {
+    if (part === 'board') setPart('neck');
     if (tab !== 'design') go('design');
     const ref2 = f.ref;
     if (ref2 && design.pickups.some((p) => p.id === ref2)) setSel({ kind: 'pickup', id: ref2 });
@@ -215,10 +250,12 @@ export default function App() {
   const lineView = !sel || !nh ? null : sel.kind === 'side' && nh.side ? 'side' : sel.kind === 'tongue' && nh.tongue && nh.tongue.line ? 'tongue' : null;
   const voluteView = !!sel && sel.kind === 'volute' && !!nh && !!nh.ridge;
   const trussView = !!sel && sel.kind === 'truss' && !!g.neck && !!g.truss && g.truss.ready;
+  const boardView = tab === 'design' && stage === 'neck' && part === 'board' && live && !lineView && !trussView && !voluteView;
   return (
     <div className="app">
       <header className="top">
         <a className="logolink" href="https://blackchapelstudios.com" target="_blank" rel="noopener"><img className="logo" src={LOGO} alt="Black Chapel Studios" /></a>
+        <ModeSwitch mode="guitar" setMode={setMode} />
         <Menu label="File">
           <button role="menuitem" onClick={() => setDialog('starter')}>New from a starting shape…</button>
           <button role="menuitem" onClick={() => openRef.current.click()}>Open a design…</button>
@@ -243,7 +280,7 @@ export default function App() {
 
       <div className={'main' + (side ? ' withrail' : '')}>
         <Stages stage={stage} setStage={setStage} tab={tab} go={go} onSaveCnc={() => setDialog('model3d')} design={design} g={g} sel={sel} setSel={setSel} change={change} solid={stale ? null : slow.solid}
-          onStarter={() => setDialog('starter')} onAddGhost={addGhost} onTraceGhost={traceGhost} onImportFretboard={importFretboard} onImportPlate={importPlate} />
+          onStarter={() => setDialog('starter')} onAddGhost={addGhost} onTraceGhost={traceGhost} onImportFretboard={importFretboard} onImportPlate={importPlate} fretboard={fretboard} />
         <main className="stage">
           <div className="stagebody">
           {/* (lineView: which drawn guide line of the neck is being reshaped in place of the drawing, if any) */}
@@ -251,7 +288,8 @@ export default function App() {
           {tab === 'design' && lineView === 'tongue' && <TongueView design={design} g={g} setSel={setSel} edit={edit} begin={begin} commit={commit} />}
           {tab === 'design' && trussView && <TrussView design={design} g={g} setSel={setSel} edit={edit} begin={begin} commit={commit} />}
           {tab === 'design' && voluteView && <VoluteView design={design} g={g} sel={sel} setSel={setSel} edit={edit} begin={begin} commit={commit} />}
-          {tab === 'design' && !lineView && !trussView && !voluteView && <Canvas2D design={design} g={g} sel={sel} setSel={setSel} edit={edit} begin={begin} commit={commit} show={show} findings={stale ? [] : slow.findings} viewCmd={viewCmd} ghosts={ghosts} />}
+          {boardView && <BoardView p={board} d={boardDrawing} set={setBoard} table={false} onClose={() => showBoard(false)} />}
+          {tab === 'design' && !boardView && !lineView && !trussView && !voluteView && <Canvas2D design={design} g={g} sel={sel} setSel={setSel} edit={edit} begin={begin} commit={commit} show={show} findings={stale ? [] : slow.findings} viewCmd={viewCmd} ghosts={ghosts} />}
           {tab === 'view3d' && slow.solid && <View3D design={slow.of || design} g={slow.g3} solid={slow.solid} />}
           {tab === 'templates' && <TemplatesView design={design} toast={toast} />}
           {toastMsg && <div className="toast" role="status" aria-live="polite">{toastMsg}</div>}
@@ -281,6 +319,7 @@ export default function App() {
         </Dialog>
       )}
       {dialog === 'model3d' && <Model3DDialog design={design} onClose={() => setDialog(null)} toast={toast} />}
+      {dialog === 'boardfiles' && live && <BoardFilesDialog p={board} set={setBoard} onClose={() => setDialog(null)} />}
       {dialog === 'sources' && <SourcesDialog design={design} onClose={() => setDialog(null)} />}
     </div>
   );
@@ -328,6 +367,8 @@ function SourcesDialog({ design, onClose }) {
       <p>{key('assumed')} Knob sizes, pickguard thickness ({fmtWithUnit(PLATE_START.thickness, u)}), plate screws, the air around parts and the size of a wiring channel are starting values. {key('published')} The T-style control plate’s length, width, thickness and screw spacing. {src(['fenderTPlate', 'tPlate'])}</p>
       <h4>Tuners</h4>
       <p>{key('assumed')} The post each string winds on starts at {fmtWithUnit(TUNER_START.post, u)} across, the size in shops’ listings for one Gotoh tuner; other tuners are sold with 6 mm posts. The hole size, the spacing and the distance to the headstock’s edge are starting values. Measure your tuners.</p>
+      <h4>Fretboard</h4>
+      <p>{key('assumed')} The fretboard, its files and every starting value in it are the Black Chapel Fretboard Designer’s own: margins, slot width, inlay sizes, nut and thickness. Measure your fret wire, your binding and your inlays. {src('fretboardDesigner')}</p>
       <h4>String height and bridge height</h4>
       <p>{key('assumed')} The check that the bridge reaches the strings is the Black Chapel Neck Angle Calculator’s math, and it starts from that calculator’s own starting values: fret height {fmtWithUnit(SETUP_START.fretHeight, u)}, string height over the 12th fret {fmtWithUnit(SETUP_START.action12, u)}, string height over the frets at the nut {fmtWithUnit(SETUP_START.nutSlot, u)}. The calculator’s own words for its bridge heights: “starting points from published specs and common practice: measure the actual hardware”. {src('neckAngleCalculator')}</p>
       <div className="tablewrap"><table><thead><tr><th>Bridge</th><th>Row of the calculator’s table</th><th>Lowest saddle top</th><th>Highest</th><th>To aim for</th></tr></thead><tbody>
