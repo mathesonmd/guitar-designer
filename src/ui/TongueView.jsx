@@ -75,31 +75,31 @@ export default function TongueView({ design, g, setSel, edit, begin, commit }) {
   const auto = (i) => { begin(); store(autoHandles(pts, i)); commit(); };
 
   const sel = pick != null && pick <= last ? pts[pick] : null, sx = sel && X(sel.s), sy = sel && Y(sel.w);
-  const dim = 'var(--bone-dim, #9b9388)', hot = 'var(--ember, #e2642f)';
+  const dim = 'var(--bone-dim)', hot = 'var(--torch)';
   return (
     <div ref={wrap} style={{ position: 'absolute', inset: 0 }}>
       <svg ref={svg} data-k="tongueview" width={size.w} height={size.h} style={{ display: 'block', touchAction: 'none' }} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onDoubleClick={add} onPointerDown={() => setPick(null)}>
         <path d={trace((s) => edgeAt(s, 1))} fill="none" stroke={dim} strokeWidth="1.2" />
         <path d={trace((s) => -edgeAt(s, -1))} fill="none" stroke={dim} strokeWidth="1.2" />
         <line x1={X(s0)} y1={cy} x2={X(s1)} y2={cy} stroke={dim} strokeWidth="1" strokeDasharray="10 4 2 4" />
-        <path d={tonguePath} data-k="tongueline" fill="rgba(226,185,138,.13)" stroke={hot} strokeWidth="1.8" />
-        <line x1={X(0)} y1={Y(edgeAt(0, 1)) - 14} x2={X(0)} y2={Y(-edgeAt(0, -1)) + 14} stroke="var(--brass, #c8a45c)" strokeWidth="1.4" />
-        <text x={X(0)} y={Y(edgeAt(0, 1)) - 20} textAnchor="middle" fontSize="11" fill="var(--brass, #c8a45c)">Nut</text>
+        <path d={tonguePath} data-k="tongueline" fill="var(--body)" stroke={hot} strokeWidth="1.8" />
+        <line x1={X(0)} y1={Y(edgeAt(0, 1)) - 14} x2={X(0)} y2={Y(-edgeAt(0, -1)) + 14} stroke="var(--brass)" strokeWidth="1.4" />
+        <text x={X(0)} y={Y(edgeAt(0, 1)) - 20} textAnchor="middle" fontSize="11" fill="var(--brass)">Nut</text>
         <text x={X(s0) + 4} y={Y(edgeAt(s0, 1)) - 8} fontSize="11" fill={dim}>Toward the heel</text>
         <text x={X(s1) - 4} y={Y(edgeAt(s1, 1)) - 8} textAnchor="end" fontSize="11" fill={dim}>Headstock</text>
         {pick != null && pick <= last && ['hi', 'ho'].filter((w) => (w === 'hi' ? pick > 0 : pick < last) && line.used[pick][w]).map((w) => { const p = pts[pick], h = line.used[pick][w]; return (
           <g key={w} data-k="tonguehandle" data-w={w} onPointerDown={downHandle(pick, w)} style={{ cursor: 'move' }}>
-            <line x1={X(p.s)} y1={Y(p.w)} x2={X(p.s + h[0])} y2={Y(p.w + h[1])} stroke="var(--brass, #c8a45c)" strokeWidth="1.2" />
+            <line x1={X(p.s)} y1={Y(p.w)} x2={X(p.s + h[0])} y2={Y(p.w + h[1])} stroke="var(--brass)" strokeWidth="1.2" />
             <circle cx={X(p.s + h[0])} cy={Y(p.w + h[1])} r="12" fill="transparent" />
-            <circle cx={X(p.s + h[0])} cy={Y(p.w + h[1])} r="4" fill="var(--brass, #c8a45c)" />
+            <circle cx={X(p.s + h[0])} cy={Y(p.w + h[1])} r="4" fill="var(--brass)" />
           </g>
         ); })}
         {pts.map((p, i) => (
           <g key={i} data-k="tonguept" data-i={i} onPointerDown={down(i)} style={{ cursor: i === 0 ? 'ew-resize' : 'move' }}>
             <circle cx={X(p.s)} cy={Y(p.w)} r="13" fill="transparent" />
             {p.k === 'c'
-              ? <rect x={X(p.s) - 5} y={Y(p.w) - 5} width="10" height="10" fill={pick === i ? hot : '#1c1916'} stroke={hot} strokeWidth="1.6" />
-              : <circle cx={X(p.s)} cy={Y(p.w)} r="5.5" fill={pick === i ? hot : '#1c1916'} stroke={hot} strokeWidth="1.6" />}
+              ? <rect x={X(p.s) - 5} y={Y(p.w) - 5} width="10" height="10" fill={pick === i ? hot : 'var(--forge)'} stroke={hot} strokeWidth="1.6" />
+              : <circle cx={X(p.s)} cy={Y(p.w)} r="5.5" fill={pick === i ? hot : 'var(--forge)'} stroke={hot} strokeWidth="1.6" />}
           </g>
         ))}
       </svg>

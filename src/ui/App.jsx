@@ -19,8 +19,9 @@ import { fitClosed } from '../core/fit.js';
 import { signedArea, bbox } from '../core/poly.js';
 import { fmtWithUnit } from '../core/units.js';
 import Canvas2D from './Canvas2D.jsx';
-import Panels from './Panels.jsx';
+import Stages, { STAGES, stageOf } from './Stages.jsx';
 import Rail from './Rail.jsx';
+import CheckStrip from './CheckStrip.jsx';
 import FitBar from './FitBar.jsx';
 import View3D from './View3D.jsx';
 import VoluteView from './VoluteView.jsx';
@@ -30,11 +31,12 @@ import TongueView from './TongueView.jsx';
 import TrussView from './TrussView.jsx';
 import Model3DDialog from './Model3DDialog.jsx';
 import TemplatesView from './TemplatesView.jsx';
-import { Seg, Dialog, Menu, memory } from './widgets.jsx';
+import { Seg, Check, Dialog, Menu, memory } from './widgets.jsx';
 import { saveFile, readText, readDataURL, slug } from './files.js';
 import { parseDXF, parseSVG, recenter } from './ghostImport.js';
 
-const TABS = [{ value: 'design', label: 'Design' }, { value: 'view3d', label: '3D' }, { value: 'templates', label: 'Templates' }];
+const TABS = [{ value: 'design', label: 'Drawing' }, { value: 'view3d', label: '3D' }, { value: 'templates', label: 'Templates' }];
+const LAYERS = [['ghost', 'Reference outlines'], ['curves', 'Drafting curves'], ['neck', 'Neck, frets and strings'], ['hardware', 'Bridge and pickup bodies'], ['cavities', 'Cavities'], ['marks', 'Problem markers'], ['grid', 'Grid']];
 const unflat = (a) => { const p = []; for (let i = 0; i < a.length; i += 2) p.push({ x: a[i], y: a[i + 1] }); return p; };
 const BUILTIN_GHOSTS = { tStyle: { name: 'T-style (shop template)' }, jStyle: { name: 'J-style (shop template)' } };
 const readTab = () => { const h = (typeof location !== 'undefined' ? location.hash : '').replace('#', ''); return TABS.some((t) => t.value === h) ? h : 'design'; };
@@ -49,6 +51,10 @@ export default function App() {
   const [, bump] = useState(0);
   const [sel, setSel] = useState(null);
   const [tab, setTab] = useState(readTab);
+  const [stage, setStageNow] = useState(() => (readTab() === 'templates' ? 'routing' : (STAGES.find(([k]) => k === memory.get('bcs.gd.stage', 'shape')) || STAGES[0])[0]));
+  // the list beside the drawing: 'checks', 'measure', or null when it is shrunk to a thin bar; remembered
+  const [side, setSideNow] = useState(() => memory.get('bcs.gd.side', null));
+  const setSide = (v) => { setSideNow(v); memory.set('bcs.gd.side', v); };
   const [show, setShow] = useState({ ghost: true, curves: true, neck: true, hardware: true, cavities: true, marks: true, grid: true });
   const [dialog, setDialog] = useState(null);
   const [toastMsg, setToast] = useState('');
@@ -81,11 +87,24 @@ export default function App() {
 
   useEffect(() => { const t = setTimeout(() => memory.set('bcs.gd.design', design), 600); return () => clearTimeout(t); }, [design]);
   useEffect(() => {
-    const onHash = () => setTab(readTab());
+    const onHash = () => { const t = readTab(); setTab(t); if (t === 'templates') setStageNow('routing'); };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
-  const go = (t) => { setTab(t); try { history.replaceState(null, '', '#' + t); } catch (e) { /* hash not available */ } };
+  // The preview of the templates belongs to the Export stage: opening either brings the other along.
+  const go = (t) => { setTab(t); if (t === 'templates') setStageNow('routing'); try { history.replaceState(null, '', '#' + t); } catch (e) { /* hash not available */ } };
+
+  const setStage = (k) => {
+    // The drawing moves to the part being worked on: the headstock, the whole neck, or the body.
+    const part = (q) => (q === 'head' && design.neck.head && design.neck.head.on ? 'head' : q === 'neck' ? 'neck' : 'body');
+    if (part(k) !== part(stage)) setViewCmd({ type: part(k), n: Date.now() });
+    setStageNow(k); memory.set('bcs.gd.stage', k);
+    if (k === 'routing') go('templates'); else if (tab === 'templates') go('design');
+    // a close-up of the neck belongs to its own stage
+    if (sel && ['side', 'tongue', 'volute', 'truss'].includes(sel.kind) && stageOf(sel) !== k) setSel(null);
+  };
+  // Picking something on the drawing opens the stage that holds its settings.
+  useEffect(() => { const k = stageOf(sel, stage); if (k && k !== stage) { setStageNow(k); memory.set('bcs.gd.stage', k); } }, [sel]); // eslint-disable-line
 
   /* ---- geometry: fast part on every change, slow part once things settle ---- */
   const g = useMemo(() => derive(design, { tol: 0.02 }), [design]);
@@ -131,7 +150,7 @@ export default function App() {
       const img = new Image();
       await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = url; });
       change((d) => ({ ...d, ghosts: [...d.ghosts, { id: newId('gh'), name, image: url, aspect: img.naturalHeight / img.naturalWidth, w: g.bbox.w, x: 0, y: g.bbox.cy, rot: 0, opacity: 0.5, visible: true }] }));
-      toast('Photo added. Set its real width under Reference outlines, then line it up.');
+      toast('Photo added. Set its real width under Body, Reference outlines, then line it up.');
     } catch (e) { toast('That file could not be read as an outline or image.'); }
   };
 
@@ -202,33 +221,31 @@ export default function App() {
   return (
     <div className="app">
       <header className="top">
-        <div className="brand">
-          <a className="logolink" href="https://blackchapelstudios.com" target="_blank" rel="noopener"><img className="logo" src={LOGO} alt="Black Chapel Studios" /></a>
-          <span className="rule" />
-          <span className="tool">Guitar Designer</span>
+        <a className="logolink" href="https://blackchapelstudios.com" target="_blank" rel="noopener"><img className="logo" src={LOGO} alt="Black Chapel Studios" /></a>
+        <Menu label="File">
+          <button role="menuitem" onClick={() => setDialog('starter')}>New from a starting shape…</button>
+          <button role="menuitem" onClick={() => openRef.current.click()}>Open a design…</button>
+          <button role="menuitem" onClick={async () => toast((await saveFile(`${slug(design.name)}.guitar.json`, JSON.stringify(design, null, 1))).message)}>Save this design<small>To open again later</small></button>
+          <div className="sep" />
+          <button role="menuitem" onClick={() => setDialog('sources')}>Where the numbers come from</button>
+        </Menu>
+        <input className="name" aria-label="Design name" value={design.name} onChange={(e) => edit((d) => ({ ...d, name: e.target.value }))} onFocus={begin} onBlur={commit} />
+        <div className="pair">
+          <button className="btn icon" onClick={undo} disabled={!h.past.length} aria-label="Undo" title="Undo (Ctrl+Z)"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3 2.5 6.5 6 10M3 6.5h6.5a3.5 3.5 0 0 1 0 7H7" /></svg></button>
+          <button className="btn icon" onClick={redo} disabled={!h.future.length} aria-label="Redo" title="Redo (Ctrl+Shift+Z)"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3l3.5 3.5L10 10M13 6.5H6.5a3.5 3.5 0 0 0 0 7H9" /></svg></button>
         </div>
         <Seg label="View" value={tab} onChange={go} options={TABS} />
         <div className="spacer" />
-        <div className="grp">
-          <input className="name" aria-label="Design name" value={design.name} onChange={(e) => edit((d) => ({ ...d, name: e.target.value }))} onFocus={begin} onBlur={commit} />
-          <button className="btn icon" onClick={undo} disabled={!h.past.length} aria-label="Undo" title="Undo (Ctrl+Z)">↶</button>
-          <button className="btn icon" onClick={redo} disabled={!h.future.length} aria-label="Redo" title="Redo (Ctrl+Shift+Z)">↷</button>
-          <Seg label="Units" value={design.units} onChange={(v) => edit((d) => ({ ...d, units: v }))} options={[{ value: 'in', label: 'in' }, { value: 'mm', label: 'mm' }]} />
-          <Menu label="File">
-            <button role="menuitem" onClick={() => setDialog('starter')}>New from a starting shape…</button>
-            <button role="menuitem" onClick={() => openRef.current.click()}>Open a design…<small>A .guitar.json file saved from here</small></button>
-            <button role="menuitem" onClick={async () => toast((await saveFile(`${slug(design.name)}.guitar.json`, JSON.stringify(design, null, 1))).message)}>Save this design<small>Keeps everything, to open again later</small></button>
-            <button role="menuitem" onClick={() => setDialog('model3d')}>Save files for CNC…<small>2D vectors for pockets, and a 3D model of the body</small></button>
-            <div className="sep" />
-            <button role="menuitem" onClick={() => setDialog('sources')}>Where the numbers come from</button>
-          </Menu>
-          <button className="btn primary cta" onClick={() => go('templates')}>Templates</button>
-          <input ref={openRef} type="file" accept=".json,application/json" hidden onChange={(e) => { if (e.target.files[0]) openDesign(e.target.files[0]); e.target.value = ''; }} />
-        </div>
+        <Menu label="Show" keep>
+          {LAYERS.map(([k, label]) => <Check key={k} checked={show[k]} onChange={(v) => setShow({ ...show, [k]: v })}>{label}</Check>)}
+        </Menu>
+        <Seg label="Units" value={design.units} onChange={(v) => edit((d) => ({ ...d, units: v }))} options={[{ value: 'in', label: 'in' }, { value: 'mm', label: 'mm' }]} />
+        <button className="btn primary cta" data-k="export" onClick={() => setStage('routing')}>Export</button>
+        <input ref={openRef} type="file" accept=".json,application/json" hidden onChange={(e) => { if (e.target.files[0]) openDesign(e.target.files[0]); e.target.value = ''; }} />
       </header>
 
-      <div className="main">
-        <Panels design={design} g={g} sel={sel} setSel={setSel} change={change} solid={stale ? null : slow.solid}
+      <div className={'main' + (side ? ' withrail' : '')}>
+        <Stages stage={stage} setStage={setStage} tab={tab} go={go} onSaveCnc={() => setDialog('model3d')} design={design} g={g} sel={sel} setSel={setSel} change={change} solid={stale ? null : slow.solid}
           onStarter={() => setDialog('starter')} onAddGhost={addGhost} onTraceGhost={traceGhost} onImportFretboard={importFretboard} onImportPlate={importPlate} />
         <main className="stage">
           <div className="stagebody">
@@ -238,19 +255,20 @@ export default function App() {
           {tab === 'design' && trussView && <TrussView design={design} g={g} setSel={setSel} edit={edit} begin={begin} commit={commit} />}
           {tab === 'design' && voluteView && <VoluteView design={design} g={g} sel={sel} setSel={setSel} edit={edit} begin={begin} commit={commit} />}
           {tab === 'design' && !lineView && !trussView && !voluteView && <Canvas2D design={design} g={g} sel={sel} setSel={setSel} edit={edit} begin={begin} commit={commit} show={show} findings={stale ? [] : slow.findings} viewCmd={viewCmd} ghosts={ghosts} />}
-          {tab === 'view3d' && slow.solid && <View3D design={slow.of || design} g={slow.g3} solid={slow.solid} onSaveModel={() => setDialog('model3d')} />}
+          {tab === 'view3d' && slow.solid && <View3D design={slow.of || design} g={slow.g3} solid={slow.solid} />}
           {tab === 'templates' && <TemplatesView design={design} toast={toast} />}
           {toastMsg && <div className="toast" role="status" aria-live="polite">{toastMsg}</div>}
           </div>
-          {tab === 'design' && <FitBar design={design} g={g} findings={slow.findings} checking={stale} onGo={onGo} />}
+          <FitBar design={design} g={g} findings={slow.findings} checking={stale} open={side} onOpen={(v) => setSide(side === v ? null : v)} />
         </main>
-        <Rail design={design} g={g} solid={stale ? null : slow.solid} findings={slow.findings} checking={stale} onGo={onGo} show={show} setShow={setShow}
-          onVerify={(key) => change((d) => ({ ...d, verified: { ...(d.verified || {}), [key]: checkedValue(d, key) } }))} />
+        <CheckStrip findings={slow.findings} checking={stale} away={!!side} onOpen={() => setSide('checks')} />
+        {side && <Rail design={design} g={g} solid={stale ? null : slow.solid} findings={slow.findings} checking={stale} onGo={onGo} view={side} setView={setSide} onClose={() => setSide(null)}
+          onVerify={(key) => change((d) => ({ ...d, verified: { ...(d.verified || {}), [key]: checkedValue(d, key) } }))} />}
       </div>
 
       {dialog === 'starter' && (
         <Dialog title="Start from a shape" onClose={() => setDialog(null)}>
-          <p style={{ color: 'var(--bone-dim)', margin: '10px 0 0' }}>This replaces the body outline only. Neck, bridge, pickups and controls stay where they are. Undo brings the old outline back.</p>
+          <p className="note">Only the body outline changes. Undo brings the old one back.</p>
           <div className="starters">
             {Object.entries(STARTERS).map(([key, s]) => {
               const nodes = expandOutline(s.outline);
@@ -274,14 +292,14 @@ export default function App() {
 
 function SourcesDialog({ design, onClose }) {
   const u = design.units;
-  const key = (k) => <span style={{ color: { published: 'var(--ok)', scaled: 'var(--ghost)', shop: 'var(--brass)', assumed: 'var(--torch)' }[k], fontWeight: 700, whiteSpace: 'nowrap' }}>{BASIS_LABEL[k]}</span>;
+  const key = (k) => <span style={{ color: k === 'assumed' ? 'var(--check)' : 'var(--text)', fontWeight: 600, whiteSpace: 'nowrap' }}>{BASIS_LABEL[k]}</span>;
   const src = (keys) => (Array.isArray(keys) ? keys : keys ? [keys] : []).map((k) => SOURCES[k]).filter(Boolean).map((s, i) => (
     <div key={i}>{s.url ? <a href={s.url} target="_blank" rel="noopener">{s.title}</a> : s.title}</div>
   ));
   const neck = NECK_PRESETS.fender21;
   return (
     <Dialog title="Where the numbers come from" onClose={onClose} wide>
-      <p style={{ color: 'var(--bone-dim)' }}>Every built-in dimension is tagged with how far to trust it. Hover the small round badges beside any field to see the same notes in place.</p>
+      <p style={{ color: 'var(--bone-dim)' }}>Every built-in dimension is tagged with how far to trust it. Hover or press the small round marks beside any field to see the same notes in place. An amber “!” is a number to measure on your own part.</p>
       <p>{key('published')} stated by the maker or supplier · {key('scaled')} overall size is published, inner details measured off their drawing · {key('shop')} read from the Black Chapel class templates · {key('assumed')} a starting point with no published source.</p>
       <h4>Neck and pocket (Fender-pattern)</h4>
       <div className="tablewrap"><table><thead><tr><th>Dimension</th><th>Value</th><th>Basis</th><th>Note and source</th></tr></thead><tbody>

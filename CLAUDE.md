@@ -27,7 +27,7 @@ from what this app produces, so these rules carry more weight than speed.
 
     npm test                  # 157 geometry and export tests (about 55 of them build the CAD solid)
     npm run build
-    node test/interact.mjs    # 42 click-through steps in headless Chromium
+    node test/interact.mjs    # 45 click-through steps in headless Chromium
     node test/viewer.mjs      # 22 checks of the claude.ai artifact build
 
 All must pass. Add a test for every new behavior and for every bug fixed. The two browser scripts need
@@ -38,6 +38,19 @@ When an export changes, also run `python3 tools/check_exports.py` after the clic
 the files the page really saved with its own DXF, SVG and STEP readers, sharing no code with the app. That
 is how the pocket width, hole diameters, curve agreement and the STEP file's holes and pocket floors were
 confirmed. If the `gmsh` Python package is installed it also opens the STEP file with a second program.
+
+## The screen (owner's request, 23 December 2026)
+
+- In his words: "the sidebars are full or explainer text and it just looks messy and cumbersome"; "simplify the menus, order
+  them and lead the user through the design process, minimize explanatory text into information bubbles, and lighten and
+  modernize the UI so it doesn't look so AI created". He named gridfinitygenerator.com/en/box and LuthierXpert as models.
+- README "The screen" has the design. When adding a setting: put it in the stage where a builder would look for it, put its
+  explanation in a `Tip`, never as a paragraph on the panel, and keep a plain note for what must not be missed (a problem,
+  something left out of a file, a number not entered). The "assumed" mark stays visible on the panel.
+- 24 December 2026: the checks "should toggle off or at least minimize into a thin bar maybe with warning triangles that pop up letting
+  the user know they can open the side dialog to see more information": `src/ui/CheckStrip.jsx`. Only problems to fix pop up, each once.
+- A stage should fit about one screen with its groups as they start. One accent color; no gradients, glows or decoration.
+- File inputs belong in a group's `action` or a group that is open when they are used: a folded group is not on the page.
 
 ## Geometry
 
@@ -280,6 +293,8 @@ and the first thing to fix.
 **Also built, 23 December 2026 (second round):** the U ridge volute with 3D handles; plates that follow the body's edge inside its
 roundover; drafting curves (circle, ellipse, straight edge, sweep, hook, S) that outlines can follow.
 
+**Also built, 23 December 2026 (third round):** the reworked screen: eight stages, information bubbles, a light look.
+
 **Not built:** drafting curves in the 3D volute view and the truss rod view, a side view drawn over a U ridge; editing frets and inlays here, the fretboard's own cutting files (both stay in the Fretboard
 Designer), side dots on the drawing, the fretboard's radius and inlays in the 3D picture, a carved top's
 rise in the bridge height check, tremolos, basses, set necks and angled pockets, fanned frets, left-handed bodies,
@@ -309,6 +324,8 @@ the saddle heights; LuthierXpert itself was never run (its website was read); th
 cloud session, not by the owner), but no toolpath or G-code has been made from one.
 
 **Waiting on the owner:**
+- The reworked screen (23 December 2026): the order of the eight stages, whether anything he uses often is now a click too
+  far away, and the look.
 - The U ridge (23 December 2026): whether it matches his sketch, whether the 3D handles give him the control he wants, and his
   numbers for its height, ramp and cove; the pickguard's margin (2 mm, assumed); whether the drafting curves feel like his
   French curves, and which sizes or shapes he reaches for.

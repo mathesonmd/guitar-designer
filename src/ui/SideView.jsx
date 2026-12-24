@@ -99,27 +99,27 @@ export default function SideView({ design, g, setSel, edit, begin, commit }) {
   return (
     <div ref={wrap} style={{ position: 'absolute', inset: 0 }}>
       <svg ref={svg} data-k="sideview" width={size.w} height={size.h} style={{ display: 'block', touchAction: 'none' }} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onDoubleClick={add} onPointerDown={() => setPick(null)}>
-        <path d={body} fill="rgba(226,185,138,.13)" stroke="none" />
-        <path d={path(face)} fill="none" stroke="var(--bone-dim, #9b9388)" strokeWidth="1.2" />
-        <path d={path(plain)} fill="none" stroke="var(--bone-dim, #9b9388)" strokeWidth="1" strokeDasharray="5 5" />
-        <path d={path(crown)} data-k="sideline" fill="none" stroke="var(--ember, #e2642f)" strokeWidth="1.8" />
-        <line x1={X(0)} y1={Y(0) - 16} x2={X(0)} y2={Y(0) + 6} stroke="var(--brass, #c8a45c)" strokeWidth="1.4" />
-        <text x={X(0)} y={Y(0) - 22} textAnchor="middle" fontSize="11" fill="var(--brass, #c8a45c)">Nut</text>
-        <text x={X(s0) + 4} y={Y(0) - 8} fontSize="11" fill="var(--bone-dim, #9b9388)">Toward the heel</text>
-        <text x={X(s1) - 4} y={Y(hd.faceZ(nutY + s1) - top) - 8} textAnchor="end" fontSize="11" fill="var(--bone-dim, #9b9388)">Headstock</text>
+        <path d={body} fill="var(--body)" stroke="none" />
+        <path d={path(face)} fill="none" stroke="var(--bone-dim)" strokeWidth="1.2" />
+        <path d={path(plain)} fill="none" stroke="var(--bone-dim)" strokeWidth="1" strokeDasharray="5 5" />
+        <path d={path(crown)} data-k="sideline" fill="none" stroke="var(--torch)" strokeWidth="1.8" />
+        <line x1={X(0)} y1={Y(0) - 16} x2={X(0)} y2={Y(0) + 6} stroke="var(--brass)" strokeWidth="1.4" />
+        <text x={X(0)} y={Y(0) - 22} textAnchor="middle" fontSize="11" fill="var(--brass)">Nut</text>
+        <text x={X(s0) + 4} y={Y(0) - 8} fontSize="11" fill="var(--bone-dim)">Toward the heel</text>
+        <text x={X(s1) - 4} y={Y(hd.faceZ(nutY + s1) - top) - 8} textAnchor="end" fontSize="11" fill="var(--bone-dim)">Headstock</text>
         {pick != null && pick <= last && ['hi', 'ho'].filter((w) => side.used[pick][w]).map((w) => { const c = spot(pts[pick]), t = tipOf(pick, w); return (
           <g key={w} data-k="sidehandle" data-w={w} onPointerDown={downHandle(pick, w)} style={{ cursor: 'move' }}>
-            <line x1={X(c[0])} y1={Y(c[1])} x2={X(t[0])} y2={Y(t[1])} stroke="var(--brass, #c8a45c)" strokeWidth="1.2" />
+            <line x1={X(c[0])} y1={Y(c[1])} x2={X(t[0])} y2={Y(t[1])} stroke="var(--brass)" strokeWidth="1.2" />
             <circle cx={X(t[0])} cy={Y(t[1])} r="12" fill="transparent" />
-            <circle cx={X(t[0])} cy={Y(t[1])} r="4" fill="var(--brass, #c8a45c)" />
+            <circle cx={X(t[0])} cy={Y(t[1])} r="4" fill="var(--brass)" />
           </g>
         ); })}
         {pts.map((p, i) => { const c = spot(p); return (
           <g key={i} data-k="sidept" data-i={i} onPointerDown={down(i)} style={{ cursor: fixedOut(i) ? 'ew-resize' : 'move' }}>
             <circle cx={X(c[0])} cy={Y(c[1])} r="13" fill="transparent" />
             {p.k === 'c' && !fixedOut(i)
-              ? <rect x={X(c[0]) - 5} y={Y(c[1]) - 5} width="10" height="10" fill={pick === i ? 'var(--ember, #e2642f)' : '#1c1916'} stroke="var(--ember, #e2642f)" strokeWidth="1.6" />
-              : <circle cx={X(c[0])} cy={Y(c[1])} r="5.5" fill={pick === i ? 'var(--ember, #e2642f)' : '#1c1916'} stroke="var(--ember, #e2642f)" strokeWidth="1.6" />}
+              ? <rect x={X(c[0]) - 5} y={Y(c[1]) - 5} width="10" height="10" fill={pick === i ? 'var(--torch)' : 'var(--forge)'} stroke="var(--torch)" strokeWidth="1.6" />
+              : <circle cx={X(c[0])} cy={Y(c[1])} r="5.5" fill={pick === i ? 'var(--torch)' : 'var(--forge)'} stroke="var(--torch)" strokeWidth="1.6" />}
           </g>
         ); })}
       </svg>

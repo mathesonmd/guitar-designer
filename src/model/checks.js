@@ -245,7 +245,7 @@ export function runChecks(design, g, solid) {
         ? { level: 'warn', ref: 'bridge', title: `The bridge cannot go high enough: its saddles would need to sit ${L(fit.saddle)} above the body`, detail: `${reach} The strings would lie on the frets. ${fix} ${from}` }
         : { level: 'note', ref: 'bridge', title: `The bridge is near its highest setting: its saddles sit ${L(fit.saddle)} above the body`, detail: `${reach} There is little room left to raise the action. ${fix} ${from}` });
     }
-    if (!isVerified(design, 'saddleRange')) out.push({ level: 'note', ref: 'bridge', verify: 'saddleRange', title: `Measure before you cut: how high this bridge adjusts (${L(r.min)} to ${L(r.max)})`, detail: r.own ? 'Your own heights. Tick this once they are measured on the bridge itself.' : `Starting heights from the Black Chapel Neck Angle Calculator for a ${r.row} bridge, not from this bridge’s maker. Measure the top of a saddle above the body at its lowest and highest setting, and enter them under Bridge and strings.` });
+    if (!isVerified(design, 'saddleRange')) out.push({ level: 'note', ref: 'bridge', verify: 'saddleRange', title: `Measure before you cut: how high this bridge adjusts (${L(r.min)} to ${L(r.max)})`, detail: r.own ? 'Your own heights. Tick this once they are measured on the bridge itself.' : `Starting heights from the Black Chapel Neck Angle Calculator for a ${r.row} bridge, not from this bridge’s maker. Measure the top of a saddle above the body at its lowest and highest setting, and enter them under Bridge.` });
   }
   if (g.bridgeDef.basis !== 'published' || Object.values(g.bridgeDef.paramBasis || {}).includes('assumed')) {
     out.push({ level: 'note', ref: 'bridge', title: 'Confirm the bridge position against the real part', detail: g.bridgeDef.placementNote });
@@ -299,7 +299,7 @@ export function runChecks(design, g, solid) {
   });
   if (pins.length === 1) out.push({ level: 'note', title: 'One alignment pin cannot stop a template turning', detail: 'Use two pins, spaced well apart.' });
   if (tool.pocketSheet === 'own' && pins.length < 2) {
-    out.push({ level: 'note', ref: 'pocket', title: 'The neck pocket template has no alignment pins', detail: 'It can be lined up by the engraved centerline and the engraved body edge. For a positive fit, turn on alignment pin holes under Routing setup.' });
+    out.push({ level: 'note', ref: 'pocket', title: 'The neck pocket template has no alignment pins', detail: 'It can be lined up by the engraved centerline and the engraved body edge. For a positive fit, turn on alignment pin holes under Export.' });
   }
 
   /* ---- the body's corners at the neck pocket ---- */

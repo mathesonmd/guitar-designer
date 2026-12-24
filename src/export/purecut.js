@@ -164,7 +164,7 @@ export function pureCutReadme(design, built, fileName) {
     ...section('  Cut from the top', 'Cut from the top', true),
     ...section('  Cut from the back (shown in their true place seen from the top; PureCut turns the stock over in the Back setup)', 'Cut from the back', true),
     ...section('  Right through the body', 'Right through the body', false),
-    ...section('  Holes with no depth entered. They are guides only and cut nothing. Enter their depths in the Guitar Designer, under Bridge and strings, and save again; or give them a depth in PureCut.', 'Holes with no depth entered: guides only', false),
+    ...section('  Holes with no depth entered. They are guides only and cut nothing. Enter their depths in the Guitar Designer, under Bridge, and save again; or give them a depth in PureCut.', 'Holes with no depth entered: guides only', false),
     ...section('  Guides. They cut nothing.', 'Guides: these cut nothing', false),
     'WHAT IS NOT IN IT, AND WHAT YOU MUST SET YOURSELF',
     '  No bit, feed, speed or toolpath. Choose your bits and add the pocket, drilling and outline cuts in PureCut.',
