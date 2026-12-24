@@ -57,7 +57,9 @@ made from the pieces in `panelkit.jsx`:
 - `Basis` (`widgets.jsx`): where a number came from. Published, scaled and shop numbers show a gray "i"; an assumed
   number shows an amber "!", always visible.
 
-The build checks and measurements open beside the drawing from the line under it. Colors are variables at the top of
+The build checks and measurements sit beside the drawing, shrunk to a thin bar (`CheckStrip.jsx`) until they are opened from
+the bar or from the line under the drawing. The bar counts what is to fix (red triangle) and to confirm (amber triangle); a new
+problem also pops up beside it by name for a few seconds. Open or shrunk is remembered. Colors are variables at the top of
 `src/styles.css`: a light screen with one blue accent. Red, amber and green are kept for problems, things to confirm and good.
 
 ## Where the numbers come from

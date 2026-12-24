@@ -25,6 +25,7 @@ import { fmtWithUnit } from '../core/units.js';
 import Canvas2D from './Canvas2D.jsx';
 import Stages, { STAGES, stageOf } from './Stages.jsx';
 import Rail from './Rail.jsx';
+import CheckStrip from './CheckStrip.jsx';
 import FitBar from './FitBar.jsx';
 import View3D from './View3D.jsx';
 import VoluteView from './VoluteView.jsx';
@@ -56,7 +57,9 @@ export default function App({ keep, setMode, onAlone }) {
   const [sel, setSel] = useState(null);
   const [tab, setTab] = useState(readTab);
   const [stage, setStageNow] = useState(() => (readTab() === 'templates' ? 'routing' : (STAGES.find(([k]) => k === memory.get('bcs.gd.stage', 'shape')) || STAGES[0])[0]));
-  const [side, setSide] = useState(null); // the list beside the drawing: 'checks', 'measure' or closed
+  // the list beside the drawing: 'checks', 'measure', or null when it is shrunk to a thin bar; remembered
+  const [side, setSideNow] = useState(() => memory.get('bcs.gd.side', null));
+  const setSide = (v) => { setSideNow(v); memory.set('bcs.gd.side', v); };
   const [show, setShow] = useState({ ghost: true, curves: true, neck: true, hardware: true, cavities: true, marks: true, grid: true });
   const [dialog, setDialog] = useState(null);
   const [toastMsg, setToast] = useState('');
@@ -296,6 +299,7 @@ export default function App({ keep, setMode, onAlone }) {
           </div>
           <FitBar design={design} g={g} findings={slow.findings} checking={stale} open={side} onOpen={(v) => setSide(side === v ? null : v)} />
         </main>
+        <CheckStrip findings={slow.findings} checking={stale} away={!!side} onOpen={() => setSide('checks')} />
         {side && <Rail design={design} g={g} solid={stale ? null : slow.solid} findings={slow.findings} checking={stale} onGo={onGo} view={side} setView={setSide} onClose={() => setSide(null)}
           onVerify={(key) => change((d) => ({ ...d, verified: { ...(d.verified || {}), [key]: checkedValue(d, key) } }))} />}
       </div>

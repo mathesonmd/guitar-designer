@@ -1303,6 +1303,29 @@ await step('picking a part on the drawing opens its stage; an explanation shows 
   await page.click('[data-k="fit-status"]'); assert(await page.locator('.rail').count() === 1, 'and opens them');
 });
 
+await step('the build checks shrink to a thin bar; a new problem pops up beside it once, and the triangle counts it until it is fixed', async () => {
+  const before = await state(), strip = page.locator('[data-k="strip"]'), news = page.locator('[data-k="strip-news"]');
+  assert(await strip.count() === 0, 'no thin bar while the list is open');
+  await page.click('[data-k="shrink"]');
+  assert(await page.locator('.rail').count() === 0 && (await strip.boundingBox()).width <= 48, 'shrunk to a thin bar');
+  const calm = await strip.getAttribute('aria-label'); assert(!/to fix/.test(calm) && /to confirm/.test(calm), 'nothing to fix yet: ' + calm);
+  await settle(300); assert(await news.count() === 0, 'and nothing pops up');
+  // a pot dragged off its rout: a real problem
+  await page.click('.stages [data-stage="neck"]'); await tab('Drawing'); await page.click('.zoomctl button.z'); await settle(400);
+  const c = before.controls[0]; await dragWorld({ x: c.x, y: c.y }, { x: c.x - 70, y: c.y }); await news.waitFor();
+  const said = await news.innerText(); assert(/cavity|rout/i.test(said) && /See what to do/.test(said), 'the message names the problem: ' + said);
+  assert(/^\D*\d+ to fix/.test(await strip.getAttribute('aria-label')) && await strip.locator('.tri.fix').count() === 1, 'a red triangle with its count is on the bar');
+  const b = await news.boundingBox(), s = await strip.boundingBox(); assert(b.x + b.width <= s.x, 'the message sits beside the bar');
+  await page.screenshot({ path: path.join(out, 'check-strip.png') });
+  await news.locator('button[aria-label="Dismiss"]').click(); assert(await news.count() === 0, 'it can be dismissed'); assert(await strip.locator('.tri.fix').count() === 1, 'and the triangle stays');
+  await strip.click(); assert(await page.locator('.rail .find.warn').count() >= 1, 'the bar opens the list');
+  await page.click('[data-k="shrink"]'); await settle(500); assert(await news.count() === 0, 'a problem already seen in the list is not announced again');
+  await page.click('button[aria-label="Undo"]'); await settle(900); assert(await strip.locator('.tri.fix').count() === 0, 'fixed, the triangle goes');
+  await page.reload(); await page.waitForSelector('.app'); await settle(900); assert(await strip.count() === 1, 'still shrunk after a reload');
+  await strip.click(); assert(await page.locator('.rail').count() === 1);
+  assert(JSON.stringify(await state()) === JSON.stringify(before), 'the design is as it was');
+});
+
 await step('the sources dialog lists every built-in number with its basis', async () => {
   await page.click('.menuwrap > button');
   await page.click('.menu button:has-text("Where the numbers come from")');
