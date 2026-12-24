@@ -15,7 +15,7 @@ export default function Rail({ design, g, solid, findings, onGo, onVerify, check
     <aside className="rail" aria-label="Checks and measurements">
       <div className="railhead">
         <Seg label="Checks or measurements" value={view} onChange={setView} options={[{ value: 'checks', label: 'Build checks' }, { value: 'measure', label: 'Measurements' }]} />
-        <button type="button" className="x" aria-label="Close" onClick={onClose}>×</button>
+        <button type="button" className="btn icon" data-k="shrink" aria-label="Shrink to a thin bar" title="Shrink to a thin bar" onClick={onClose}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 3.5 8.5 8 4 12.5M12 3v10" /></svg></button>
       </div>
       {view === 'checks' ? (
         <div className={'railbody' + (checking ? ' wait' : '')} aria-live="polite">

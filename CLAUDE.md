@@ -27,7 +27,7 @@ from what this app produces, so these rules carry more weight than speed.
 
     npm test                  # 157 geometry and export tests (about 55 of them build the CAD solid)
     npm run build
-    node test/interact.mjs    # 44 click-through steps in headless Chromium
+    node test/interact.mjs    # 45 click-through steps in headless Chromium
     node test/viewer.mjs      # 22 checks of the claude.ai artifact build
 
 All must pass. Add a test for every new behavior and for every bug fixed. The two browser scripts need
@@ -47,6 +47,8 @@ confirmed. If the `gmsh` Python package is installed it also opens the STEP file
 - README "The screen" has the design. When adding a setting: put it in the stage where a builder would look for it, put its
   explanation in a `Tip`, never as a paragraph on the panel, and keep a plain note for what must not be missed (a problem,
   something left out of a file, a number not entered). The "assumed" mark stays visible on the panel.
+- 24 December 2026: the checks "should toggle off or at least minimize into a thin bar maybe with warning triangles that pop up letting
+  the user know they can open the side dialog to see more information": `src/ui/CheckStrip.jsx`. Only problems to fix pop up, each once.
 - A stage should fit about one screen with its groups as they start. One accent color; no gradients, glows or decoration.
 - File inputs belong in a group's `action` or a group that is open when they are used: a folded group is not on the page.
 

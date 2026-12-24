@@ -101,7 +101,7 @@ select{cursor:pointer;max-width:100%;min-width:0;text-overflow:ellipsis}
 .menu .sep{height:1px;background:var(--edge);margin:4px 6px}
 
 /* the working area */
-.main{display:grid;grid-template-columns:84px 316px minmax(0,1fr);min-height:0}
+.main{display:grid;grid-template-columns:84px 316px minmax(0,1fr) 46px;min-height:0}
 .main.withrail{grid-template-columns:84px 316px minmax(0,1fr) 316px}
 .stages{display:flex;flex-direction:column;gap:2px;padding:8px 6px;border-right:1px solid var(--edge);overflow-y:auto;padding-left:max(6px,env(safe-area-inset-left,0px))}
 .stages button{display:flex;flex-direction:column;align-items:center;gap:3px;background:transparent;border:0;border-radius:9px;padding:8px 2px 7px;cursor:pointer;color:var(--muted);font-size:11.5px;font-weight:500}
@@ -210,6 +210,24 @@ svg.draw{display:block;width:100%;height:100%;cursor:default;touch-action:none;u
 .st.bad .dot,.find.warn .dot{background:var(--torch)} .st.bad{color:var(--torch)} .st.wait .dot{background:#c9ced5}
 .find.note .dot{background:var(--paper);border:2px solid #d8942a}
 
+/* the checks shrunk to a thin bar, and the message about a new problem beside it */
+.strip{position:relative;border-left:1px solid var(--edge);min-height:0}
+.strip .open{width:100%;height:100%;display:flex;flex-direction:column;align-items:center;gap:14px;background:transparent;border:0;padding:16px 0;padding-right:env(safe-area-inset-right,0px);cursor:pointer;color:var(--muted);font-size:12.5px;font-weight:500}
+.strip .open:hover{background:var(--well);color:var(--text)}
+.strip .open:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
+.strip .chev{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.strip .n{display:flex;flex-direction:column;align-items:center;gap:2px;font-weight:600;font-variant-numeric:tabular-nums}
+.strip .n.fix{color:var(--torch)} .strip .n.confirm{color:var(--check)}
+.strip .word{writing-mode:vertical-rl}
+.tri{width:20px;height:18px;flex:0 0 auto}
+.tri .t{stroke-width:1.6;stroke-linejoin:round} .tri .m{fill:none;stroke-width:1.9;stroke-linecap:round}
+.tri.fix .t{fill:var(--torch);stroke:var(--torch)} .tri.fix .m{stroke:#fff}
+.tri.confirm .t{fill:var(--check-soft);stroke:var(--check)} .tri.confirm .m{stroke:var(--check)}
+.fitbar .tri{width:15px;height:14px}
+.news{position:absolute;right:calc(100% + 10px);top:40px;width:270px;z-index:25;display:flex;gap:10px;align-items:flex-start;background:var(--paper);border:1px solid var(--torch);border-radius:10px;padding:11px 8px 11px 12px;box-shadow:0 8px 22px rgba(25,35,50,.16)}
+.news>div{flex:1;min-width:0} .news p{margin:0 0 5px;font-weight:500;line-height:1.4}
+.news .link{background:none;border:0;padding:0;color:var(--blue);font-weight:500;cursor:pointer} .news .link:hover{text-decoration:underline}
+
 /* checks and measurements */
 .rail{border-left:1px solid var(--edge);display:flex;flex-direction:column;min-height:0}
 .railhead{display:flex;justify-content:space-between;align-items:center;padding:10px 10px 10px 14px;border-bottom:1px solid var(--edge)}
@@ -262,7 +280,8 @@ svg.draw{display:block;width:100%;height:100%;cursor:default;touch-action:none;u
 .loadfail{padding:40px 24px;max-width:520px;margin:0 auto;line-height:1.6}
 
 @media (max-width:1180px){
-  .main,.main.withrail{grid-template-columns:76px 292px minmax(0,1fr)}
+  .main,.main.withrail{grid-template-columns:76px 292px minmax(0,1fr) 46px}
+  .main.withrail .stage{grid-column:3/5}
   .main{position:relative}
   .rail{position:absolute;right:0;top:0;bottom:43px;width:316px;background:var(--paper);z-index:30;box-shadow:-8px 0 24px rgba(25,35,50,.1)}
   .fitbar .nums span:nth-child(n+4){display:none}
@@ -279,6 +298,9 @@ svg.draw{display:block;width:100%;height:100%;cursor:default;touch-action:none;u
   .stages{flex-direction:row;overflow-x:auto;border-right:0;border-block:1px solid var(--edge);position:sticky;top:0;background:var(--paper);z-index:20;flex:0 0 auto}
   .stages button{flex:0 0 66px}
   .panel{border-right:0}
+  /* the status line already sits between the drawing and the settings here, so only the message shows */
+  .strip{display:contents} .strip .open{display:none}
+  .news{position:fixed;right:12px;left:12px;top:auto;bottom:12px;width:auto;z-index:40}
   .panel .scroll{overflow:visible}
   .hintline,.fitbar .nums{display:none}
   .fitbar{padding-left:14px}
