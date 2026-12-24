@@ -5,6 +5,10 @@ import path from 'node:path';
 import { open, out, fetched } from './browser.mjs';
 import * as E from '../src/fretboard/engine.js';
 import { WRITERS } from './fretboard-cases.mjs';
+import { STARTERS } from '../src/model/design.js';
+import { flattenNodes } from '../src/core/path.js';
+import { distToPoly } from '../src/core/poly.js';
+import { camera, drawn, photo } from './sheet-photo.mjs';
 
 fs.mkdirSync(out, { recursive: true });
 const dl = path.join(out, 'downloads');
@@ -1410,7 +1414,9 @@ await step('drafting curves: lay one across an outline and the outline follows i
   await page.click('.zoomctl button.z'); await openSec('curves');
   await addFrom('curves', '[data-k="add-curve-circle"]'); await settle(300);
   const c = (await state()).curves[0]; assert(c.type === 'circle' && c.d === 120);
-  await dragWorld({ x: c.x, y: c.y }, { x: c.x - 45, y: c.y }); const c1 = (await state()).curves[0]; near(c1.x, c.x - 45, 0.6, 'dragged by its middle');
+  await page.click('[data-grp="curves"] button:has-text("Only a guide")'); await settle(300);
+  await dragWorld({ x: c.x, y: c.y }, { x: c.x + 25, y: c.y }); const c1 = (await state()).curves[0]; near(c1.x, c.x + 25, 0.6, 'dragged by its middle');
+  assert(JSON.stringify((await state()).outline) === JSON.stringify(before.outline), 'a guide moves nothing by itself');
   await page.click('[data-k="curve-follow"]'); await settle(500);
   const said = await page.locator('[data-k="curve-said"]').innerText(); assert(/^Done/.test(said), said);
   const after = await state(), on = after.outline.nodes.filter((n) => Math.abs(Math.hypot(n.x - c1.x, n.y - c1.y) - 60) < 0.05).length; assert(on >= 2, `${on} points of the outline are on the circle`);
@@ -1424,6 +1430,78 @@ await step('drafting curves: lay one across an outline and the outline follows i
   for (let i = 0; i < 12 && JSON.stringify(await state()) !== JSON.stringify(before); i++) await page.click('button[aria-label="Undo"]');
   assert(JSON.stringify(await state()) === JSON.stringify(before), 'undo walks all of it back');
   await page.keyboard.press('Escape');
+});
+
+// "as I drag it into contact, it rounds out that shape and then smoothly transitions past it ... and would spring back if I pull it back"
+await step('a drafting curve pushes the outline as it is dragged in, the line springs back when it is pulled away, and the shape can be kept', async () => {
+  const before = await state();
+  await page.click('.zoomctl button.z'); await openSec('curves');
+  await addFrom('curves', '[data-k="add-curve-circle"]'); await settle(300);
+  const start = await state(), c = start.curves[0]; assert(JSON.stringify(start.outline) === JSON.stringify(before.outline), 'it starts clear of the body');
+  await dragWorld({ x: c.x, y: c.y }, { x: c.x + 28, y: c.y });
+  let d = await state(), q = d.curves[0]; const on = (o) => o.nodes.filter((n) => Math.abs(Math.hypot(n.x - q.x, n.y - q.y) - q.d / 2) < 0.05).length;
+  assert(on(d.outline) >= 2, `${on(d.outline)} points of the outline lie on the circle`); assert(await page.locator('[data-k="restline"]').count() === 1, 'the line as it was shows dashed');
+  await page.screenshot({ path: path.join(out, 'push.png') });
+  await dragWorld({ x: q.x, y: q.y }, { x: c.x - 4, y: c.y }); d = await state();
+  assert(JSON.stringify(d.outline) === JSON.stringify(before.outline), 'pulled away, the line is exactly as it was');
+  await page.click('button[aria-label="Undo"]'); d = await state(); q = d.curves[0]; assert(on(d.outline) >= 2, 'one undo takes back one drag');
+  const pushed = JSON.stringify(d.outline); await page.locator('[data-grp="curves"]').getByText('Circle', { exact: true }).click(); await page.click('[data-k="push-keep"]', { timeout: 7000 }); d = await state();
+  assert(!d.curves.length && JSON.stringify(d.outline) === pushed, 'the curve is gone and the shape stays');
+  for (let i = 0; i < 12 && JSON.stringify(await state()) !== JSON.stringify(before); i++) await page.click('button[aria-label="Undo"]');
+  assert(JSON.stringify(await state()) === JSON.stringify(before), 'undo walks all of it back');
+  await page.keyboard.press('Escape');
+});
+
+// "give it a small tab on end so it can be dragged out of the way while the point is still selected"
+await step('the point menu keeps off the outline and drags out of the way by its tab with the point still picked', async () => {
+  const before = await state(), n = before.outline.nodes[0];
+  await page.click('.zoomctl button.z'); await openSec('shape'); const v = await toScreen(n.x, n.y); await page.mouse.click(v.x, v.y); await settle(300); await page.mouse.click(v.x, v.y); await settle(300);
+  const clear = () => page.evaluate(() => { const b = document.querySelector('.pointbar').getBoundingClientRect(), o = document.querySelector('path[data-k="outline"]:not([data-of])'), m = o.getScreenCTM(), L = o.getTotalLength(); let d = 1e9; for (let i = 0; i < 1500; i++) { const p = o.getPointAtLength((L * i) / 1500), x = m.a * p.x + m.c * p.y + m.e, y = m.b * p.x + m.d * p.y + m.f; d = Math.min(d, Math.hypot(Math.max(b.left - x, 0, x - b.right), Math.max(b.top - y, 0, y - b.bottom))); } return d; });
+  const d = await clear(); assert(d > 5, `${d.toFixed(0)} px from the line`);
+  const a = await page.locator('.pointbar').boundingBox(), g = await page.locator('.pointbar .grip').boundingBox();
+  await page.mouse.move(g.x + g.width / 2, g.y + g.height / 2); await page.mouse.down(); await page.mouse.move(g.x + 60, g.y + 90, { steps: 5 }); await page.mouse.up();
+  const b = await page.locator('.pointbar').boundingBox(); assert(Math.hypot(b.x - a.x, b.y - a.y) > 60, 'it moved');
+  assert(await page.locator('.pointbar button:has-text("Corner")').count() === 1, 'the point is still picked'); assert(JSON.stringify(await state()) === JSON.stringify(before), 'nothing in the design changed');
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+});
+
+// "wrap around the end of the fretboard whether it is curved or has squared off ends"
+await step('the end of the fretboard can be square, rounded or curved, with the binding going round it', async () => {
+  const before = await state();
+  await openSec('neck'); await tab('Drawing');
+  if (!(await page.locator('[data-grp="fb-end"]').count())) { const go = page.locator('[data-k="board-start"]'); assert(await go.count(), 'there is a way to design the fretboard here'); await go.first().click(); await settle(700); await openSec('neck'); }
+  const at = '[data-grp="fb-end"]'; await page.click(`${at} button:has-text("Round corners")`); await settle(500);
+  assert((await state()).board.endShape === 'round', 'rounded'); await page.click(`${at} button:has-text("Curved")`); await settle(500); assert((await state()).board.endShape === 'curve', 'curved');
+  await page.screenshot({ path: path.join(out, 'board-end.png') });
+  await page.click(`${at} button:has-text("Square")`); await settle(500); assert(!(await state()).board.endShape, 'square again');
+  await page.click('section[data-sec="neck"] .seg button:text-is("Neck")');
+  for (let i = 0; i < 12 && JSON.stringify(await state()) !== JSON.stringify(before); i++) await page.click('button[aria-label="Undo"]');
+  assert(JSON.stringify(await state()) === JSON.stringify(before), 'undo walks all of it back');
+});
+
+// "a printable template with graph outlines ... draw their design on paper, then photograph and upload ... a vector tracing of it"
+await step('the grid sheet: print it, bring a photo back at true size, trace the black line into the outline', async () => {
+  const before = await state();
+  await openSec('shape'); await addFrom('shape-ref', '[data-k="print-sheet"]');
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-k="save-sheet"]')]); assert(/^guitar-grid-sheet-.*\.pdf$/.test(dl.suggestedFilename()), dl.suggestedFilename());
+  const pdf = fs.readFileSync(await dl.path(), 'latin1'); assert((pdf.match(/MediaBox/g) || []).length === 6, 'six pages');
+  await page.click('.dialog header .btn');
+  const nodes = STARTERS.tstyle.outline.nodes, shot = photo(camera({}), [drawn(nodes)]), file = path.join(out, 'sheet-photo.jpg');
+  const jpg = await page.evaluate(([b, w, h]) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const s = atob(b), a = new Uint8ClampedArray(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); c.getContext('2d').putImageData(new ImageData(a, w, h), 0, 0); return c.toDataURL('image/jpeg', 0.85).split(',')[1]; }, [Buffer.from(shot.rgba).toString('base64'), shot.w, shot.h]);
+  fs.writeFileSync(file, Buffer.from(jpg, 'base64'));
+  await page.setInputFiles('[data-k="sheet-photo"]', file); await page.waitForSelector('.photocheck');
+  const said = await page.locator('[data-k="photo-said"]').innerText(); assert(/Found 10 of the 10/.test(said), said);
+  await page.click('[data-k="use-photo"]'); await page.waitForSelector('[data-k="trace-ink"]'); await settle(300);
+  await page.click('[data-k="trace-ink"]'); await waitToast(/Your line is now the body outline/);
+  const d = await state(), truth = flattenNodes(nodes, true, 0.05), far = Math.max(...flattenNodes(d.outline.nodes, true, 0.1).filter((p) => p.y < 240).map((p) => distToPoly(p, truth).d));
+  assert(far < 1.5, `within ${far.toFixed(2)} mm of the line drawn`); await page.screenshot({ path: path.join(out, 'traced.png') });
+  // a photo with no sheet in it asks for the corners
+  await page.click('button[aria-label^="Remove "]');
+  await page.setInputFiles('[data-k="sheet-photo"]', path.join(out, 'push.png')); await page.waitForSelector('.photocheck'); assert(/could not all be found/.test(await page.locator('[data-k="photo-said"]').innerText()), 'it says the corners were not found');
+  await page.click('.dialog header .btn');
+  for (let i = 0; i < 12 && JSON.stringify(await state()) !== JSON.stringify(before); i++) await page.click('button[aria-label="Undo"]');
+  assert(JSON.stringify(await state()) === JSON.stringify(before), 'undo walks all of it back');
+  return `within ${far.toFixed(2)} mm`;
 });
 
 /* ------------------------------------------------------------------ finding your way around */

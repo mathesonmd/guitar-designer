@@ -25,9 +25,9 @@ from what this app produces, so these rules carry more weight than speed.
 
 ## Before saying a change is done
 
-    npm test                  # 212 geometry and export tests (many of them build a CAD solid)
+    npm test                  # 236 geometry and export tests (many of them build a CAD solid)
     npm run build
-    node test/interact.mjs    # 50 click-through steps in headless Chromium
+    node test/interact.mjs    # 54 click-through steps in headless Chromium
     node test/viewer.mjs      # 25 checks of the claude.ai artifact build
 
 All must pass. Add a test for every new behavior and for every bug fixed. The two browser scripts need
@@ -217,8 +217,16 @@ confirmed. If the `gmsh` Python package is installed it also opens the STEP file
 - Number boxes (`Len`, `Num` in `widgets.jsx`) write nothing unless typed in. Before that, a box that
   still held focus could re-apply its old text after another control changed its value (a thickness
   typed, then a profile picked): it showed up as a click-through step failing one run in three.
-- The Smooth / Corner / Delete bar must never cover the point being adjusted (his complaint): it sits
-  about 100 px below a point in the upper half of the drawing and above one in the lower half.
+- The Smooth / Corner / Delete bar must never cover the line being adjusted (his complaint, twice; 24 December 2026: "never over
+  any part of the line being adjusted", with "a small tab on end so it can be dragged out of the way"): `barPlace.js` finds the clear
+  place and `PointBar.jsx` is the one bar for every drawn line. A new editor uses it and hands it its lines.
+- His four changes (24 December 2026, second message), all built that day: the point bar; binding "wrap around the end of the
+  fretboard whether it is curved or has squared off ends" (`src/fretboard/ends.js`); "a printable template with graph outlines in
+  metric or imperial and reference markers for scale" to draw on, photograph, see behind the guitar and trace from "black sharpie",
+  "kind of like what Shaper Trace does" (`gridsheet.js`, `sheet.js`, `marks.js`, `trace.js`); and drafting curves that push a line
+  "like a smooth deformation is occurring and would spring back if I pull it back" (`push.js`, `shaping.js`). README has each design.
+  After a change to `push.js`, try hundreds of random pushes: look for lines that cross themselves, pinches, and jumps between
+  one half millimeter of drag and the next.
 - Look at the neck before sending him any change: the "Back of headstock" view in the app, and a shaded
   rendering of the saved STL itself (he judges the STL in a shiny viewer, where seams show that the app's
   picture hides). The first headstock was sent checked by numbers only.
@@ -321,7 +329,11 @@ changes the other), and "Fretboard only" with every file the standalone page sav
 18 bridges with their routs (tremolos, Floyd Rose, EverTune F, hardtails, wraparound, offset); 15 bass pickups; 8 pots and 14 switches; 15 starting
 pickguards; screws that keep clear of routs; the bevel's line as a drawn line; headstock shapes; steadier 3D views.
 
-**Not built:** drafting curves in the 3D volute view and the truss rod view, a side view drawn over a U ridge; the Neck Angle Calculator's own page
+**Also built, 24 December 2026 (second round):** the point bar that keeps off the line and drags by a tab; fretboard ends (square,
+round, curved) with binding round them; curves that push a line and let it spring back; the printable grid sheet, squaring up a photo
+of it, and tracing the black line.
+
+**Not built:** tracing anything but the body from a photo, correcting a lens's bending; drafting curves in the 3D volute view and the truss rod view, a side view drawn over a U ridge; the Neck Angle Calculator's own page
 and templates, other numbers of strings on a guitar, side dots on the guitar's drawing, the fretboard's radius in the 3D picture, a carved top's
 rise in the bridge height check, bass strings, necks and bridges, EverTune T and G,
 Bigsby, Mustang and Toronado bridges, a tremolo's claw screws, set necks and angled pockets, fanned frets, left-handed bodies,
@@ -336,7 +348,7 @@ vectors only), the binding channel on the routing templates, whole-guitar balanc
 project file: the contours, the neck and headstock, the purfling and binding channels as cuts (they go in as
 guide lines), and any bit, feed or toolpath.
 
-**Never checked in the real world:** nothing has been cut on a laser or routed in wood; the files have
+**Never checked in the real world:** no grid sheet has been printed or photographed (the photos in the tests are made by a program); nothing has been cut on a laser or routed in wood; the files have
 not been opened in LightBurn, Vectric or Fusion (the owner opened a STEP file in his 3D printing slicer,
 where it measured exactly right: 326.00 x 472.74 x 44.45 mm, and the STL in Vectric Aspire 12.5, where it
 showed the same size and clean pockets, and the millimeter CNC vector files there too: layers, dotted
@@ -351,6 +363,9 @@ the saddle heights; LuthierXpert itself was never run (its website was read); th
 cloud session, not by the owner), but no toolpath or G-code has been made from one.
 
 **Waiting on the owner:**
+- His four changes (24 December 2026, second message): whether a pushed curve feels right and how far it should spread (60 mm to start,
+  assumed); a real grid sheet printed, taped, drawn on and photographed with his phone; the shape and radius of the fretboard ends
+  he uses (1/4 in corners to start, from his neck heel; the 4 mm curve is assumed).
 - His fourteen points (24 December 2026): whether the 3D controls now feel right; his own bridge measured against its rout, and the
   spring cavity's length and width (assumed); whether the starting pickguards and headstocks are close enough to be useful; which
   bridges are still missing; whether a bass (four or five strings, its scale and bridge) should be next.

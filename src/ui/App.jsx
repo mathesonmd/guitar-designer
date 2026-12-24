@@ -38,6 +38,8 @@ import TemplatesView from './TemplatesView.jsx';
 import { Seg, Check, Dialog, Menu, memory } from './widgets.jsx';
 import { saveFile, readText, readDataURL, slug } from './files.js';
 import { parseDXF, parseSVG, recenter } from './ghostImport.js';
+import { openPhoto, tracePhoto } from './sheetPhoto.js';
+import { PrintSheetDialog, SheetPhotoDialog } from './SheetDialogs.jsx';
 
 const TABS = [{ value: 'design', label: 'Drawing' }, { value: 'view3d', label: '3D' }, { value: 'templates', label: 'Templates' }];
 const LAYERS = [['ghost', 'Reference outlines'], ['curves', 'Drafting curves'], ['neck', 'Neck, frets and strings'], ['hardware', 'Bridge and pickup bodies'], ['cavities', 'Cavities'], ['marks', 'Problem markers'], ['grid', 'Grid']];
@@ -186,7 +188,29 @@ export default function App({ keep, setMode, onAlone }) {
     } catch (e) { toast('That file could not be read as an outline or image.'); }
   };
 
+  // A photo of the printed grid sheet: find its marks, let them be checked, then put it behind the guitar at true size.
+  const [photo, setPhoto] = useState(null);
+  const addSheetPhoto = async (file) => {
+    toast('Looking for the corner targets…');
+    await new Promise((r) => setTimeout(r, 30));
+    try { setPhoto({ ...(await openPhoto(file)), name: file.name.replace(/\.[^.]+$/, '') }); toast(''); } catch (e) { toast('That photo could not be opened. If it came from an iPhone as a HEIC file, save it as a JPEG first.', 7000); }
+  };
+  const useSheetPhoto = (gh) => {
+    const id = newId('gh'); change((d) => ({ ...d, ghosts: [...d.ghosts, { id, name: photo.name, opacity: 0.6, visible: true, ...gh }] }));
+    setPhoto(null); setShow((v) => ({ ...v, ghost: true })); if (tab !== 'design') setTab('design');
+    toast('Your drawing is behind the guitar at its true size. “Trace the black line” turns your marker line into the outline.', 8000);
+  };
+  const traceInk = async (gh) => {
+    toast('Tracing the black line…'); await new Promise((r) => setTimeout(r, 30));
+    let t = null; try { t = await tracePhoto(gh); } catch (e) { t = null; }
+    if (!t) { toast('No closed black line was found. Go over the outline with a black marker so it joins up all the way round, then photograph it again in even light.', 9000); return; }
+    change((d) => ({ ...d, outline: seatOnPocket({ symmetric: false, nodes: t.nodes }, d.neck), body: { ...d.body, edgeBevel: { ...d.body.edgeBevel, line: null } } }));
+    setSel({ kind: 'outline' });
+    toast(`Your line is now the body outline, with ${t.nodes.length} points to adjust.${t.gap ? ' Small breaks in the line were joined: check them.' : ''} Undo brings the old one back.`, 8000);
+  };
+
   const traceGhost = (gh) => {
+    if (gh.image) { traceInk(gh); return; }
     const src = ghosts.find((x) => x.id === gh.id);
     if (!src || !src.polys) return;
     const closed = src.polys.filter((p, i) => (src.closedFlags ? src.closedFlags[i] : true) && p.length > 8);
@@ -283,7 +307,7 @@ export default function App({ keep, setMode, onAlone }) {
 
       <div className={'main' + (side ? ' withrail' : '')}>
         <Stages stage={stage} setStage={setStage} tab={tab} go={go} onSaveCnc={() => setDialog('model3d')} design={design} g={g} sel={sel} setSel={setSel} change={change} solid={stale ? null : slow.solid}
-          onStarter={() => setDialog('starter')} onAddGhost={addGhost} onTraceGhost={traceGhost} onImportFretboard={importFretboard} onImportPlate={importPlate} fretboard={fretboard} />
+          onStarter={() => setDialog('starter')} onAddGhost={addGhost} onPrintSheet={() => setDialog('sheet')} onSheetPhoto={addSheetPhoto} onTraceGhost={traceGhost} onImportFretboard={importFretboard} onImportPlate={importPlate} fretboard={fretboard} />
         <main className="stage">
           <div className="stagebody">
           {/* (lineView: which drawn guide line of the neck is being reshaped in place of the drawing, if any) */}
@@ -322,6 +346,8 @@ export default function App({ keep, setMode, onAlone }) {
           </div>
         </Dialog>
       )}
+      {dialog === 'sheet' && <PrintSheetDialog design={design} onClose={() => setDialog(null)} toast={toast} />}
+      {photo && <SheetPhotoDialog photo={photo} units={design.units} onUse={useSheetPhoto} onClose={() => setPhoto(null)} />}
       {dialog === 'model3d' && <Model3DDialog design={design} onClose={() => setDialog(null)} toast={toast} />}
       {dialog === 'boardfiles' && live && <BoardFilesDialog p={board} set={setBoard} onClose={() => setDialog(null)} />}
       {dialog === 'sources' && <SourcesDialog design={design} onClose={() => setDialog(null)} />}

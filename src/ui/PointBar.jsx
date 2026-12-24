@@ -22,7 +22,7 @@ export default function PointBar({ wrap, size, point, at, lines, points, others,
     let next;
     if (mine.current && mine.current.point === point) next = within(mine.current);
     else if (mine.current && clear(within(mine.current), 12)) next = within(mine.current);
-    else if (auto.current && auto.current.point === point && auto.current.x + bar.w <= size.w && auto.current.y + bar.h <= size.h && clear(auto.current, Math.min(14, auto.current.room))) next = auto.current;
+    else if (auto.current && auto.current.point === point && auto.current.x + bar.w <= size.w && auto.current.y + bar.h <= size.h && clear(auto.current, Math.min(30, auto.current.room))) next = auto.current;
     else { next = placeBar({ at, size, bar, must, rather: others && others.length ? { lines: others } : null }); auto.current = { ...next, point }; }
     if (!pos.current.ready || Math.abs(next.x - pos.current.x) > 0.5 || Math.abs(next.y - pos.current.y) > 0.5) { pos.current = { x: next.x, y: next.y, ready: true }; again((n) => n + 1); }
   });

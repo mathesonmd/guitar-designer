@@ -8,7 +8,7 @@ for cutting pockets and holes on a CNC router, and a 3D model of the body (STEP 
 
     npm install
     npm run build          # writes dist/index.html and dist/artifact.html
-    npm test               # 212 geometry and export tests (Node, no browser)
+    npm test               # 236 geometry and export tests (Node, no browser)
     npm run test:browser   # builds, then clicks through the page in headless Chromium
     python3 tools/check_exports.py   # re-reads the files the click-through saved, with its own parsers
 
@@ -402,7 +402,36 @@ one end to the other (a clothoid, the curve of railway transitions); an S does t
 not a copy of any maker's set, and the screen shows both end radii. `followCurve` replaces the stretch of an outline
 between two places where it meets the curve by the curve itself, within 0.03 mm; where the two nearly line up the
 join is made smooth, otherwise it is a corner. Outline points dragged near a curve settle onto it; a curve's ends settle onto an
-outline. Works on the body, the headstock, drawn plates and drawn routs. Curves are saved with the design and are in no file.
+outline. Works on the body, the headstock, drawn plates, drawn routs and the bevel's line. Curves are saved with the design and are in no file.
+
+**Pushing** (asked for 24 December 2026: "as I drag it into contact, it rounds out that shape and then smoothly transitions past
+it ... and would spring back if I pull it back"), how a new curve starts. `src/model/push.js` lays the line exactly on the
+curve where the curve has crossed it, then runs it back to its old shape over a stretch at each side with no kink and no jump in
+how sharply it bends. How far it may run is on the panel ("Spreads past it", 60 mm to start, assumed). It is refused, and the
+line left as it last was, when the push would cross itself, bend tighter than 1.5 mm, or start on a sharp corner.
+`src/model/shaping.js` keeps the line as it was (`design.rest`), so every drag starts from that and pulling the curve away gives
+back the very same points. Moving one of the line's own points makes that shape the new start. "Only a guide" is the older way:
+lay a curve across and press the button.
+
+## Drawing on paper: the grid sheet, the photo and the trace
+
+Asked for on 24 December 2026: a sheet to "print out, tape together and draw their design on paper, then photograph and upload",
+shown behind the guitar, with a tracing of the black marker line. Body stage, Reference outlines, Add.
+
+- `src/model/gridsheet.js` is the layout, `src/export/sheet.js` the PDF: six Letter or A4 pages on their side, a 1/4 in or 5 mm
+  grid counted from the centerline and the scale line, crosses that neighboring pages both print, a 6 in bar to check the
+  printer, and ten black targets. The targets and the drawing space (460 x 542 mm) are in the same places on every version, so
+  a photo needs no code. No target crosses the edge of a page. The corner targets have smaller dots than the six between, and
+  those are unevenly spaced: with a corner cut off the photo, evenly spaced ones were once taken for corners. The grid is pale blue so the trace can tell it from marker.
+- `src/core/marks.js` finds the targets (a dot in a ring), works out which is which (a lone dot marks the top left) and squares
+  the photo up. The six between the corners measure the result: the dialog says how far they land from where the corners put
+  them. If the corners are not found, they are set by hand. A lens's own bending is not corrected.
+- `src/core/trace.js` traces the biggest closed line that is twice as dark as the paper around it, along the middle of the
+  marker's line, and closes breaks up to 5 mm. Drawings inside or beside it, pencil and the grid are left out. The
+  corners at the neck pocket then snap onto the pocket like any body's.
+- Photos are read in the browser and go nowhere. The squared-up picture (2.5 pixels per millimeter) is saved in the design.
+- `test/sheet.test.mjs` uses pictures made from the layout by `test/sheet-photo.mjs`: tilted, turned, shadowed, noisy. Traced
+  bodies come back within 0.8 mm, and the saved PDF itself, taped and warped by a program, within 0.4 mm. No sheet has been printed, drawn on and photographed yet.
 
 ## The truss rod channel
 
@@ -483,6 +512,10 @@ one place"). A fretboard is its settings, the `params` of the Fretboard Designer
 - `inlays.js` is what this app adds to it, kept outside the engine: trapezoids with the wide end toward the nut, and inlays
   from an SVG or DXF (`OwnInlays.jsx`), one shape at every marker or several laid out in order. With neither in use, every
   file is still the original's, byte for byte.
+- `ends.js` adds the shape of the bridge end (square, round corners, curved out or in) and binding that goes round it. The end
+  never reaches past the length set, and is held back so the last fret keeps its full width. It is in the drawing, 3D picture,
+  DXF, SVG, STL and smooth STEP and IGES. The Vectric gadget and the standalone page do not know it: they open a build
+  file with a square end, which the save dialog says. With a square end and side binding, every file is still the original's.
 - `board.js` joins it to a guitar. The settings are `design.board`, and `design.fretboard`, the neck's scale, frets and
   widths, the nut, the string spacing at the nut and the compensation are all worked out from them (`applyBoard`). A change
   under Neck is turned into the settings that give it (`changeNeck`): a new nut or heel width moves the margins and the
@@ -526,7 +559,8 @@ bass strings, necks and bridges (bass pickups are in), a bridge for anything but
 Bigsby vibratos and the bridges of the Mustang and Toronado (no hole drawing found that could be read), a tremolo's claw
 screws and its arm, a locking nut, set necks and angled pockets, fanned frets, left-handed bodies, carved tops,
 3D models of the neck, roundovers larger than the outline's tightest curve in the STEP file,
-whole-guitar balance (neck and hardware weight), and ordering cut templates.
+whole-guitar balance (neck and hardware weight), and ordering cut templates. On the grid sheet: correcting a lens's
+bending, tracing anything but the body's outline (pickups, a pickguard, a headstock), and bodies over 542 mm long.
 
 ## Third-party material
 

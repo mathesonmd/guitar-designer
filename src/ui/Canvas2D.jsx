@@ -405,7 +405,7 @@ export default function Canvas2D({ design, g, sel, setSel, edit, begin, commit, 
                 </g>
           ))}
 
-          <path d={outlineD} fill="var(--body)" stroke="none" />
+          <path d={outlineD} fill="var(--body)" fillOpacity={show.ghost && ghosts.some((gh) => gh.image && gh.visible !== false) ? 0.3 : 1} stroke="none" />
 
           {show.cavities && g.cuts.filter((c) => c.side === 'back').map((c) => (
             <path key={c.id} d={polyD(c.poly)} data-k={cutK(c)} data-id={c.ref}

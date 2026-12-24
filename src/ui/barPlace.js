@@ -23,7 +23,7 @@ export function clearOf(box, { lines = [], points = [], boxes = [] }, room) {
   return !lines.some((l) => l.some((p, i) => i > 0 && crosses(l[i - 1], p, g)));
 }
 
-const ROOMS = [46, 30, 18, 6]; // how far off the line it asks to be, and what it settles for when the drawing is crowded
+const ROOMS = [64, 46, 30, 18, 6]; // how far off the line it asks to be, and what it settles for when the drawing is crowded
 // `at`: the point; `size`: the stage; `bar`: the bar's own size; `must`: what may not be covered;
 // `rather`: what is left uncovered as well when there is a spot for it (the other lines nearby).
 export function placeBar({ at, size, bar, must, rather = null }) {
