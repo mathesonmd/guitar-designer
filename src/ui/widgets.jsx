@@ -1,6 +1,5 @@
 import React, { useState, useRef, useEffect, useLayoutEffect } from 'react';
 import { fmtLen, parseLen, unitLabel, fractionLabel, MM_PER_IN } from '../core/units.js';
-import { SOURCES, BASIS_LABEL } from '../data/sources.js';
 
 // Length field. Stores millimeters; shows and accepts the chosen unit, including fractions (2-3/16).
 // `digits` shows more decimals than usual, without trailing zeros.
@@ -124,21 +123,16 @@ export function usePop(w) {
   return { ref, pos, open: !!pos, on: { onMouseEnter: show, onMouseLeave: hide, onFocus: show, onBlur: hide, onKeyDown: (e) => { if (e.key === 'Escape') setPos(null); } } };
 }
 
-// Small round badge that says where a number came from; opens a note with the source.
-// A plain "i" for a number with a source; an amber "!" for one to measure on the real part.
-export function Basis({ kind, text, src }) {
+// The small round mark beside a number: a short instruction for setting it. An amber "!" is a starting value to measure or
+// decide for yourself, a gray "i" any other. With nothing useful to say there is no mark. Never a source here: those are in
+// "Where the numbers come from" (the owner's request, 24 December 2026).
+export function Basis({ kind, text }) {
   const { ref, pos, on } = usePop(300);
-  const sources = (Array.isArray(src) ? src : src ? [src] : []).map((k) => SOURCES[k]).filter(Boolean);
+  if (!text) return null;
   return (
-    <i ref={ref} className={'basis ' + (kind || '')} tabIndex={0} role="button" aria-label={`${BASIS_LABEL[kind] || 'About this value'}. ${text || ''}`} {...on} onClick={(e) => e.preventDefault()}>
+    <i ref={ref} className={'basis ' + (kind || '')} tabIndex={0} role="button" aria-label={text} {...on} onClick={(e) => e.preventDefault()}>
       {kind === 'assumed' ? '!' : 'i'}
-      {pos && (
-        <span className="pop" style={pos} role="tooltip">
-          <span className={'k ' + (kind || '')}>{BASIS_LABEL[kind] || 'About this value'}</span>
-          {text}
-          {sources.map((s) => <span className="src" key={s.title}>Source: {s.title}</span>)}
-        </span>
-      )}
+      {pos && <span className="pop" style={pos} role="tooltip">{text}</span>}
     </i>
   );
 }

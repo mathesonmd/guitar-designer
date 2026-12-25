@@ -1,7 +1,7 @@
 import React, { useRef } from 'react';
 import { Len, Num, Seg, Check, Row, Basis } from './widgets.jsx';
 import { Group, Tip, TipArea, AddMenu, MenuGroup } from './panelkit.jsx';
-import { SOURCES } from '../data/sources.js';
+import { partHow, PLATE_HOW, ROUT_HOW } from '../data/howto.js';
 import { fmtWithUnit, fmtLen } from '../core/units.js';
 import { PICKGUARDS, PICKGUARD_NOTE } from '../data/pickguards.js';
 import { low } from '../model/checks.js';
@@ -46,7 +46,7 @@ export default function ControlsPanel({ design, g, sel, setSel, change, onImport
   const add = (key, it, kind) => { change((d) => ({ ...d, [key]: [...d[key], it] })); setSel({ kind, id: it.id }); };
   const fits = partFits(design, g), plates = design.plates, topRouts = design.cavities.filter((c) => c.side === 'top');
   const middle = () => { const b = g.bbox; return { x: b.x0 + b.w * 0.72, y: Math.min(-20, b.y0 + b.h * 0.3) }; };
-  const badge = (b) => <Basis kind={b[0]} text={b[2]} src={b[1] || undefined} />;
+  const badge = (b, text) => <Basis kind={b[0]} text={text} />;
   const card = (key, kind, it, title, side, body) => {
     const on = sel && (sel.id === it.id);
     return (
@@ -82,23 +82,23 @@ export default function ControlsPanel({ design, g, sel, setSel, change, onImport
           <Row label="Across, from the centerline" htmlFor="ct-x"><Len id="ct-x" units={u} value={c.x} onChange={(v) => set({ x: v })} /></Row>
           <Row label="Along, from the scale line" htmlFor="ct-y"><Len id="ct-y" units={u} value={c.y} onChange={(v) => set({ y: v })} /></Row>
           {(c.shape === 'box' || c.slotL > 0) && <Row label="Turn" htmlFor="ct-a"><Num id="ct-a" value={(c.angle || 0) * DEG} step={1} digits={1} suffix="°" min={-360} max={360} onChange={(v) => set({ angle: v / DEG })} /></Row>}
-          {c.shape === 'round' && <Row label="Body, across" htmlFor="ct-dia" basis={badge(P.body)}><Len id="ct-dia" units={u} value={c.dia} min={2} max={80} onChange={(v) => set({ dia: v })} /></Row>}
-          {c.shape === 'box' && <Row label="Body length" htmlFor="ct-l" basis={badge(P.body)}><Len id="ct-l" units={u} value={c.l} min={2} max={120} onChange={(v) => set({ l: v })} /></Row>}
-          {c.shape === 'box' && <Row label="Body width" htmlFor="ct-w" basis={badge(P.body)}><Len id="ct-w" units={u} value={c.w} min={2} max={80} onChange={(v) => set({ w: v })} /></Row>}
-          <Row label="Body depth" htmlFor="ct-depth" basis={badge(P.depth)}><Len id="ct-depth" units={u} value={c.depth} min={1} max={80} onChange={(v) => set({ depth: v })} /></Row>
+          {c.shape === 'round' && <Row label="Body, across" htmlFor="ct-dia" basis={badge(P.body, partHow('dia', t.kind))}><Len id="ct-dia" units={u} value={c.dia} min={2} max={80} onChange={(v) => set({ dia: v })} /></Row>}
+          {c.shape === 'box' && <Row label="Body length" htmlFor="ct-l" basis={badge(P.body, partHow('box'))}><Len id="ct-l" units={u} value={c.l} min={2} max={120} onChange={(v) => set({ l: v })} /></Row>}
+          {c.shape === 'box' && <Row label="Body width" htmlFor="ct-w" basis={badge(P.body, partHow('box'))}><Len id="ct-w" units={u} value={c.w} min={2} max={80} onChange={(v) => set({ w: v })} /></Row>}
+          <Row label="Body depth" htmlFor="ct-depth" basis={badge(P.depth, partHow('depth', t.kind))}><Len id="ct-depth" units={u} value={c.depth} min={1} max={80} onChange={(v) => set({ depth: v })} /></Row>
           {c.slotL > 0 ? <>
-            <Row label="Slot length" htmlFor="ct-sl" basis={badge(P.hole)}><Len id="ct-sl" units={u} value={c.slotL} min={5} max={80} onChange={(v) => set({ slotL: v })} /></Row>
+            <Row label="Slot length" htmlFor="ct-sl" basis={badge(P.hole, partHow('slot'))}><Len id="ct-sl" units={u} value={c.slotL} min={5} max={80} onChange={(v) => set({ slotL: v })} /></Row>
             <Row label="Slot width" htmlFor="ct-sw"><Len id="ct-sw" units={u} value={c.slotW} min={0.5} max={15} onChange={(v) => set({ slotW: v })} /></Row>
             <Row label="Screws apart" htmlFor="ct-gap"><Len id="ct-gap" units={u} value={c.gap} min={0} max={90} onChange={(v) => set({ gap: v })} /></Row>
             <Row label="Screw holes" htmlFor="ct-screw"><Len id="ct-screw" units={u} value={c.screw} min={0} max={8} onChange={(v) => set({ screw: v })} /></Row>
-          </> : <Row label="Hole diameter" htmlFor="ct-d" basis={badge(P.hole)}><Len id="ct-d" units={u} value={c.d} min={2} max={30} onChange={(v) => set({ d: v })} /></Row>}
-          {!(c.slotL > 0) && <Row label="Threaded length" htmlFor="ct-bush" basis={<Basis kind={c.bush > 0 ? P.hole[0] : 'assumed'} text={c.bush > 0 ? P.hole[2] : '0 means not entered: the app cannot check that the threads come through.'} src={P.hole[1] || undefined} />}><Len id="ct-bush" units={u} value={c.bush} min={0} max={40} onChange={(v) => set({ bush: v })} /></Row>}
-          <Row label="Knob, across" htmlFor="ct-knob" basis={badge(P.knob)}><Len id="ct-knob" units={u} value={c.knob} min={0} max={60} onChange={(v) => set({ knob: v })} /></Row>
+          </> : <Row label="Hole diameter" htmlFor="ct-d" basis={badge(P.hole, partHow('hole'))}><Len id="ct-d" units={u} value={c.d} min={2} max={30} onChange={(v) => set({ d: v })} /></Row>}
+          {!(c.slotL > 0) && <Row label="Threaded length" htmlFor="ct-bush" basis={<Basis kind={c.bush > 0 ? P.hole[0] : 'assumed'} text={partHow('bush')} />}><Len id="ct-bush" units={u} value={c.bush} min={0} max={40} onChange={(v) => set({ bush: v })} /></Row>}
+          <Row label="Knob, across" htmlFor="ct-knob" basis={badge(P.knob, partHow('knob'))}><Len id="ct-knob" units={u} value={c.knob} min={0} max={60} onChange={(v) => set({ knob: v })} /></Row>
           <div className="addrow"><button className="btn small" onClick={() => add('controls', { ...c, id: newId('ct'), y: c.y - 32 }, 'control')}>Copy this part</button></div>
         </>);
       })}
       {!design.controls.length && <p className="note">No parts yet. Press Add.</p>}
-      <Tip>Each part is drawn at its real size behind the panel. A new part goes on the plate you have selected, or into the wood. Sizes are for one maker’s part: see the round marks, and measure yours. Solder lugs and wires are not drawn.</Tip>
+      <Tip>Press Add for each pot, switch and jack, then drag it into place. A new part goes on the plate you have selected, or into the wood. Leave room for solder lugs and wires: they are not drawn.</Tip>
 
       </Group>
 
@@ -125,28 +125,28 @@ export default function ControlsPanel({ design, g, sel, setSel, change, onImport
             <Row label="Length" htmlFor="pl-h"><Len id="pl-h" units={u} value={p.h} min={5} max={400} onChange={(v) => set({ h: v })} /></Row>
             <Row label="Corner radius" htmlFor="pl-r"><Len id="pl-r" units={u} value={p.r} min={0} max={200} onChange={(v) => set({ r: v })} /></Row>
           </>}
-          <Row label="Thickness" htmlFor="pl-t" basis={badge(PLATE_BASIS.thickness)}><Len id="pl-t" units={u} value={p.thickness} min={0.3} max={12} onChange={(v) => set({ thickness: v })} /></Row>
+          <Row label="Thickness" htmlFor="pl-t" basis={badge(PLATE_BASIS.thickness, PLATE_HOW.thickness)}><Len id="pl-t" units={u} value={p.thickness} min={0.3} max={12} onChange={(v) => set({ thickness: v })} /></Row>
           <Row label="Across, from the centerline" htmlFor="pl-x"><Len id="pl-x" units={u} value={p.x} onChange={(v) => change((d) => movePlate(d, p.id, v - p.x, 0))} /></Row>
           <Row label="Along, from the scale line" htmlFor="pl-y"><Len id="pl-y" units={u} value={p.y} onChange={(v) => change((d) => movePlate(d, p.id, 0, v - p.y))} /></Row>
           <Row label="Turn it by"><span className="seg" role="group" aria-label="Turn the plate">{[-5, -1, 1, 5].map((a) => <button key={a} type="button" onClick={() => change((d) => turnPlate(d, p.id, a / DEG))}>{a > 0 ? '+' : '−'}{Math.abs(a)}°</button>)}</span></Row>
-          <Row label="Screws around the edge" htmlFor="pl-n" basis={badge(PLATE_BASIS.screws)}><Num id="pl-n" value={p.screws.n} min={0} max={24} onChange={(v) => set({ screws: { ...p.screws, n: Math.round(v) } })} /></Row>
+          <Row label="Screws around the edge" htmlFor="pl-n" basis={badge(PLATE_BASIS.screws, PLATE_HOW.screws)}><Num id="pl-n" value={p.screws.n} min={0} max={24} onChange={(v) => set({ screws: { ...p.screws, n: Math.round(v) } })} /></Row>
           {p.screws.n > 0 && <Row label="Screws in from the edge" htmlFor="pl-i"><Len id="pl-i" units={u} value={p.screws.inset} min={0.5} max={40} onChange={(v) => set({ screws: { ...p.screws, inset: v } })} /></Row>}
           {p.screws.n > 0 && <Row label="Screw holes" htmlFor="pl-d"><Len id="pl-d" units={u} value={p.screws.d} min={0.5} max={10} onChange={(v) => set({ screws: { ...p.screws, d: v } })} /></Row>}
           <Row label=""><Check id="pl-pu" checked={p.pickups} onChange={(v) => set({ pickups: v })}>Cut openings for the pickups</Check></Row>
           <Row label=""><Check id="pl-br" checked={p.bridge} onChange={(v) => set({ bridge: v })}>Cut it away around the bridge</Check></Row>
           <Row label=""><Check id="pl-body" checked={!!p.body} onChange={(v) => set({ body: v })}>Follow the edge of the body</Check></Row>
-          {p.body && <Row label={b && b.edge ? `Margin inside ${b.edge}` : 'Margin inside the body’s edge'} htmlFor="pl-edge" basis={badge(PLATE_BASIS.edge)}><Len id="pl-edge" units={u} value={p.edge} min={0} max={60} onChange={(v) => set({ edge: v })} /></Row>}
-          <Row label="Air around pickups, neck, bridge" htmlFor="pl-gap" basis={badge(PLATE_BASIS.gap)}><Len id="pl-gap" units={u} value={p.gap} min={0} max={10} onChange={(v) => set({ gap: v })} /></Row>
+          {p.body && <Row label={b && b.edge ? `Margin inside ${b.edge}` : 'Margin inside the body’s edge'} htmlFor="pl-edge" basis={badge(PLATE_BASIS.edge, PLATE_HOW.edge)}><Len id="pl-edge" units={u} value={p.edge} min={0} max={60} onChange={(v) => set({ edge: v })} /></Row>}
+          <Row label="Air around pickups, neck, bridge" htmlFor="pl-gap" basis={badge(PLATE_BASIS.gap, PLATE_HOW.gap)}><Len id="pl-gap" units={u} value={p.gap} min={0} max={10} onChange={(v) => set({ gap: v })} /></Row>
           <div className="addrow">
             <button className="btn small" data-k="plate-reshape" onClick={() => { if (!free) change((d) => ({ ...d, plates: d.plates.map((q) => (q.id === p.id ? { ...q, shape: 'free', angle: 0, outline: pointsFor(b.outline, p.x, p.y) } : q)) })); setSel({ kind: 'outline', of: 'plate', id: p.id }); }}>Reshape its outline</button>
             {holes > 0 && <button className="btn small" data-k="plate-parts" onClick={() => change((d) => partsForHoles(d, p.id, newId))}>Put a part in each large hole</button>}
             {!rout && <button className="btn small" data-k="plate-rout" onClick={() => add('cavities', defaultFollow(p.id, newId('cv'), 'Control cavity', design.body.thickness), 'cavity')}>Rout the top to fit its parts</button>}
           </div>
-          <Tip>Dragging the plate carries its parts along, and any rout that follows them. {b && b.clearsNeck ? 'It is cut away around the neck. ' : ''}{b && b.cropped ? `Where it would run off the body it follows the body’s own shape, ${fmtLen(p.edge, u)} inside ${b.edge || 'its edge'}. ` : ''}{(p.holes || []).length ? `${p.holes.length} holes and ` : ''}{(p.cutouts || []).length ? `${p.cutouts.length} openings came with the file. ` : (p.holes || []).length ? 'no openings came with the file. ' : ''}It is saved as a pattern with the routing templates and as its own file with the CNC files.</Tip>
+          <Tip>Drag the plate on the drawing: its parts, and any rout that follows them, go with it. Press “Reshape its outline” to change its edge.{(p.holes || []).length ? ` Its file brought ${p.holes.length} holes: press “Put a part in each large hole” to fit your controls.` : ''}</Tip>
         </>);
       })}
       
-      <Tip>“Pickguard around the parts” draws a plain pickguard around everything on the guitar, hangs the controls from it and routs the top for them in place of the back cavity. The T-style plate replaces the controls and their cavity. Fender publishes the plate as 6.27 × 1.26 × 0.05 in; StewMac’s drawing gives screws 5-7/8 in apart and pots about 2-11/32 in apart. Where the parts sit along the plate and its rounded ends are starting values. Sources: {['fenderTPlate', 'tPlate'].map((k) => SOURCES[k].title).join('; ')}. Undo brings everything back. Fender and Telecaster are trademarks of their owner; this app is not connected with them.</Tip>
+      <Tip>Press Add to start one. “Pickguard around the parts” fits the controls you already have. The T-style plate replaces them and their cavity; Undo brings them back.</Tip>
 
       </Group>
 
@@ -166,8 +166,8 @@ export default function ControlsPanel({ design, g, sel, setSel, change, onImport
             else { const b = v && v.poly ? bbox(v.poly) : null; set({ shape: 'rect', depth: v ? v.depth : c.depth, ...(b ? { x: b.cx, y: b.cy, w: b.w, h: b.h, angle: 0 } : {}), r: Math.max(c.r, 6) }); }
           }} options={[{ value: 'follow', label: 'Follows parts' }, { value: 'rect', label: 'Rectangle' }, { value: 'free', label: 'Drawn' }]} /></Row>
           {follow && top && plates.length > 1 && <Row label="Parts on" wide><select value={c.follow} aria-label="Follows the parts on" onChange={(e) => set({ follow: e.target.value })}>{plates.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Row>}
-          {follow && <Row label="Room beside the parts" htmlFor="cv-room" basis={badge(FOLLOW_BASIS.room)}><Len id="cv-room" units={u} value={c.room} min={0} max={60} onChange={(q) => set({ room: q })} /></Row>}
-          {follow && <Row label="Tightest corner radius" htmlFor="cv-r" basis={badge(FOLLOW_BASIS.r)}><Len id="cv-r" units={u} value={c.r} min={0} max={60} onChange={(q) => set({ r: q })} /></Row>}
+          {follow && <Row label="Room beside the parts" htmlFor="cv-room" basis={badge(FOLLOW_BASIS.room, ROUT_HOW.room)}><Len id="cv-room" units={u} value={c.room} min={0} max={60} onChange={(q) => set({ room: q })} /></Row>}
+          {follow && <Row label="Tightest corner radius" htmlFor="cv-r" basis={badge(FOLLOW_BASIS.r, ROUT_HOW.r)}><Len id="cv-r" units={u} value={c.r} min={0} max={60} onChange={(q) => set({ r: q })} /></Row>}
           {!follow && !free && <>
             <Row label="Length" htmlFor="cv-h"><Len id="cv-h" units={u} value={c.h} min={5} max={400} onChange={(q) => set({ h: q })} /></Row>
             <Row label="Width" htmlFor="cv-w"><Len id="cv-w" units={u} value={c.w} min={5} max={400} onChange={(q) => set({ w: q })} /></Row>
@@ -177,15 +177,15 @@ export default function ControlsPanel({ design, g, sel, setSel, change, onImport
           {!follow && <Row label="Across, from the centerline" htmlFor="cv-x"><Len id="cv-x" units={u} value={c.x} onChange={(q) => set({ x: q })} /></Row>}
           {!follow && <Row label="Along, from the scale line" htmlFor="cv-y"><Len id="cv-y" units={u} value={c.y} onChange={(q) => set({ y: q })} /></Row>}
           {follow && c.follow !== 'body' && <Row label=""><Check id="cv-deepest" checked={c.deepest} onChange={(q) => set({ deepest: q, depth: v ? v.depth : c.depth })}>As deep as the deepest part needs</Check></Row>}
-          {auto && <Row label="Room under it" htmlFor="cv-under" basis={badge(FOLLOW_BASIS.under)}><Len id="cv-under" units={u} value={c.under} min={0} max={30} onChange={(q) => set({ under: q })} /></Row>}
-          {!auto && <Row label={`Depth from the ${top ? 'top' : 'back'}`} htmlFor="cv-depth" basis={<Basis kind="shop" text="Starts at body thickness minus 1/4 in: the Black Chapel T-style template routes controls 1.5 in deep in a 1.75 in body." src="shop" />}><Len id="cv-depth" units={u} value={c.depth} min={1} max={design.body.thickness} onChange={(q) => set({ depth: q })} /></Row>}
+          {auto && <Row label="Room under it" htmlFor="cv-under" basis={badge(FOLLOW_BASIS.under, ROUT_HOW.under)}><Len id="cv-under" units={u} value={c.under} min={0} max={30} onChange={(q) => set({ under: q })} /></Row>}
+          {!auto && <Row label={`Depth from the ${top ? 'top' : 'back'}`} htmlFor="cv-depth" basis={<Basis kind="shop" text={ROUT_HOW.depth} />}><Len id="cv-depth" units={u} value={c.depth} min={1} max={design.body.thickness} onChange={(q) => set({ depth: q })} /></Row>}
           {!top && <Row label=""><Check checked={c.cover} onChange={(q) => set({ cover: q })}>Recess for a cover plate</Check></Row>}
           {!top && c.cover && <>
-            <Row label="Ledge width" basis={<Basis kind="assumed" text="How far the recess extends past the cavity for the cover to sit on. A starting value: size it to your cover and screws." />}><Len units={u} value={c.ledge} min={1} max={30} onChange={(q) => set({ ledge: q })} /></Row>
-            <Row label="Recess depth" basis={<Basis kind="assumed" text="Match the thickness of your cover material." />}><Len units={u} value={c.coverDepth} min={0.5} max={12} onChange={(q) => set({ coverDepth: q })} /></Row>
+            <Row label="Ledge width" basis={<Basis kind="assumed" text="Set how far the recess extends past the cavity. Leave enough for the cover’s screws." />}><Len units={u} value={c.ledge} min={1} max={30} onChange={(q) => set({ ledge: q })} /></Row>
+            <Row label="Recess depth" basis={<Basis kind="assumed" text="Measure the thickness of your cover plate." />}><Len units={u} value={c.coverDepth} min={0.5} max={12} onChange={(q) => set({ coverDepth: q })} /></Row>
           </>}
           {free && <div className="addrow"><button className="btn small" onClick={() => setSel({ kind: 'outline', of: 'cavity', id: c.id })}>Reshape its outline</button></div>}
-          <Tip>{follow ? 'One plain rout around every part mounted there. Move a part and it changes with it. Choose Drawn to turn it into points you can drag.' : free ? 'Drag its points on the drawing, or drag inside it to move it.' : 'Drag it on the drawing to move it.'}</Tip>
+          <Tip>{follow ? 'Move a part and this rout changes with it. Choose Drawn to shape it by hand.' : free ? 'Drag its points on the drawing, or drag inside it to move it.' : 'Drag it on the drawing to move it.'}</Tip>
         </>);
       })}
       
@@ -203,14 +203,14 @@ export default function ControlsPanel({ design, g, sel, setSel, change, onImport
         return card('channels', 'channel', c, c.name, `${fmtLen(c.w, u)} ${drilled ? 'hole' : 'wide'}`, () => <>
           <Row label="Name" wide><input id="ch-name" type="text" value={c.name} onChange={(e) => set({ name: e.target.value || 'Wiring channel' })} /></Row>
           <Row label="How" wide><select id="ch-side" aria-label="How the channel is made" value={c.side} onChange={(e) => set({ side: e.target.value })}>{Object.entries(CHANNEL_KINDS).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></Row>
-          <Row label={drilled ? 'Drill size' : 'Width'} htmlFor="ch-w" basis={<Basis kind="assumed" text="A starting size. It has to pass your wires and, if routed, your bit." />}><Len id="ch-w" units={u} value={c.w} min={2} max={60} onChange={(v) => set({ w: v })} /></Row>
-          <Row label={drilled ? 'Middle of the hole, below the top' : `Depth from the ${c.side}`} htmlFor="ch-d" basis={<Basis kind="assumed" text="A starting size: set it to reach the routs it joins." />}><Len id="ch-d" units={u} value={c.depth} min={1} max={design.body.thickness} onChange={(v) => set({ depth: v })} /></Row>
+          <Row label={drilled ? 'Drill size' : 'Width'} htmlFor="ch-w" basis={<Basis kind="assumed" text="Make it big enough for your wires and, if you rout it, for your bit." />}><Len id="ch-w" units={u} value={c.w} min={2} max={60} onChange={(v) => set({ w: v })} /></Row>
+          <Row label={drilled ? 'Middle of the hole, below the top' : `Depth from the ${c.side}`} htmlFor="ch-d" basis={<Basis kind="assumed" text="Set this to reach the routs it joins." />}><Len id="ch-d" units={u} value={c.depth} min={1} max={design.body.thickness} onChange={(v) => set({ depth: v })} /></Row>
           <div className="addrow"><button className="btn small" onClick={() => { const a = c.pts[c.pts.length - 2], b = c.pts[c.pts.length - 1]; set({ pts: [...c.pts.slice(0, -1), { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, b] }); }} disabled={drilled}>Add a bend</button>{c.pts.length > 2 && <button className="btn small" onClick={() => set({ pts: [c.pts[0], c.pts[c.pts.length - 1]] })}>Make it straight</button>}</div>
-          <Tip>{drilled ? 'A drilled hole runs sideways through the wood. It is on the drawing and in the wiring check only: it is not in the templates, the vectors or the 3D model. An end past the body’s edge is a hole drilled in from the side.' : 'Drag the squares at its ends and bends. It is cut like any other rout, in every file.'}</Tip>
+          <Tip>{drilled ? 'Drill this one by hand: it is not in the templates, the vectors or the 3D model. Drag an end past the body’s edge to drill in from the side.' : 'Drag the squares at its ends and bends so it reaches both routs.'}</Tip>
         </>);
       })}
       
-      <Tip>The build checks say which pickups and parts have no path for their wires to the controls.</Tip>
+      <Tip>Press Add, then drag the ends of the channel into the two routs it joins. The build checks name any pickup or part whose wires have no way through.</Tip>
     </Group>
     </>
   );

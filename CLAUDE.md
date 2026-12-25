@@ -12,7 +12,7 @@ from what this app produces, so these rules carry more weight than speed.
 
 1. **No number without a source.** Every built-in dimension lives in `src/data` with a basis tag
    (`published`, `scaled`, `shop`, `assumed`) and a key into `src/data/sources.js`. Never invent a
-   dimension or a shop convention. If no source exists, tag it `assumed`, let the badge show in the
+   dimension or a shop convention. If no source exists, tag it `assumed`, let the amber mark show in the
    app, and if it affects fit add it to the "measure before you cut" list.
 2. **Nothing half-finished presented as done.** If a feature is an approximation, the screen says so
    in plain words. If it cannot be done properly yet, leave it out and list it under "Not built".
@@ -25,9 +25,9 @@ from what this app produces, so these rules carry more weight than speed.
 
 ## Before saying a change is done
 
-    npm test                  # 236 geometry and export tests (many of them build a CAD solid)
+    npm test                  # 238 geometry and export tests (many of them build a CAD solid)
     npm run build
-    node test/interact.mjs    # 54 click-through steps in headless Chromium
+    node test/interact.mjs    # 55 click-through steps in headless Chromium
     node test/viewer.mjs      # 25 checks of the claude.ai artifact build
 
 All must pass. Add a test for every new behavior and for every bug fixed. The two browser scripts need
@@ -47,6 +47,11 @@ confirmed. If the `gmsh` Python package is installed it also opens the STEP file
 - README "The screen" has the design. When adding a setting: put it in the stage where a builder would look for it, put its
   explanation in a `Tip`, never as a paragraph on the panel, and keep a plain note for what must not be missed (a problem,
   something left out of a file, a number not entered). The "assumed" mark stays visible on the panel.
+- 24 December 2026, about the bubbles: "Many of them don't really tell the user what to do and the 'source' part is not necessary. They
+  don't have context on that. Just make the info bubbles useful instructions or leave them out." So a bubble says what to do (measure
+  this, set it to that, watch for this) in a few short sentences, or is not there. No sources, tags, history or "not built yet" lists in
+  one. Sources go in `src/data` and must show in the "Where the numbers come from" window: a new number needs both. The words for the
+  lists are in `src/data/howto.js`; `test/howto.test.mjs` and a click-through step read every bubble.
 - 24 December 2026: the checks "should toggle off or at least minimize into a thin bar maybe with warning triangles that pop up letting
   the user know they can open the side dialog to see more information": `src/ui/CheckStrip.jsx`. Only problems to fix pop up, each once.
 - A stage should fit about one screen with its groups as they start. One accent color; no gradients, glows or decoration.

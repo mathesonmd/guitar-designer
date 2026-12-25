@@ -11,9 +11,9 @@ const IN = 25.4;
 export const SETUP_START = { fretHeight: 0.045 * IN, action12: 0.055 * IN, nutSlot: 0.02 * IN };
 export const SETUP_BASIS = ['assumed', 'neckAngleCalculator'];
 export const SETUP_LABELS = {
-  fretHeight: ['Fret height above the fretboard', 'How far the top of a fret stands above the fretboard. 0.045 in is the Neck Angle Calculator’s starting value. Fret wire makers publish the crown height of each wire: set it to yours.'],
-  action12: ['String height over the 12th fret', 'From the top of the 12th fret to the underside of the string. 0.055 in is the Neck Angle Calculator’s starting value. Set it to the action you like.'],
-  nutSlot: ['String height over the frets, at the nut', 'How far the strings sit above the line of the fret tops where they leave the nut. 0.020 in is the Neck Angle Calculator’s starting value.'],
+  fretHeight: 'Fret height above the fretboard',
+  action12: 'String height over the 12th fret',
+  nutSlot: 'String height over the frets, at the nut',
 };
 
 // How high the top of a saddle can sit above the face the bridge is mounted on: lowest, highest, and the

@@ -365,7 +365,7 @@ export function runChecks(design, g, solid) {
     else out.push({ level: 'note', ref: 'neck', title: `The strings turn up to ${bent.toFixed(1)}° at the nut`, detail: 'Seen from the front, they do not run in a straight line to their posts. “Line the posts up with the strings” places the holes so that they do.' });
     const hdk = g.neck.head, early = tuners.filter((t) => t.v - t.d / 2 < hdk.reach);
     if (early.length) out.push({ level: 'note', ref: 'neck', title: `${early.length === 1 ? 'A tuner hole sits' : `${early.length} tuner holes sit`} where the back is still carved`, detail: `The back of the headstock is not flat until ${L(hdk.reach)} past the nut (the transition length), so a tuner there has no flat to sit on. Move the first hole farther from the nut, or shorten the transition.` });
-    if (!isVerified(design, 'tunerHole')) out.push({ level: 'note', ref: 'neck', verify: 'tunerHole', title: `Measure before you cut: tuner hole (${L(tuners[0].d)} across)`, detail: 'A starting value with no source. Tuner makers publish the hole their tuners need: set it to that.' });
+    if (!isVerified(design, 'tunerHole')) out.push({ level: 'note', ref: 'neck', verify: 'tunerHole', title: `Measure before you cut: tuner hole (${L(tuners[0].d)} across)`, detail: 'Use the hole size your tuners’ maker gives.' });
   }
 
   /* ---- numbers that still need a tape measure ---- */

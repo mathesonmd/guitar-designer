@@ -639,7 +639,7 @@ await step('the belly cut is sized with three squares, and the arm bevel can be 
   await setField('#arm-fade', '50 mm');
   const s = await state();
   assert(Math.abs(s.contours.belly.blend - 40) < 1e-6 && Math.abs(s.contours.arm.roll - 0.6) < 1e-6 && Math.abs(s.contours.arm.blend - 30) < 1e-6 && s.contours.arm.bounded && Math.abs(s.contours.arm.fade - 50) < 1e-6, 'contour settings stored');
-  assert(/rolls the true radius/.test(await says('body')), 'the panel says the 3D view shows the rim blend approximately');
+  assert(/Judge the rim by the saved 3D model/.test(await says('body')), 'the panel says the 3D view shows the rim blend approximately');
   await tab('3D'); await settle(1500);
   await page.screenshot({ path: path.join(out, '3d-smooth-contours.png') });
   await openCnc();
@@ -664,7 +664,7 @@ await step('a bevel around the top edge: its inner line has points, handles and 
   await setField('#eb-width', '15 mm'); await setField('#eb-drop', '6 mm'); await settle(600);
   const O = (await state()).outline.nodes, lineOf = async () => (await state()).body.edgeBevel.line, dots = page.locator('.stage [data-k="node"]');
   assert(await page.locator('.stage [data-k="edgeline"]').count() === 1 && await dots.count() === O.length && !(await lineOf()), `the line shows a point beside each of the outline’s ${O.length}`);
-  assert(/binding channel is left out while this bevel is on/.test(await says('body')), 'the panel says what the bevel replaces');
+  assert(/takes the place of the binding channel/.test(await says('body')), 'the panel says what the bevel replaces');
   // drag the lowest point 20 mm farther into the body
   const low = O.reduce((q, n, k) => (n.y < O[q].y ? k : q), 0), v = await view();
   const pull = async (loc, dx, dy, opt) => { const c = await loc.boundingBox(), x = c.x + c.width / 2, y = c.y + c.height / 2; await page.mouse.move(x, y); await page.mouse.down(); for (let k = 1; k <= 6; k++) await page.mouse.move(x + (dx * k) / 6, y + (dy * k) / 6); await page.mouse.up(); await settle(300); };
@@ -736,7 +736,7 @@ await step('the neck: a back from a thickness profile, a headstock redrawn on th
   const b3 = (await state()).neck.back;
   assert(Math.abs(b3.t1 - 20.32) < 1e-9 && b3.profile === 'standardThin', `a box left without typing changes nothing (1st fret ${b3.t1})`);
   const note = await says('neck');
-  assert(/A channel with a curved bottom for a one-way rod is not built yet/.test(note) && /The heel’s screw holes in the neck are not built yet/.test(note), 'the panel says what the neck does not have yet');
+  assert(/do not use it for a one-way rod/.test(note) && /drill the screw holes in the neck’s heel yourself/.test(note), 'the panel says what the neck does not have yet');
   // the headstock: its outline is on the drawing above the nut, and its points drag like the body outline's
   const h0 = (await state()).neck.head;
   assert(h0.on && h0.angle === 14 && h0.outline.nodes.length === 9, 'starts with an angled headstock and its starting outline');
@@ -819,7 +819,7 @@ await step('the neck: a back from a thickness profile, a headstock redrawn on th
   await page.locator('section[data-sec="head"] button:has-text("Pointed")').click();
   const ht = (await state()).neck.head;
   assert(ht.voluteStyle === 'tongue' && ht.tongueTip === 'point' && Math.abs(ht.tongueCove - 10) < 1e-6 && Math.abs(ht.voluteLength - 30) < 1e-6, 'tongue, its tip and its cove stored');
-  assert(/The tongue is the flat back of the headstock carried down the back of the neck/.test(await says('head')) && await page.locator('#hs-va').count() === 0, 'the panel describes the tongue and hides the volute-only setting');
+  assert(/Set how far the flat of the tongue stands out/.test(await says('head')) && await page.locator('#hs-va').count() === 0, 'the panel describes the tongue and hides the volute-only setting');
   // the tongue's outline, drawn: the first point is the tip, the others give its width
   await page.locator('section[data-sec="head"] button:has-text("Draw the tongue’s outline")').click(); await settle(500);
   const tp = page.locator('.stage [data-k="tonguept"]');
@@ -845,7 +845,7 @@ await step('the neck: a back from a thickness profile, a headstock redrawn on th
   await setField('#hs-drop', '6 mm'); await setField('#hs-scoop', '25 mm');
   const hf = (await state()).neck.head;
   assert(hf.kind === 'flat' && Math.abs(hf.drop - 6) < 1e-6 && Math.abs(hf.scoop - 25) < 1e-6 && await page.locator('#hs-angle').count() === 0, 'flat, with its face 6 mm down and a 25 mm scoop; the angle setting is hidden');
-  assert(/level with the neck, its face stepped down below the neck’s top/.test(await says('head')), 'the panel describes the flat headstock');
+  assert(/Set how far its face drops below the neck’s top/.test(await says('head')), 'the panel describes the flat headstock');
   await page.locator('section[data-sec="head"] button:has-text("Angled back")').click();
   assert((await state()).neck.head.kind === 'angled' && await page.locator('#hs-angle').count() === 1, 'and back to angled');
   // tuner holes: a layout, then numbers; shown on the drawing and listed in the build checks
@@ -854,7 +854,7 @@ await step('the neck: a back from a thickness profile, a headstock redrawn on th
   const tu = (await state()).neck.head.tuners;
   assert(tu.layout === '3+3' && Math.abs(tu.hole - 8.73) < 1e-6 && Math.abs(tu.first - 50) < 1e-6 && tu.pitch === 40 && tu.inFirst === 24 && tu.inLast === 30, 'three a side, with the hole and the first hole\'s place as typed');
   assert(await page.locator('.stage [data-k="tuner"]').count() === 6, 'six holes are on the drawing');
-  assert(/6 holes, right through the headstock and square to its face/.test(await says('head')), 'the panel says what the holes are and where they are saved');
+  assert(/Drill from the headstock’s vector file/.test(await says('head')), 'the panel says what the holes are and where they are saved');
   await settle(1800);
   const checksText = await page.locator('aside.rail').evaluate((el) => el.textContent);
   assert(/Every tuner hole is inside the headstock/.test(checksText) && /Measure before you cut: tuner hole/.test(checksText), 'the build checks cover the tuner holes');
@@ -862,7 +862,7 @@ await step('the neck: a back from a thickness profile, a headstock redrawn on th
   await setField('#hs-angle', '12'); await setField('#hs-vh', '5 mm'); await setField('#hs-tr', '50 mm'); await setField('#hs-va', '30 mm'); await setField('#hs-vl', '40 mm');
   const h1 = (await state()).neck.head;
   assert(h1.angle === 12 && Math.abs(h1.voluteHeight - 5) < 1e-6 && Math.abs(h1.transition - 50) < 1e-6 && Math.abs(h1.voluteAhead - 30) < 1e-6 && h1.voluteStyle === 'peak', 'angle, transition length, volute height, its length toward the headstock and its shape stored');
-  assert(/are one continuous surface/.test(await says('head')), 'the panel says how the neck meets the headstock');
+  assert(/Look at “Back of headstock” in the 3D view/.test(await says('head')), 'the panel says where to look at how the neck meets the headstock');
   await tab('3D'); await settle(1500);
   await page.click('.viewopts button:has-text("Back")'); await settle(600);
   await page.screenshot({ path: path.join(out, '3d-neck-back.png') });
@@ -931,7 +931,7 @@ await step('a truss rod channel: nothing until its sizes are typed, then on the 
   assert(await page.locator('.stage [data-k="truss"]').count() === 1, 'the channel is on the drawing');
   const rail = await page.locator('aside.rail').evaluate((el) => el.textContent);
   assert(/of wood is left under the truss rod channel at its thinnest/.test(rail), 'the build checks give the wood left under it');
-  assert(/It is not in the neck’s 3D model, STEP or STL/.test(await sec.evaluate((el) => el.textContent)), 'the panel says where the channel is and is not');
+  assert(/the neck’s 3D model, STEP and STL, leaves it out/.test(await sec.evaluate((el) => el.textContent)), 'the panel says where the channel is and is not');
   await setField('#tr-aw', '10 mm'); await setField('#tr-al', '30 mm'); await setField('#tr-ad', '11 mm'); await settle(900);
   assert(await page.locator('.stage [data-k="truss"]').count() === 2, 'the adjuster\u2019s pocket is drawn too');
   // the adjuster, and the cut-away view where the pocket is fitted to it
@@ -1604,6 +1604,50 @@ for (const [w, h, label] of [[400, 860, 'phone'], [820, 1180, 'tablet']]) {
   });
   await browser.close();
 }
+
+/* ------------------------------------------------------------------ the information bubbles */
+({ page, browser, errors } = await open({ width: 1440, height: 900 }));
+await step('every bubble says what to do: no sources, none empty, none long', async () => {
+  page.setDefaultTimeout(15000);
+  const seen = new Map(), stage = async (k) => { await page.click(`.stages [data-stage="${k}"]`); await settle(250); };
+  const read = async (where) => {
+    for (const b = page.locator('.panel .gh h3 button[aria-expanded="false"]'); await b.count();) await b.first().click();
+    await settle(150);
+    const got = await page.evaluate(() => ({ marks: [...document.querySelectorAll('.panel .basis')].map((e) => e.getAttribute('aria-label') || ''), tips: [...document.querySelectorAll('.panel .tipwrap .pop')].map((e) => [...e.querySelectorAll('.tip')].map((p) => p.textContent.trim())).filter((q) => q.length) }));
+    for (const t of got.marks) seen.set(t, { where, max: 260 });
+    for (const q of got.tips) { assert(q.join(' ').length <= 620, `${where}: a bubble of ${q.join(' ').length} characters: ${q.join(' ')}`); for (const t of q) seen.set(t, { where, max: 330 }); }
+  };
+  const all = async (grp) => { for (const c of await page.locator(`[data-grp="${grp}"] .gh label.switch input:not(:checked)`).all()) { await c.click(); await settle(150); } };
+  for (const k of await page.locator('.stages [data-stage]').evaluateAll((l) => l.map((e) => e.getAttribute('data-stage')))) {
+    await stage(k); await read(k);
+    for (const id of await page.locator('.panel [data-grp]').evaluateAll((l) => l.map((e) => e.getAttribute('data-grp')))) await all(id);
+    await read(k + ', all on');
+    for (const sel of await page.locator('.panel select').evaluateAll((l) => l.filter((e) => e.id === 'bridge-type' || e.id === 'neck-preset').map((e) => '#' + e.id))) {
+      const was = await page.inputValue(sel);
+      for (const v of await page.locator(sel + ' option').evaluateAll((l) => l.map((e) => e.value))) { await page.selectOption(sel, v); await settle(120); await read(`${k}, ${v}`); }
+      await page.selectOption(sel, was);
+    }
+    for (const seg of ['Volute shape', 'Kind']) for (const b of await page.locator(`.panel .row:has(> label:text-is("${seg}")) .seg button`).all()) { if (await b.isVisible()) { await b.click(); await settle(200); await read(`${k}, ${seg}`); } }
+    for (const c of await page.locator('.panel .card .head').all()) { if (await c.isVisible()) { await c.click(); await settle(200); await read(k + ', a card'); await c.click(); } }
+  }
+  await stage('neck'); await page.locator('.parts button:text-is("Fretboard")').click(); await settle(300); await read('fretboard');
+  await page.click('[data-k="board-start"]').catch(() => {}); await settle(600); await read('fretboard, live');
+  for (const v of ['blocks', 'trapezoids', 'dots']) { await page.selectOption('#fb-inlayStyle', v); await settle(150); await read('inlays, ' + v); }
+  await page.click('.mode button:text-is("Fretboard only")'); await settle(600); await read('fretboard only');
+  assert(seen.size > 90, `${seen.size} bubble texts read`);
+  fs.writeFileSync(path.join(out, 'bubbles.txt'), [...seen].map(([t, w]) => `[${w.where}] ${t}`).join('\n'));
+  for (const [t, w] of seen) {
+    assert(t.length > 10, `${w.where}: an empty bubble`);
+    assert(t.length <= w.max, `${w.where}: ${t.length} characters: ${t}`);
+    assert(!/\bsources?\b|starting value|starting size|published|Warmoth|StewMac|Fralin|Black Chapel|assumed/i.test(t), `${w.where}: says where a number came from: ${t}`);
+  }
+  // and one on the screen: no heading, no source line
+  await page.click('.mode button:not(:text-is("Fretboard only"))'); await settle(400); await stage('neck');
+  await page.locator('.panel .basis').first().hover(); await settle(300);
+  const pop = page.locator('.basis .pop'); assert(await pop.count() === 1 && await pop.locator('.src, .k').count() === 0, 'the bubble holds only the instruction');
+  await page.screenshot({ path: path.join(out, 'bubble.png') });
+});
+await browser.close();
 
 const pass = results.filter((r) => r.ok).length;
 for (const r of results) console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.name}${r.note ? '\n      ' + r.note : ''}`);

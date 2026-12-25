@@ -6,7 +6,6 @@ import { joinLines } from '../model/controls.js';
 import { parseDXF, parseSVG } from './ghostImport.js';
 import { readText } from './files.js';
 
-const start = <Basis kind="assumed" text="A starting value, not a measurement. Set it to your own taste." />;
 const picture = (s) => { const v = s.polys.flat(), x = v.map((q) => q.x), y = v.map((q) => q.y), x0 = Math.min(...x), x1 = Math.max(...x), y0 = Math.min(...y), y1 = Math.max(...y), m = Math.max(x1 - x0, y1 - y0) * 0.06; return <svg viewBox={`${x0 - m} ${-y1 - m} ${x1 - x0 + 2 * m} ${y1 - y0 + 2 * m}`} width="34" height="34" aria-hidden="true"><path d={s.polys.map((r) => `M${r.map((q) => `${q.x},${-q.y}`).join('L')}Z`).join('')} fillRule="evenodd" fill="var(--brass)" /></svg>; };
 
 // Inlay shapes from a drawing: which shape sits in front of which fret, and how big.
@@ -36,8 +35,8 @@ export default function OwnInlays({ p, d, u, set }) {
       {art && <>
         <Row label="Size"><Seg label="Size" value={art.fit ? 'fit' : 'file'} onChange={(v) => put({ fit: v === 'fit' })} options={[{ value: 'fit', label: 'Fit each fret' }, { value: 'file', label: 'As drawn' }]} /></Row>
         {art.fit ? <>
-          <Row label="Length, as a part of the fret gap" htmlFor="ia-len" basis={start}><Num id="ia-len" value={art.len} min={0.05} max={0.98} step={0.02} digits={2} onChange={(v) => put({ len: v })} /></Row>
-          <Row label="At least this far from each edge" htmlFor="ia-inset" basis={start}><Len id="ia-inset" units={u} value={art.inset} min={0} max={40} onChange={(v) => put({ inset: v })} /></Row>
+          <Row label="Length, as a part of the fret gap" htmlFor="ia-len" basis={<Basis kind="assumed" text="Set how much of the gap between two frets the shape fills: 0.5 is half." />}><Num id="ia-len" value={art.len} min={0.05} max={0.98} step={0.02} digits={2} onChange={(v) => put({ len: v })} /></Row>
+          <Row label="At least this far from each edge" htmlFor="ia-inset" basis={<Basis kind="assumed" text="Set how much wood to leave beside the shape, so it clears the fret ends and any binding." />}><Len id="ia-inset" units={u} value={art.inset} min={0} max={40} onChange={(v) => put({ inset: v })} /></Row>
         </> : <Row label="Of the size in the file" htmlFor="ia-scale"><Num id="ia-scale" value={art.scale * 100} min={1} max={10000} step={5} digits={0} suffix="%" onChange={(v) => put({ scale: v / 100 })} /></Row>}
         <Row label="Turned" htmlFor="ia-turn"><Num id="ia-turn" value={art.turn} min={-360} max={360} step={15} digits={0} suffix="°" onChange={(v) => put({ turn: v })} /></Row>
         {bad.length > 0 && <p className="note warn" data-k="inlay-bad">The {bad.length === 1 ? 'inlay' : 'inlays'} at {bad.length === 1 ? 'fret' : 'frets'} {bad.join(', ')} {bad.length === 1 ? 'runs' : 'run'} over a fret or off the edge.</p>}
@@ -47,7 +46,7 @@ export default function OwnInlays({ p, d, u, set }) {
             <button type="button" className="btn small" aria-label={`Take fret ${fret} off the list`} onClick={() => put({ frets: art.frets.filter((f) => f !== fret) })}>×</button></div>
         ))}</div>
         <Row label="Add one at fret" htmlFor="ia-add"><select id="ia-add" value="" onChange={(e) => e.target.value && put({ frets: [...art.frets, +e.target.value].sort((a, b) => a - b) })}><option value="">Choose…</option>{Array.from({ length: p.numFrets }, (_, i) => i + 1).filter((f) => !art.frets.includes(f)).map((f) => <option key={f} value={f}>{f}{MARKER_FRETS.includes(f) ? ' (a usual marker)' : ''}</option>)}</select></Row>
-        <Tip>One shape in the file is repeated at every marker. Several are laid out in the order they sit in the file, from the nut on, and start over when they run out. The top of the drawing points to the nut. The lines go into the DXF, SVG and build file exactly as shown.</Tip>
+        <Tip>Draw your shapes with the top toward the nut. One shape repeats at every marker. Several go on in the order they sit in the file, starting from the nut.</Tip>
       </>}
     </div>
   );

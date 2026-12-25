@@ -8,7 +8,7 @@ for cutting pockets and holes on a CNC router, and a 3D model of the body (STEP 
 
     npm install
     npm run build          # writes dist/index.html and dist/artifact.html
-    npm test               # 236 geometry and export tests (Node, no browser)
+    npm test               # 238 geometry and export tests (Node, no browser)
     npm run test:browser   # builds, then clicks through the page in headless Chromium
     python3 tools/check_exports.py   # re-reads the files the click-through saved, with its own parsers
 
@@ -52,11 +52,13 @@ part on the drawing opens the stage that holds its settings (`stageOf`). `Panels
 made from the pieces in `panelkit.jsx`:
 
 - `Group`: a titled group that folds away and remembers it. The ones most people need start open.
-- `Tip`: an explanation. It is written beside its setting and shows in the bubble behind the "i" on the group's title.
+- `Tip`: an instruction: what to do here, in a sentence or three. It is written beside its setting and shows in the bubble behind the "i" on the group's title.
 - A plain note stays on the panel only when a builder must not miss it: a problem, a warning, something left out of a file,
   or a number that has not been entered.
-- `Basis` (`widgets.jsx`): where a number came from. Published, scaled and shop numbers show a gray "i"; an assumed
-  number shows an amber "!", always visible.
+- `Basis` (`widgets.jsx`): the small round mark beside a number: how to measure or choose it. An amber "!" is an assumed
+  number, a gray "i" any other. With no useful instruction there is no mark. The words for the bridges, parts, pickups,
+  neck and fretboard are together in `src/data/howto.js`.
+- No bubble says where a number came from, how a thing was built, or what is planned: an instruction, or nothing.
 
 The build checks and measurements sit beside the drawing, shrunk to a thin bar (`CheckStrip.jsx`) until they are opened from
 the bar or from the line under the drawing. The bar counts what is to fix (red triangle) and to confirm (amber triangle); a new
@@ -70,7 +72,7 @@ setting changes and after a look at another view. The headstock stage holds the 
 
 ## Where the numbers come from
 
-Each number in `src/data` carries one of four tags, shown in the app in a bubble beside the number (an amber "!" for assumed, a gray "i" for the others):
+Each number in `src/data` carries one of four tags and its source. The app lists them all under "Where the numbers come from" in its menu, and marks the assumed ones on the panel with an amber "!":
 
 - **published**: stated by the maker or supplier named in the source
 - **scaled**: the overall size is published; inner details were measured off the maker's drawing

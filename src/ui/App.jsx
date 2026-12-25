@@ -16,7 +16,7 @@ import { BRIDGES } from '../data/bridges.js';
 import { WOODS } from '../data/parts.js';
 import { SOURCES, BASIS_LABEL } from '../data/sources.js';
 import { SETUP_START, SADDLE_HEIGHTS } from '../data/setup.js';
-import { TUNER_START } from '../data/neckprofiles.js';
+import { TUNER_START, NECK_PROFILES, NECK_PROFILE_BASIS } from '../data/neckprofiles.js';
 import { PART_TYPES, PLATE_START } from '../data/controls.js';
 import { expandOutline, nodesToSvgPath, flattenNodes } from '../core/path.js';
 import { fitClosed } from '../core/fit.js';
@@ -364,7 +364,7 @@ function SourcesDialog({ design, onClose }) {
   const neck = NECK_PRESETS.fender21;
   return (
     <Dialog title="Where the numbers come from" onClose={onClose} wide>
-      <p style={{ color: 'var(--bone-dim)' }}>Every built-in dimension is tagged with how far to trust it. Hover or press the small round marks beside any field to see the same notes in place. An amber “!” is a number to measure on your own part.</p>
+      <p style={{ color: 'var(--bone-dim)' }}>Every built-in dimension is tagged with how far to trust it. The small round marks beside the settings say how to set each one: an amber “!” is a starting value to measure or decide for yourself.</p>
       <p>{key('published')} stated by the maker or supplier · {key('scaled')} overall size is published, inner details measured off their drawing · {key('shop')} read from the Black Chapel class templates · {key('assumed')} a starting point with no published source.</p>
       <h4>Neck and pocket (Fender-pattern)</h4>
       <div className="tablewrap"><table><thead><tr><th>Dimension</th><th>Value</th><th>Basis</th><th>Note and source</th></tr></thead><tbody>
@@ -397,6 +397,14 @@ function SourcesDialog({ design, onClose }) {
       <p>{key('assumed')} Knob sizes, pickguard thickness ({fmtWithUnit(PLATE_START.thickness, u)}), plate screws, the air around parts and the size of a wiring channel are starting values. {key('published')} The T-style control plate’s length, width, thickness and screw spacing. {src(['fenderTPlate', 'tPlate'])}</p>
       <h4>Tuners</h4>
       <p>{key('assumed')} The post each string winds on starts at {fmtWithUnit(TUNER_START.post, u)} across, the size in shops’ listings for one Gotoh tuner; other tuners are sold with 6 mm posts. The hole size, the spacing and the distance to the headstock’s edge are starting values. Measure your tuners.</p>
+      <h4>Neck thickness</h4>
+      <p>{key(NECK_PROFILE_BASIS[0])} {Object.values(NECK_PROFILES).map((q) => `${q.label}: ${q.note}`).join(' ')} {src(NECK_PROFILE_BASIS[1])}</p>
+      <h4>Router bushings, pins and control cavities</h4>
+      <p>{key('published')} The bushing sizes on offer are those of the common Porter-Cable-style sets: 5/16, 3/8, 7/16, 1/2, 5/8, 3/4 and 51/64 in. {src('amana')}</p>
+      <p>{key('shop')} The Black Chapel templates use 1/4 in alignment pins, and rout the controls 1.5 in deep in a 1.75 in body: a new back cavity starts at the body’s thickness minus 1/4 in. A rounded fretboard end starts at the 1/4 in corner of the T-style neck template. {src('shop')}</p>
+      <h4>Headstock, volute, contours and channels</h4>
+      <p>{key('assumed')} The headstock outlines and the starting pickguards are original shapes drawn for this app by eye, not copied from any maker. The headstock’s angle, thickness and transition, the volute, the fullness of the neck’s back, the blend into the heel, the body’s contours, and the binding and purfling channels all begin at starting values with no published source. No truss rod size is built in, because rods differ by maker.</p>
+      <p>Guitar makers register many headstock outlines as trademarks. Fender and Telecaster are trademarks of their owner. This app is not connected with any of the makers it names.</p>
       <h4>Fretboard</h4>
       <p>{key('assumed')} The fretboard, its files and every starting value in it are the Black Chapel Fretboard Designer’s own: margins, slot width, inlay sizes, nut and thickness. Measure your fret wire, your binding and your inlays. {src('fretboardDesigner')}</p>
       <h4>String height and bridge height</h4>

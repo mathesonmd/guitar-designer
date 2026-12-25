@@ -36,7 +36,7 @@ export default function CurvesPanel({ design, g, sel, setSel, change, home }) {
     <Group id="curves" title="Drafting curves" hint={design.curves.length || ''} open={!!c || undefined} action={<AddMenu>
         {Object.keys(CURVE_TYPES).map((k) => <button key={k} role="menuitem" data-k={`add-curve-${k}`} onClick={() => add(k)}>{CURVE_TYPES[k].label}</button>)}
       </AddMenu>}>
-      <Tip>Circles and French-curve edges to shape an outline against. They are guide lines: nothing cuts them and they are in no file.</Tip>
+      <Tip>Press Add to lay a curve on the drawing, then drag it against the outline you are shaping. Curves are only guides and are in no file.</Tip>
       {!design.curves.length && <p className="note">Circles and French curves to shape an outline against.</p>}
       {design.curves.map((q) => (
         <div className={'card' + (c === q ? ' sel' : '')} key={q.id} data-card="curve">
@@ -73,8 +73,8 @@ export default function CurvesPanel({ design, g, sel, setSel, change, home }) {
           )}
         </div>
       ))}
-      <Tip>Drag a curve into a line and the line takes its shape there, then runs smoothly back into itself. Drag the curve away and the line springs back, until you move one of the line’s own points: from then on it starts from that shape. The dashed line is where it was. “Spreads past it” is how far the smoothing may run on either side; a light touch uses less. Taking the curve away leaves the line as it is. It pushes from outside or from inside.</Tip>
-      <Tip>As only a guide, lay a curve across an outline so the two meet in two places, then press the button: the outline takes the curve between them. Or drag an outline point near a curve and it settles onto it, its handles along it. Hold Alt to pass by.</Tip>
+      <Tip>Drag the curve into a line to bend it, and away to let it spring back. Raise “Spreads past it” for a wider, softer bend. When it looks right, press “Keep the shape, take the curve away”.</Tip>
+      <Tip>As only a guide, lay the curve across the outline so they meet in two places, then press the button to make the outline follow it. Or drag an outline point close and it settles on; hold Alt to pass by.</Tip>
     </Group>
   );
 }
