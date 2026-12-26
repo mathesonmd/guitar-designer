@@ -15,9 +15,11 @@
 //     deep as the pocket plus the amount the heel stands above the body. The heel block itself has the
 //     pocket's own outline, corner radii included, so it fills the pocket.
 //
-//   - The headstock is a flat slab, tilted back from the nut by its angle. Its outline is drawn flat, at
-//     its true shape, and its two ends are pinned to the corners of the nut. Its face meets the neck's
-//     top along the nut line.
+//   - The headstock is a flat slab, tilted back by its angle. It begins where the fretboard ends, past the nut line, or
+//     farther on when asked (`headY`): up to there the neck's top is level, so the nut and the end of the
+//     fretboard have wood to sit on. Its outline is drawn flat, at its true shape, and its two ends are
+//     pinned to the neck's edges there. Below, "the nut" in anything about the headstock, the volute or the
+//     tongue means the line the headstock begins on.
 //   - The back of the neck and the back of the headstock are one continuous surface, with no joins.
 //     Seen from the side, the line of the neck's back bends smoothly into the line of the headstock's
 //     back, starting a third of the transition length behind the nut and finishing one transition length
@@ -40,7 +42,7 @@
 import { fretDistance } from '../core/fret.js';
 import { signedArea } from '../core/poly.js';
 import { flattenNodes } from '../core/path.js';
-import { cleanNut } from './truss.js';
+import { levelPast } from './truss.js';
 import { buildTuners } from './tuners.js';
 
 // The CAD surface joins each cross-section to the next with straight lines, so where the shape is changing
@@ -350,6 +352,10 @@ function shapeNeck(design, g) {
   // width: straight from the nut width to the pocket's width at the point where the neck enters the body
   const mouthHalf = g.pocketHalf(shaftEnd);
   const halfAt = (y) => (y <= shaftEnd ? mouthHalf : nk.nutWidth / 2 + ((mouthHalf - nk.nutWidth / 2) * (g.nutY - y)) / (g.nutY - shaftEnd));
+  // The headstock begins where the fretboard ends, past the nut line, or further on when the design asks for it
+  // (the owner's rule, 26 December 2026). Up to there the neck goes on as it was: its top level, its sides on the
+  // fretboard's edges, so the nut has wood under it. Everything about the headstock is measured from there.
+  const headY = g.nutY + levelPast(nk), endHalf = halfAt(headY);
   // 0 on the shaft, rising to 1 where the neck meets the heel block
   const toHeel = (y) => Math.max(0, Math.min(1, (shaftEnd + blend - y) / blend));
   // ---- headstock, transition and volute ----
@@ -365,24 +371,19 @@ function shapeNeck(design, g) {
     const drop = level ? Math.max(0, Math.min(15, h.drop)) : 0, scoop = level ? Math.max(5, Math.min(60, h.scoop)) : 0;
     const scoopRadius = drop > 0 ? (scoop * scoop + drop * drop) / (2 * drop) : 0;
     // how far the face is below the neck's top at a place past the nut
-    // The scoop begins where the fretboard ends. That is the nut line until a nut has been read from a
-    // Fretboard Designer file; with one, it is the fretboard's end past the nut line (the back of the nut,
-    // or the end of its shelf), so the face stays level under the nut and the board.
-    const nut = cleanNut(nk.nut), lead = level && nut.thickness > 0 ? Math.min(nut.boardPast, 40) : 0;
-    const scoopAt = (v) => (!(drop > 0) || v <= 0 ? 0 : v >= scoop ? drop : drop - (scoopRadius - Math.sqrt(scoopRadius * scoopRadius - (scoop - v) * (scoop - v))));
-    const ramp = (v) => scoopAt(v - lead);
+    const ramp = (v) => (!(drop > 0) || v <= 0 ? 0 : v >= scoop ? drop : drop - (scoopRadius - Math.sqrt(scoopRadius * scoopRadius - (scoop - v) * (scoop - v))));
     const thick = Math.max(6, Math.min(30, h.thickness)), rise = Math.max(0, Math.min(15, h.voluteHeight)), run = Math.max(5, Math.min(120, h.voluteLength));
     // the volute's length on the headstock side of the nut (it has to be gone by the end of the transition)
     const fallAsked = Math.max(5, Math.min(120, h.voluteAhead));
     const peaked = h.voluteStyle === 'peak', flatStyle = h.voluteStyle === 'tongue', ridged = h.voluteStyle === 'ridge';
     // the outline at its true shape, its ends pinned to the corners of the nut
     const nodes = h.outline.nodes.map((q) => ({ ...q })), last = nodes.length - 1;
-    nodes[0] = { ...nodes[0], x: -nk.nutWidth / 2, y: 0 }; nodes[last] = { ...nodes[last], x: nk.nutWidth / 2, y: 0 };
+    nodes[0] = { ...nodes[0], x: -endHalf, y: 0 }; nodes[last] = { ...nodes[last], x: endHalf, y: 0 };
     const poly = flattenNodes(nodes, false, 0.02);
     const length = Math.max(...poly.map((p) => p.y));
     // the transition length, measured along the headstock's face from the nut
     // (on a flat headstock it is never shorter than the scoop: the face must be level before the flat begins)
-    const reach = Math.max(level ? lead + scoop + 5 : 0, Math.max(20, Math.min(h.transition, 80, length * 0.6)));
+    const reach = Math.max(level ? scoop + 5 : 0, Math.max(20, Math.min(h.transition, 80, length * 0.6)));
     // The volute, the tongue's rise and a drawn side view all have to be gone by `lineEnd`: the place along
     // the neck where the centerline of the last leaning section meets the back. (On an angled headstock
     // that is a little short of the transition length, because that section leans back toward the nut.)
@@ -391,11 +392,11 @@ function shapeNeck(design, g) {
     const behind = reach / 3;                       // the back starts to turn this far behind the nut
     const ahead = Math.max(5, reach * cos - thick * sin); // and has become the headstock's back this far past it
     // a point of the headstock: x across, v along its face from the nut, w down into it from its face
-    const place = (x, v, w) => ({ x, y: g.nutY + v * cos - w * sin, z: top - v * sin - w * cos });
+    const place = (x, v, w) => ({ x, y: headY + v * cos - w * sin, z: top - v * sin - w * cos });
     // the side view of the back without the volute, as a height at each place along the neck
     zBack = (y) => {
-      const zn = top - shaftDepth(Math.min(y, g.nutY)), zh = top - (y - g.nutY) * tan - thick / cos - drop;
-      return zn + ease((y - (g.nutY - behind)) / (behind + ahead)) * (zh - zn);
+      const zn = top - shaftDepth(Math.min(y, headY)), zh = top - (y - headY) * tan - thick / cos - drop;
+      return zn + ease((y - (headY - behind)) / (behind + ahead)) * (zh - zn);
     };
     // The volute: a mound on the crown of the back, highest on the centerline under the nut. `along` is
     // the distance from the nut as a fraction of the volute's length on that side (the two sides have
@@ -449,7 +450,7 @@ function shapeNeck(design, g) {
     const fullAt = (sv) => (flatStyle || ridged ? fullness : fuller(fullness, Math.max(fullness, VOLUTE_FULL), Math.max(0, swell(Math.min(0, sv), 0)) / Math.max(4, crest)));
     // the outline's reach to the bass and treble sides at a place along the face
     const widths = (v) => {
-      if (v <= 1e-9) return { l: nk.nutWidth / 2, r: nk.nutWidth / 2 };
+      if (v <= 1e-9) return { l: endHalf, r: endHalf };
       let x0 = Infinity, x1 = -Infinity;
       for (let i = 0, m = poly.length; i < m; i++) {
         const p = poly[i], q = poly[(i + 1) % m];
@@ -464,7 +465,7 @@ function shapeNeck(design, g) {
     // The lean grows smoothly from nothing at the nut to the full angle over `fan`, so the sections turn
     // without a jerk at either end (a jerk shows as a faint line across a flat surface). `fan` is long
     // enough that no two sections cross anywhere within 30 mm below the face.
-    const fan = ang > 0 ? Math.min(reach, (1.5 * ang) / 0.03) : 1, nutHalf = nk.nutWidth / 2;
+    const fan = ang > 0 ? Math.min(reach, (1.5 * ang) / 0.03) : 1, nutHalf = endHalf;
     // Each section is drawn wider than the headstock and then trimmed to the outline, the way a headstock is
     // sawn to its outline and its back carved after: the edge of the headstock is thin at the nut and reaches
     // full thickness as the carve runs out (`edgeShare` is how much of the thickness it has reached).
@@ -492,7 +493,7 @@ function shapeNeck(design, g) {
     const SPARE = Math.min(14, 0.3 * reach);
     // (the edge is square to the headstock's face; over the first 10 mm it eases into that from the neck's own upright sides)
     const limitAt = (v) => (q, sign) => {
-      const square = (q[1] - g.nutY) * cos - (q[2] - top) * sin, at = v + (square - v) * glide(v / 10), lim = at <= 0 ? { l: nutHalf, r: nutHalf } : widths(Math.min(at, reach));
+      const square = (q[1] - headY) * cos - (q[2] - top) * sin, at = v + (square - v) * glide(v / 10), lim = at <= 0 ? { l: nutHalf, r: nutHalf } : widths(Math.min(at, reach));
       return sign < 0 ? lim.l : lim.r;
     };
     // The tongue: the flat of the headstock's back carried down the back of the neck to a rounded or
@@ -582,7 +583,7 @@ function shapeNeck(design, g) {
     const centerOut = (sv) => (tongue ? (sv < tongue.tip ? tongue.depthAt(0, sv, 0, 0, nutHalf) : tongue.proud(sv)) : swell(sv, 0));
     const station = (v) => {
       const th = ang * ease(v / fan), st = Math.sin(th), ct = Math.cos(th);
-      const oy = g.nutY + v * cos, oz = top - v * sin - ramp(v);
+      const oy = headY + v * cos, oz = top - v * sin - ramp(v);
       let base;
       if (v >= reach) base = thick;
       else {
@@ -598,8 +599,8 @@ function shapeNeck(design, g) {
       let lift = 0, sHit = v;
       if (v < reach) {
         let lo = 0, hi = 90;
-        for (let k = 0; k < 50; k++) { const t = (lo + hi) / 2, y = oy - t * st; if (oz - t * ct > zBack(y) - centerOut(y - g.nutY)) lo = t; else hi = t; }
-        lift = (lo + hi) / 2 - base; sHit = oy - ((lo + hi) / 2) * st - g.nutY;
+        for (let k = 0; k < 50; k++) { const t = (lo + hi) / 2, y = oy - t * st; if (oz - t * ct > zBack(y) - centerOut(y - headY)) lo = t; else hi = t; }
+        lift = (lo + hi) / 2 - base; sHit = oy - ((lo + hi) / 2) * st - headY;
       }
       // away from the centerline the volute falls off as it does at that place along the neck, scaled so the crown is exact
       const here = swell(sHit, 0), scale = Math.abs(here) > 1e-9 ? lift / here : 1;
@@ -615,7 +616,7 @@ function shapeNeck(design, g) {
       if (ridge && v < reach) {
         // This section leans, so each of its points is at its own place along the neck: `along` for a point z deep.
         // A point pushed out along the lean also slides along the plain back; `k` allows for that.
-        const along = (z) => oy + z * st - g.nutY, slope = (zBack(g.nutY + sHit + 0.05) - zBack(g.nutY + sHit - 0.05)) / 0.1, k = 1 / Math.max(0.3, ct - slope * st);
+        const along = (z) => oy + z * st - headY, slope = (zBack(headY + sHit + 0.05) - zBack(headY + sHit - 0.05)) / 0.1, k = 1 / Math.max(0.3, ct - slope * st);
         const slip = lift - k * ridge.out(0, sHit); // (the little that is left over on the centerline, so the crown is exact)
         const pushed = (z, a, key) => { let q = z; const put = () => z - k * ridge.out(a(q), along(q), key) - slip * (1 - Math.min(1, a(q))) ** 2; for (let i = 0; i < 14; i++) { const was = q; q = put(); if (Math.abs(q - was) < 1e-9) break; } return q; };
         const key = (sign) => (sign < 0 ? 'l' : 'r');
@@ -651,7 +652,7 @@ function shapeNeck(design, g) {
         q += step;
       }
       const vFor = (sv) => { // the section whose crown is at that place along the neck
-        let lo = 0, hi = reach; for (let k = 0; k < 40; k++) { const v = (lo + hi) / 2, th = ang * ease(v / fan), st = Math.sin(th), ct = Math.cos(th), oy = v * cos, oz = top - v * sin - ramp(v); let a = 0, b = 90; for (let j = 0; j < 40; j++) { const t = (a + b) / 2, y = oy - t * st; if (oz - t * ct > zBack(g.nutY + y) - ridge.out(0, y)) a = t; else b = t; } if (oy - ((a + b) / 2) * st < sv) lo = v; else hi = v; }
+        let lo = 0, hi = reach; for (let k = 0; k < 40; k++) { const v = (lo + hi) / 2, th = ang * ease(v / fan), st = Math.sin(th), ct = Math.cos(th), oy = v * cos, oz = top - v * sin - ramp(v); let a = 0, b = 90; for (let j = 0; j < 40; j++) { const t = (a + b) / 2, y = oy - t * st; if (oz - t * ct > zBack(headY + y) - ridge.out(0, y)) a = t; else b = t; } if (oy - ((a + b) / 2) * st < sv) lo = v; else hi = v; }
         return (lo + hi) / 2;
       };
       for (const q of extra) if (q > 0.1) { const v = vFor(q); for (let i = vs.length - 2; i > 0; i--) if (Math.abs(vs[i] - v) < 0.12) vs.splice(i, 1); if (v > 0.12 && v < reach - 0.2) vs.push(v); }
@@ -670,20 +671,20 @@ function shapeNeck(design, g) {
     // (an outline point lying exactly on that line would otherwise appear twice)
     for (let i = slab.length - 1; i >= 0; i--) { const a = slab[i], b = slab[(i + 1) % slab.length]; if (Math.hypot(a.x - b.x, a.y - b.y) < 1e-6) slab.splice(i, 1); }
     // Tuner holes: straight through the headstock, square to its face (see model/tuners.js).
-    const tuners = buildTuners(h.tuners, { strings: g.strings, cos, poly, length });
+    const tuners = buildTuners(h.tuners, { strings: g.strings, cos, poly, length, lead: headY - g.nutY });
     // a point of the headstock past the transition: x across, v along its face from the nut, w down into it from its face
-    const spot = (x, v, w) => (level ? { x, y: g.nutY + v, z: top - ramp(v) - w } : place(x, v, w));
-    head = { ridge, ridgeBreak, armHalf, ridgeYs: extra.filter((q) => q < -0.1), fullAt, wide, drawn, roomy, edgeShare, lead: lead2, lineEnd, tuners, spot, centerOut, side, swell, backFrom: Math.max(ridged ? (ridge ? -ridge.from + 1 : 0) : tongue ? -tongue.from : side ? -side.from : run, lead2), tongue, ang, sin, cos, tan, thick, rise: ridged ? (ridge ? ridge.crest : 0) : rise, run, fall, peaked, reach, behind, ahead, backZ: zBack, bump, widths, at: (v) => station(v), nodes, poly, slab, length, place, get sections() { return sectionsOf(); }, faceZ: (y) => top - (y - g.nutY) * tan - ramp(y - g.nutY), level, drop, scoop, scoopFrom: lead, line };
+    const spot = (x, v, w) => (level ? { x, y: headY + v, z: top - ramp(v) - w } : place(x, v, w));
+    head = { ridge, ridgeBreak, armHalf, ridgeYs: extra.filter((q) => q < -0.1), fullAt, wide, drawn, roomy, edgeShare, lead: lead2, lineEnd, tuners, spot, centerOut, side, swell, backFrom: Math.max(ridged ? (ridge ? -ridge.from + 1 : 0) : tongue ? -tongue.from : side ? -side.from : run, lead2), tongue, ang, sin, cos, tan, thick, rise: ridged ? (ridge ? ridge.crest : 0) : rise, run, fall, peaked, reach, behind, ahead, backZ: zBack, bump, widths, at: (v) => station(v), nodes, poly, slab, length, place, get sections() { return sectionsOf(); }, faceZ: (y) => top - Math.max(0, y - headY) * tan - ramp(y - headY), level, drop, scoop, line };
   }
   const at = (y) => {
     // Into the heel: the back deepens to the heel's depth and its curve is drawn wider and wider, sawn off at
     // the neck's sides. The sides so start as nothing where the blend begins and climb as the round runs out:
     // the neck stays round for the hand most of the way and is only square where it meets the block.
     const s = toHeel(y), base = head ? top - zBack(y) : shaftDepth(y), depth = base + (heelDepth - base) * glide(s);
-    const own = head ? head.fullAt(y - g.nutY) : fullness, n = fuller(own, Math.max(own, 4), glide(s)), share = glide(s) ** 1.5;
+    const own = head ? head.fullAt(y - headY) : fullness, n = fuller(own, Math.max(own, 4), glide(s)), share = glide(s) ** 1.5;
     const half = halfAt(y);
     const to3 = (p) => [p.x, y, top + p.z];
-    const sv = y - g.nutY, tg = head && head.tongue && sv > head.tongue.from ? head.tongue : null;
+    const sv = y - headY, tg = head && head.tongue && sv > head.tongue.from ? head.tongue : null;
     const rd = head && head.ridge && sv > -head.backFrom ? head.ridge : null;
     const ridgeFlat = head && head.ridge ? { curved: true, l: head.ridgeBreak(sv, 'l') * head.armHalf(sv, 'l', half), r: head.ridgeBreak(sv, 'r') * head.armHalf(sv, 'r', half) } : null;
     const flare = head && sv > -head.lead ? head : null; // the last stretch before the nut, already squaring up for the headstock
@@ -702,12 +703,12 @@ function shapeNeck(design, g) {
   // blend into the heel), and every 10 mm along the plain shaft, with one at each of the 1st and 12th
   // frets where its taper changes.
   const ys = [], blendTop = shaftEnd + blend;
-  let from = g.nutY;
+  let from = headY;
   if (head) {
-    from = g.nutY - head.backFrom;
-    const k = Math.round((g.nutY - from) / STRIP);
-    const own = head.ridgeYs.map((q) => g.nutY + q).filter((y) => y > from + 0.2);
-    for (let i = 0; i < k; i++) { const y = g.nutY - ((g.nutY - from) * i) / k; if (!i || !own.some((q) => Math.abs(q - y) < 0.12)) ys.push(y); }
+    from = headY - head.backFrom;
+    const k = Math.round((headY - from) / STRIP);
+    const own = head.ridgeYs.map((q) => headY + q).filter((y) => y > from + 0.2);
+    for (let i = 0; i < k; i++) { const y = headY - ((headY - from) * i) / k; if (!i || !own.some((q) => Math.abs(q - y) < 0.12)) ys.push(y); }
     ys.push(...own); ys.sort((a, b) => b - a);
   }
   const plain = [y1, y12].filter((y) => y < from - 1 && y > blendTop + 1);
@@ -750,7 +751,7 @@ function shapeNeck(design, g) {
   let measured = null;
   return {
     top, heelBottom: top - heelDepth, heelDepth, shaftEnd, blend, board, fullness, d1, d12, y1, y12, at, get sections() { return sectionsOf(); }, heel, halfAt, head,
-    length: g.nutY - g.heelY, nutY: g.nutY,
+    length: g.nutY - g.heelY, nutY: g.nutY, headY, lead: headY - g.nutY,
     // worked out only when asked for: it takes a moment, and the drawing does not need it
     get volume() { if (!measured) measured = measure(); return measured.volume; },
     get parts() { if (!measured) measured = measure(); return measured; },

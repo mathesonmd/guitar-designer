@@ -16,7 +16,7 @@ import { BRIDGES } from '../data/bridges.js';
 import { WOODS } from '../data/parts.js';
 import { SOURCES, BASIS_LABEL } from '../data/sources.js';
 import { SETUP_START, SADDLE_HEIGHTS } from '../data/setup.js';
-import { TUNER_START, NECK_PROFILES, NECK_PROFILE_BASIS } from '../data/neckprofiles.js';
+import { NUT_THICKNESS_START, TUNER_START, NECK_PROFILES, NECK_PROFILE_BASIS } from '../data/neckprofiles.js';
 import { PART_TYPES, PLATE_START } from '../data/controls.js';
 import { expandOutline, nodesToSvgPath, flattenNodes } from '../core/path.js';
 import { fitClosed } from '../core/fit.js';
@@ -403,6 +403,7 @@ function SourcesDialog({ design, onClose }) {
       <p>{key('published')} The bushing sizes on offer are those of the common Porter-Cable-style sets: 5/16, 3/8, 7/16, 1/2, 5/8, 3/4 and 51/64 in. {src('amana')}</p>
       <p>{key('shop')} The Black Chapel templates use 1/4 in alignment pins, and rout the controls 1.5 in deep in a 1.75 in body: a new back cavity starts at the body’s thickness minus 1/4 in. A rounded fretboard end starts at the 1/4 in corner of the T-style neck template. {src('shop')}</p>
       <h4>Headstock, volute, contours and channels</h4>
+      <p>{key('assumed')} Until the guitar has a fretboard, the nut is {fmtWithUnit(NUT_THICKNESS_START, u)} thick, the Black Chapel Fretboard Designer’s own starting value. The neck stays level under it. Measure your nut.</p>
       <p>{key('assumed')} The headstock outlines and the starting pickguards are original shapes drawn for this app by eye, not copied from any maker. The headstock’s angle, thickness and transition, the volute, the fullness of the neck’s back, the blend into the heel, the body’s contours, and the binding and purfling channels all begin at starting values with no published source. No truss rod size is built in, because rods differ by maker.</p>
       <p>Guitar makers register many headstock outlines as trademarks. Fender and Telecaster are trademarks of their owner. This app is not connected with any of the makers it names.</p>
       <h4>Fretboard</h4>

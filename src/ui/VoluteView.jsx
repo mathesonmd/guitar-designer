@@ -52,10 +52,11 @@ export default function VoluteView({ design, g, sel, setSel, edit, begin, commit
     return () => window.removeEventListener('keydown', key);
   }, [setSel]);
 
+  const headY = neck ? neck.headY : 0; // where the headstock begins: the ridge is measured from there
   // ---- the camera: where a point in space lands on the screen ----
   const eye = useMemo(() => eyeOf(cam), [cam.az, cam.pol]); // eslint-disable-line
   const k = Math.max(0.5, Math.min(size.w, size.h) / (2 * cam.half)); // pixels to a millimeter
-  const target = neck ? [cam.at[0], g.nutY + 6 + cam.at[1], neck.top - 10 + cam.at[2]] : [0, 0, 0];
+  const target = neck ? [cam.at[0], headY + 6 + cam.at[1], neck.top - 10 + cam.at[2]] : [0, 0, 0];
   const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
   const flat = (v) => [dot(v, eye.right) * k, -dot(v, eye.up) * k]; // a direction in space, on the screen
   const seen = (p) => { const q = flat([p[0] - target[0], p[1] - target[1], p[2] - target[2]]); return [size.w / 2 + q[0], size.h / 2 + q[1]]; };
@@ -87,7 +88,7 @@ export default function VoluteView({ design, g, sel, setSel, edit, begin, commit
 
   // ---- where things are on the wood ----
   const sign = (key) => (key === 'l' ? -1 : 1);
-  const at = (a, s, key) => { const x = sign(key) * Math.min(a, 0.985) * hd.armHalf(s, key, s < 0 ? neck.halfAt(g.nutY + s) : undefined); return [x, g.nutY + s, back(x, g.nutY + s)]; };
+  const at = (a, s, key) => { const x = sign(key) * Math.min(a, 0.985) * hd.armHalf(s, key, s < 0 ? neck.halfAt(headY + s) : undefined); return [x, headY + s, back(x, headY + s)]; };
   // is the back of the neck at this place turned toward the eye?
   const facing = (a, s, key) => { const e = 0.8, p = at(a, s, key), q = at(a, s + e, key), r = at(Math.max(0, a - 0.05), s, key), m = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], n = [r[0] - p[0], r[1] - p[1], r[2] - p[2]]; if (a < 0.03) return eye.out[2] < 0.15; let c = [m[1] * n[2] - m[2] * n[1], m[2] * n[0] - m[0] * n[2], m[0] * n[1] - m[1] * n[0]]; if (c[2] > 0) c = c.map((v) => -v); return dot(c, eye.out) > -0.02 * Math.hypot(...c); };
   const lineOf = (key, place) => { const runs = [[]]; for (let i = 0; i <= 36; i++) { const a = i / 36, s = place(ridge.side[key], a); if (facing(a, s, key)) runs[runs.length - 1].push(seen(at(a, s, key))); else if (runs[runs.length - 1].length) runs.push([]); } return runs.filter((r) => r.length > 1).map((r) => r.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join('')).join(''); };
@@ -102,7 +103,7 @@ export default function VoluteView({ design, g, sel, setSel, edit, begin, commit
     const p = ridgePoints(ridge, key)[i], n = ridgePoints(ridge, key).length, half = hd.armHalf(p.s, key);
     // which numbers this handle moves, and which way each of them carries it on the screen. The back slopes, so a
     // place farther along is also a little deeper.
-    const slope = (s) => (hd.backZ(g.nutY + s + 1) - hd.backZ(g.nutY + s - 1)) / 2;
+    const slope = (s) => (hd.backZ(headY + s + 1) - hd.backZ(headY + s - 1)) / 2;
     const ways = what === 'lift' ? [['out', flat([0, 0, -1])]]
       : what === 'ramp' ? [['ramp', flat([0, -1, -slope(p.s - p.ramp)])]]
         : what === 'cove' ? [['cove', flat([0, 1, slope(p.s + p.cove)])]]
@@ -153,7 +154,7 @@ export default function VoluteView({ design, g, sel, setSel, edit, begin, commit
       {failed && <div className="toast">3D needs WebGL, which this browser or device has turned off. The number boxes on the left still shape the volute.</div>}
       <svg width={size.w} height={size.h} style={{ position: 'absolute', inset: 0 }}>
         <line x1={nut[0][0]} y1={nut[0][1]} x2={nut[1][0]} y2={nut[1][1]} stroke="var(--brass)" strokeWidth="1" strokeDasharray="3 4" />
-        <text x={nut[1][0] + 5} y={nut[1][1] + 4} fontSize="11" fill="var(--brass)">Nut</text>
+        <text x={nut[1][0] + 5} y={nut[1][1] + 4} fontSize="11" fill="var(--brass)">Nut line</text>
         {ridge && ['l', 'r'].map((key) => <g key={key} fill="none" strokeLinecap="round">
           <path d={lineOf(key, (s, a) => s.s(a) - (s.out(a) > 0.02 ? s.ramp(a) : 0))} stroke={RAMP} strokeWidth="1.5" strokeDasharray="5 4" />
           <path d={lineOf(key, (s, a) => s.s(a) + (s.out(a) > 0.02 ? s.cove(a) : 0))} stroke={COVE} strokeWidth="1.5" strokeDasharray="5 4" />
@@ -180,7 +181,7 @@ export default function VoluteView({ design, g, sel, setSel, edit, begin, commit
       </div>
       {ridge && (
         <PointBar wrap={wrap} size={size} point={`${pickKey}:${pick}`} at={barAt} lines={barLines} points={handles.flatMap((h) => [h.ridge, h.ridge && liftShows && h.tip, h.ramp, h.cove]).filter(Boolean).map(([x, y]) => ({ x, y }))}>
-          <span className="mono" style={{ fontSize: 11, padding: '0 4px', whiteSpace: 'nowrap' }}>{ridgePointName(pick, count)}{ridge.treble && pick ? (pickKey === 'l' ? ', bass side' : ', treble side') : ''}: {L(Math.abs(cur.s))} {cur.s < 0 ? 'behind' : 'past'} the nut, {L(cur.out)} high</span>
+          <span className="mono" style={{ fontSize: 11, padding: '0 4px', whiteSpace: 'nowrap' }}>{ridgePointName(pick, count)}{ridge.treble && pick ? (pickKey === 'l' ? ', bass side' : ', treble side') : ''}: {L(Math.abs(cur.s))} {cur.s < 0 ? 'behind' : 'past'} the headstock’s start, {L(cur.out)} high</span>
           <button type="button" className="btn small" disabled={count >= 8} onClick={() => { const r = addRidgePoint(raw, ridge, pickKey, pick); if (r) { doChange(r.ridge); choose(r.index, pickKey); } }}>Add a point beside it</button>
           {pick > 0 && pick < count - 1 && <button type="button" className="btn small" onClick={() => { doChange(removeRidgePoint(raw, ridge, pickKey, pick)); choose(pick - 1, pickKey); }}>Delete point</button>}
         </PointBar>

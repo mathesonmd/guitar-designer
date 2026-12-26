@@ -93,7 +93,7 @@ export default function View3D({ design, g, solid }) {
       const strip = new THREE.Mesh(new THREE.ExtrudeGeometry(ring, { depth: g.binding.depth, bevelEnabled: false, curveSegments: 1 }), new THREE.MeshStandardMaterial({ color: bindingColor(design.body.binding.material), roughness: 0.45 }));
       strip.position.z = solid.T - g.binding.depth + 0.02; st.body.add(strip);
     }
-    st.home = [0, (g.bbox.y0 + g.bbox.y1) / 2 + (parts ? 90 : 0), solid.T / 2]; st.nut = [0, g.nutY + 25, solid.T];
+    st.home = [0, (g.bbox.y0 + g.bbox.y1) / 2 + (parts ? 90 : 0), solid.T / 2]; st.nut = [0, (g.neck ? g.neck.headY : g.nutY) + 25, solid.T];
     if (!st.placed) { st.target.set(...st.home); st.placed = true; } // after that only the person moves it: a change to the design never does
     st.render();
   }, [solid, g, design.body.wood, design.body.binding.material, parts]);
@@ -143,8 +143,13 @@ export default function View3D({ design, g, solid }) {
       const a = rod.adjuster, m = new THREE.Mesh(new THREE.CylinderGeometry(a.r, a.r, a.len, 32), metal);
       m.position.set(0, (a.y0 + a.y1) / 2, zTop - a.c); st.extras.add(m);
     }
-    const hw = h(g.nutY);
-    if (!bare) ex(g.fretboard, zHeelTop, zBoardTop, board);
+    if (!bare) {
+      ex(g.fretboard, zHeelTop, zBoardTop, board);
+      // past the nut line: the fretboard on to its end, with the nut standing in its slot
+      const band = (a, b) => [{ x: -h(a), y: a }, { x: h(a), y: a }, { x: h(b), y: b }, { x: -h(b), y: b }];
+      for (const [a, b] of [[g.nutY, g.nut.front], [g.nut.back, g.nut.boardEnd]]) if (b - a > 0.01) ex(band(a, b), zHeelTop, zBoardTop, board);
+      ex(g.nut.poly, zHeelTop, zBoardTop + 2.7, bone);
+    }
     // its binding, along both edges, and its inlays, a hair proud of the wood so they show
     const fb = !bare && g.board && g.board.usable ? g.board : null;
     if (fb) {
@@ -154,7 +159,6 @@ export default function View3D({ design, g, solid }) {
       for (const c of fb.dots) ex(circlePoly(c.x, c.y, c.r, 0.05), zBoardTop - 0.5, zBoardTop + 0.06, pearl);
     }
     if (!bare) for (const f of g.frets) { const m = new THREE.Mesh(new THREE.BoxGeometry(f.half * 2, 2.2, 1.1), metal); m.position.set(0, f.y, zBoardTop + 0.5); st.extras.add(m); }
-    const nut = new THREE.Mesh(new THREE.BoxGeometry(hw * 2, 3.2, 3), bone); nut.position.set(0, g.nutY + 1.6, zBoardTop + 1.2); if (!bare) st.extras.add(nut);
     // bridge, pickups, knobs
     g.bridge.outlines.forEach((o) => ex(o, T, T + (g.bridgeDef.tall || 3), metal));
     for (const p of g.pickups) if (p.body) ex(p.body, T - 2, T + 3.5, black);
@@ -184,7 +188,11 @@ export default function View3D({ design, g, solid }) {
     const zSaddle = T + (g.bridgeDef.tall ? g.bridgeDef.tall + 2 : 8);
     if (!bare) for (const s of g.strings) sp.push(s.nut.x, s.nut.y, zBoardTop + 2.6, s.saddle.x, s.saddle.y, zSaddle);
     // and on, past the nut, to the posts
-    if (!bare && neck && neck.head) for (const t of neck.head.tuners) if (t.touch) { const p = neck.head.spot(t.touch.x, t.touch.v, -3); sp.push(g.strings[t.string].nut.x, g.nutY, zBoardTop + 2.6, p.x, p.y, p.z); }
+    if (!bare && neck && neck.head) for (const t of neck.head.tuners) if (t.touch) {
+      const p = neck.head.spot(t.touch.x, t.touch.v, -3), from = [g.strings[t.string].nut.x, g.nutY, zBoardTop + 2.6], end = g.nut.boardEnd, u = (end - g.nutY) / (p.y - g.nutY);
+      // (over the end of the fretboard, where it would lie on it)
+      if (u > 0 && u < 1 && from[2] + (p.z - from[2]) * u < zBoardTop + 0.2) { const over = [from[0] + (p.x - from[0]) * u, end, zBoardTop + 0.2]; sp.push(...from, ...over, ...over, p.x, p.y, p.z); } else sp.push(...from, p.x, p.y, p.z);
+    }
     const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3));
     st.extras.add(new THREE.LineSegments(sg, new THREE.LineBasicMaterial({ color: 0xd9dde2 })));
     st.render();

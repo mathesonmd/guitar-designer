@@ -27,8 +27,8 @@ export default function TongueView({ design, g, setSel, edit, begin, commit }) {
   });
 
   if (!line) return <div ref={wrap} style={{ position: 'absolute', inset: 0 }} />;
-  const pts = line.points, last = pts.length - 1, nutY = neck.nutY;
-  const s0 = Math.min(line.from, -40) - 16, s1 = hd.reach + 14;
+  const pts = line.points, last = pts.length - 1, nutY = neck.headY, lead = neck.lead; // (everything is measured from where the headstock begins)
+  const s0 = Math.min(line.from, -40, -lead - 12) - 16, s1 = hd.reach + 14;
   const edgeAt = (s, sign) => (s <= 0 ? neck.halfAt(nutY + s) : (sign < 0 ? hd.widths(s).l : hd.widths(s).r));
   let wide = 24; for (let s = s0; s <= s1; s += 2) wide = Math.max(wide, edgeAt(s, 1), edgeAt(s, -1));
   const pad = 26, k = Math.max(1, Math.min(10, (size.w - 2 * pad) / (s1 - s0), (size.h - 2 * pad - 70) / (2 * wide + 8)));
@@ -86,7 +86,9 @@ export default function TongueView({ design, g, setSel, edit, begin, commit }) {
         <line x1={X(s0)} y1={cy} x2={X(s1)} y2={cy} stroke={dim} strokeWidth="1" strokeDasharray="10 4 2 4" />
         <path d={tonguePath} data-k="tongueline" fill="var(--body)" stroke={hot} strokeWidth="1.8" />
         <line x1={X(0)} y1={Y(edgeAt(0, 1)) - 14} x2={X(0)} y2={Y(-edgeAt(0, -1)) + 14} stroke="var(--brass)" strokeWidth="1.4" />
-        <text x={X(0)} y={Y(edgeAt(0, 1)) - 20} textAnchor="middle" fontSize="11" fill="var(--brass)">Nut</text>
+        <text x={X(0)} y={Y(edgeAt(0, 1)) - 20} fontSize="11" fill="var(--brass)">Headstock begins</text>
+        <line x1={X(-lead)} y1={Y(edgeAt(-lead, 1)) - 14} x2={X(-lead)} y2={Y(-edgeAt(-lead, -1)) + 14} stroke="var(--brass)" strokeWidth="1.4" />
+        <text x={X(-lead) - 4} y={Y(edgeAt(-lead, 1)) - 20} textAnchor="end" fontSize="11" fill="var(--brass)">Nut line</text>
         <text x={X(s0) + 4} y={Y(edgeAt(s0, 1)) - 8} fontSize="11" fill={dim}>Toward the heel</text>
         <text x={X(s1) - 4} y={Y(edgeAt(s1, 1)) - 8} textAnchor="end" fontSize="11" fill={dim}>Headstock</text>
         {pick != null && pick <= last && ['hi', 'ho'].filter((w) => (w === 'hi' ? pick > 0 : pick < last) && line.used[pick][w]).map((w) => { const p = pts[pick], h = line.used[pick][w]; return (
@@ -108,7 +110,7 @@ export default function TongueView({ design, g, setSel, edit, begin, commit }) {
       <div className="viewopts" style={{ left: 12, right: 'auto', justifyContent: 'flex-start' }}><button className="btn" onClick={() => setSel(null)}>Done: back to the drawing</button></div>
       {sel && (
         <PointBar wrap={wrap} size={size} point={pick} at={{ x: sx, y: sy }} lines={[1, -1].map(edgeLine)} points={[...pts.map((p) => [p.s, p.w]), ...['hi', 'ho'].filter((w) => line.used[pick][w]).map((w) => [sel.s + line.used[pick][w][0], sel.w + line.used[pick][w][1]])].map((c) => ({ x: X(c[0]), y: Y(c[1]) }))}>
-          <span className="mono" style={{ fontSize: 11, padding: '0 4px', whiteSpace: 'nowrap' }}>{fmtWithUnit(Math.abs(sel.s), u)} {sel.s < 0 ? 'behind' : 'past'} the nut{pick === 0 ? '' : `, ${fmtWithUnit(2 * sel.w, u)} wide`}</span>
+          <span className="mono" style={{ fontSize: 11, padding: '0 4px', whiteSpace: 'nowrap' }}>{fmtWithUnit(Math.abs(sel.s), u)} {sel.s < 0 ? 'behind' : 'past'} the headstock’s start{pick === 0 ? '' : `, ${fmtWithUnit(2 * sel.w, u)} wide`}</span>
           <div className="seg" role="group" aria-label="Point type">
             <button type="button" className={sel.k === 's' ? 'on' : ''} onClick={() => setKind(pick, 's')}>{pick === 0 ? 'Round tip' : 'Smooth'}</button>
             <button type="button" className={sel.k === 'c' ? 'on' : ''} onClick={() => setKind(pick, 'c')}>{pick === 0 ? 'Pointed tip' : 'Corner'}</button>

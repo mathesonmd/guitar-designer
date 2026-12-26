@@ -743,7 +743,7 @@ await step('the neck: a back from a thickness profile, a headstock redrawn on th
   await openSec('head');
   await page.locator('section[data-sec="head"] button:has-text("Reshape the headstock outline")').click();
   await settle(400);
-  const nut = h0 && (await state()).neck.scale;
+  const nut = h0 && (await state()).neck.scale + 3.175; // (the headstock begins at the back of the nut)
   const count = await page.locator('.stage [data-k="node"]').count();
   assert(count === 9, `the headstock's nine points are shown (${count})`);
   const before = (await state()).neck.head.outline.nodes;
@@ -870,7 +870,7 @@ await step('the neck: a back from a thickness profile, a headstock redrawn on th
   await openCnc();
   const dlg = page.locator('.dialog[aria-label="Files for CNC and 3D models"]');
   await dlg.locator('.seg[aria-label="Units in the files"] button:has-text("Millimeters")').click();
-  assert(/3D model of the neck/i.test(await dlg.innerText()) && /The headstock: .* tilted back 12° from the nut/.test(await dlg.innerText()) && /Not in the file: tuner holes/.test(await dlg.innerText()) && /The volute: peaked, standing out/.test(await dlg.innerText()) && /one continuous surface from the heel to the tip of the headstock/.test(await dlg.innerText()), 'the dialog describes the neck model and what it leaves out');
+  assert(/3D model of the neck/i.test(await dlg.innerText()) && /The headstock: .* tilted back 12°, .* It begins .* past the nut line/.test(await dlg.innerText()) && /Not in the file: tuner holes/.test(await dlg.innerText()) && /The volute: peaked, standing out/.test(await dlg.innerText()) && /one continuous surface from the heel to the tip of the headstock/.test(await dlg.innerText()), 'the dialog describes the neck model and what it leaves out');
   files.neck = await saveDownload(() => dlg.locator('button:has-text("Save neck model (.step)")').click(), 120000);
   assert(fs.readFileSync(files.neck, 'utf8').startsWith('ISO-10303-21;'), 'a STEP file of the neck saved');
   fs.writeFileSync(path.join(dl, 'neck-design.json'), JSON.stringify(await state()));
@@ -941,7 +941,7 @@ await step('a truss rod channel: nothing until its sizes are typed, then on the 
   assert(await page.locator('[data-k="trussview"] [data-k="tv-part"]').count() === 1 && await page.locator('[data-k="tv-cross"]').count() === 1, 'the cut-away view shows the adjuster and a cut across');
   await page.locator('[data-k="wrap-part"]').click(); await settle(200);
   const fit = (await state()).neck.truss;
-  near(fit.accessWidth, 8, 1e-6, 'the pocket fitted to the barrel is as wide as it is'); near(fit.accessDepth, 9.5, 1e-6, 'and reaches its underside'); near(fit.accessLength, 12, 1e-6, 'and its far end');
+  near(fit.accessWidth, 8, 1e-6, 'the pocket fitted to the barrel is as wide as it is'); near(fit.accessDepth, 9.5, 1e-6, 'and reaches its underside'); near(fit.accessLength, 12 - 3.175, 1e-6, 'and its far end, past the end of the fretboard');
   assert(/just touching/.test(await page.locator('[data-k="trussview"]').innerHTML()), 'the view says it just touches');
   const pull = async (h, dx, dy) => { const b = await page.locator(`[data-h="${h}"] rect`).boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2; await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + dx / 2, y + dy / 2); await page.mouse.move(x + dx, y + dy); await page.mouse.up(); await settle(200); };
   await pull('pocket-width', 0, 20); await pull('pocket-depth', 0, 12); await pull('pocket-end', 40, 0); await pull('pocket-corner', -10, 10); await pull('depth', 0, -8); await pull('width', 0, -5);
@@ -1119,7 +1119,7 @@ await step('a Fretboard Designer build file sets scale, frets, nut and compensat
   near(d.compensation.treble, 0.04 * 25.4, 1e-6, 'treble comp'); near(d.compensation.bass, 0.1 * 25.4, 1e-6, 'bass comp');
   near(d.neck.scale - d.neck.nutToHeel, before.neck.scale - before.neck.nutToHeel, 1e-6, 'heel stays the same distance from the bridge');
   assert(d.neck.preset === 'custom', 'neck marked custom');
-  assert(d.neck.nut.thickness === 0 && await page.locator('.stage [data-k="nut"]').count() === 0, 'a file with no nut thickness draws no nut');
+  assert(d.neck.nut.thickness === 0 && await page.locator('.stage [data-k="nut"]').count() === 1 && await page.locator('[data-k="nut-note"]').count() === 0, 'a file with no nut thickness leaves the starting nut, and room for it');
   await page.click('button[aria-label="Undo"]');
   assert(JSON.stringify((await state()).neck) === JSON.stringify(before.neck), 'undo restores the neck');
   // the nut, in the Fretboard Designer's own field names: flush end first, then a zero fret with a shelf
@@ -1130,12 +1130,12 @@ await step('a Fretboard Designer build file sets scale, frets, nut and compensat
   const box = await page.locator('.stage [data-k="nut"]').boundingBox(), sc = (await view()).s;
   // (the box on screen includes the 1 px line around the nut)
   near((box.height - 1) / sc, 3.175, 0.4, 'the nut is drawn at its thickness'); near((box.width - 1) / sc, 1.68 * 25.4, 0.6, 'and as wide as the neck at the nut');
-  assert(/Nut, from your Fretboard Designer file: 0\.125 in thick, its front face on the nut line/.test(await page.locator('[data-k="nut-note"]').innerText()), 'the panel says what was loaded');
+  assert(/Nut: 0\.125 in thick, its front face on the nut line/.test(await page.locator('[data-k="nut-note"]').innerText()), 'the panel says what was loaded');
   const shelf = await load({ nutThickness: 0.125, nutMount: 'shelf', zeroFret: true, nutZeroGap: 0.0625, spaceBeforeNut: 0.3 });
   near(shelf.neck.nut.gap, 0.0625 * 25.4, 1e-6, 'behind the zero fret'); near(shelf.neck.nut.boardPast, 0.3 * 25.4, 1e-6, 'the board runs on to its shelf'); assert(shelf.neck.nut.mount === 'shelf' && shelf.neck.nut.zeroFret, 'shelf, zero fret');
   assert(/behind the zero fret/.test(await page.locator('[data-k="nut-note"]').innerText()) && /leaving a shelf behind the nut/.test(await page.locator('[data-k="nut-note"]').innerText()), 'the panel describes the zero fret and the shelf');
-  await page.locator('[data-k="nut-note"] button:has-text("Remove the nut")').click(); await settle(600);
-  assert(await page.locator('.stage [data-k="nut"]').count() === 0 && (await state()).neck.nut.thickness === 0, 'the nut can be removed');
+  await page.locator('[data-k="nut-note"] button:has-text("Reset the nut")').click(); await settle(600);
+  assert(await page.locator('[data-k="nut-note"]').count() === 0 && (await state()).neck.nut.thickness === 0, 'the nut can be put back to its start');
   for (let i = 0; i < 3; i++) await page.click('button[aria-label="Undo"]');
   assert(JSON.stringify((await state()).neck) === JSON.stringify(before.neck), 'undo restores the neck again');
 });
@@ -1253,6 +1253,28 @@ await step('a fretboard designed on the guitar and the neck are one: a change to
   const csv = fs.readFileSync(await saveDownload(() => page.click('[data-file="csv"]')), 'utf8');
   assert(csv.trim().split('\n').filter((l) => /^\d+,/.test(l)).length === 21, 'the fret table has 21 rows: ' + csv.slice(0, 80));
   await page.keyboard.press('Escape'); await tab('Drawing');
+  for (let i = 0; i < 20 && JSON.stringify(await state()) !== JSON.stringify(before); i++) await page.click('button[aria-label="Undo"]');
+  assert(JSON.stringify(await state()) === JSON.stringify(before), 'undo walks all of it back');
+});
+
+// "The angle should begin where the fretboard ends by default, including the space for the nut to rest, or further if specified."
+await step('a fretboard that runs on past the nut carries the headstock with it, and the neck can stay level farther still', async () => {
+  const before = await state(), IN = 25.4, len = (inches) => (before.units === 'mm' ? (inches * IN).toFixed(3) : String(inches));
+  const begins = async () => { const t = await page.locator('section[data-sec="head"]').evaluate((el) => (el.textContent.match(/begins past the nut line\s*([\d.]+)\s*(in|mm)/) || []).slice(1)); return t[1] === 'in' ? t[0] * IN : +t[0]; };
+  const level = async () => { const a = await page.locator('.stage [data-k="level"]').boundingBox(); return a.height / (await view()).s; };
+  await openSec('head');
+  near(await begins(), 3.175, 0.05, 'with no fretboard, room for a nut 1/8 in thick');
+  await setField('#hs-nut', len(0.25)); await settle(500); near(await begins(), 0.25 * IN, 0.05, 'or for the nut typed in');
+  await openSec('neck'); await page.click('.parts button:text-is("Fretboard")'); await page.click('[data-k="board-start"]'); await settle(700);
+  await openSec('neck'); await page.click('[data-grp="fb-nut"] button:text-is("Further on")'); await setField('#fb-spaceBeforeNut', len(0.75)); await settle(700);
+  await page.click('[data-k="board-close"]'); await openSec('head'); await settle(500);
+  near(await begins(), 0.75 * IN, 0.05, 'the headstock begins where the fretboard ends'); near(await level(), 0.75 * IN, 1, 'and the drawing shows the neck level up to there');
+  assert(await page.locator('#hs-nut').count() === 0, 'the nut is the fretboard’s now');
+  await setField('#hs-level', len(0.5)); await settle(500);
+  near(await begins(), 1.25 * IN, 0.05, 'farther on when asked'); near(await level(), 1.25 * IN, 1, 'on the drawing too');
+  await tab('3D'); await settle(1200); await page.click('.viewopts button:has-text("Back of headstock")'); await settle(500);
+  await page.screenshot({ path: path.join(out, 'nut-room.png') });
+  await tab('Drawing');
   for (let i = 0; i < 20 && JSON.stringify(await state()) !== JSON.stringify(before); i++) await page.click('button[aria-label="Undo"]');
   assert(JSON.stringify(await state()) === JSON.stringify(before), 'undo walks all of it back');
 });

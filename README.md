@@ -245,9 +245,13 @@ CAD solid; the 3D view draws the same cross-sections.
   curve, so fullness, fretboard thickness and the blend length are starting values tagged "assumed".
 - The round back blends into a square heel as deep as the pocket plus what stands above the body, with
   the pocket's own outline. The model sits in the pocket, in the body's own coordinates.
-- The headstock is a flat slab tilted back from the nut, to an outline drawn in the app. The outline is
+- The headstock begins where the fretboard ends, past the nut line, or `head.levelMore` farther on (`neck.headY`,
+  `neck.lead`; `levelPast` in `truss.js`). Up to there the neck carries on: its top level, its sides on the fretboard's
+  edges, so the nut and the end of the fretboard have wood under them. Everything about the headstock (its outline, its
+  tuners, the volute, the tongue, the side view) is measured from there. Below, "the nut" means that line.
+- The headstock is a flat slab tilted back, to an outline drawn in the app. The outline is
   drawn flat, at its true shape, above the nut on the drawing, and edits like the body outline; its two
-  ends are pinned to the corners of the nut (`outline.open`).
+  ends are pinned to the neck's edges where it begins (`outline.open`).
 - The back of the neck and the back of the headstock are one continuous surface. Seen from the side,
   the back's line bends from the neck's line into the headstock's, starting a third of the transition
   length behind the nut. Past the nut the cross-sections lean back a little more each time (all their
@@ -329,7 +333,7 @@ CAD solid; the 3D view draws the same cross-sections.
   view as dark plugs, in the build checks (inside the outline, clear of the carved transition, hole size
   to measure), and in the headstock's own vector file. They are not cut into the 3D model of the neck.
 - The vector pack has a third file when the neck has a headstock: `...-cnc-headstock.dxf`, the headstock's
-  front face laid flat at its true shape (x across, y along from the nut line), on layers
+  front face laid flat at its true shape, with the level stretch past the nut (x across, y along from the nut line), on layers
   `HEADSTOCK_OUTLINE`, `GUIDE_CENTERLINE_AND_NUT_LINE` and `THROUGH_TUNER_<size>_HOLE`. It is a separate
   part with its own box and does not line up with the body files.
 - The CAD solid is built with no cutting or joining operations. The skin joins each cross-section to the
@@ -463,21 +467,19 @@ headstock end or the heel end.
 
 The nut's slot is cut in the fretboard, and is in the fretboard's own files. On the guitar the nut is read from the
 fretboard and drawn (`nutFromFretboardFile`, `buildNut` in `src/model/truss.js`;
-stored as `design.neck.nut`). No nut size is built in: until the guitar has a fretboard nothing is drawn.
+stored as `design.neck.nut`). Until the guitar has a fretboard its thickness is the Fretboard Designer's starting value,
+1/8 in (`NUT_THICKNESS_START`, assumed), which can be typed over under Headstock, so the neck always has room for one.
 
 - Read from the file: `nutThickness`; `zeroFret` and `nutZeroGap` (the nut sits that far behind a zero
   fret); `nutMount` and `spaceBeforeNut` (a 'flush' board ends at the back of the nut, a 'shelf' board
   runs `spaceBeforeNut` past the nut line).
 - Drawn: the nut as a solid bar with its front face on the nut line (or behind the zero fret), and the
   fretboard carried on past the nut line to its end, both following the fretboard's edges.
-- Nothing is cut for the nut in the neck, and it is not in the 3D picture or any file; the panel says so.
-  "Remove the nut" under Neck clears it.
-- Two things follow the nut (the owner's ask, 23 November 2026). Both start at the end of the fretboard,
-  which is the nut line until a nut is loaded and `boardPast` beyond it afterwards:
-  the flat headstock's scoop (`head.scoopFrom` in `neck.js`: the face stays level under the nut and the
-  board, then the same arc), and the truss rod's headstock-end pocket, which runs from the channel's end
+- In the 3D picture the nut stands on the neck in its slot, and the fretboard runs on to its end. Nothing is cut for it
+  in the neck, and it is in no file; the panel says so. "Reset the nut" under Neck puts it back to the start.
+- Two things follow the nut. Both start at the end of the fretboard, `boardPast` beyond the nut line: the headstock
+  (its angle or its scoop; the owner's rule of 26 December 2026), and the truss rod's headstock-end pocket, which runs from the channel's end
   to its length past the end of the fretboard (so that length is what is left open on the headstock).
-  An angled headstock still tilts from the nut line.
 
 ## The fretboard, and the checks that tie the guitar together
 

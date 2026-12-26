@@ -342,7 +342,7 @@ export function runChecks(design, g, solid) {
       if (ad.below && ad.below.v < 0) tight.push(`it reaches ${L(-ad.below.v)} below the ${ad.below.of}’s floor`);
       if (tight.length) out.push({ level: 'error', ref: 'neck', title: `The ${name} does not fit where it sits`, detail: `As drawn, ${tight.join('; ')}. Drag the pocket or the adjuster in the truss rod view until it clears.` });
       else out.push({ level: 'ok', ref: 'neck', title: `The ${name} fits its pocket`, detail: `${ad.side.v < 0.005 ? 'It touches both sides' : `${L(ad.side.v)} of air on each side`} and ${ad.below.v < 0.005 ? 'rests on the floor' : `${L(ad.below.v)} under it`}. Check the sizes against the rod in your hand.` });
-      const board = g.nut ? g.nut.boardEnd : g.nutY;
+      const board = g.nut.boardEnd;
       if (ad.above < 0 && (tr.adjust === 'heel' ? ad.y1 > g.boardEndY : ad.y0 < board)) out.push({ level: 'error', ref: 'neck', title: `The ${name} runs into the fretboard`, detail: `It stands ${L(-ad.above)} above the face the fretboard is glued to, and part of it is under the fretboard. Sit it lower, or move it out from under the board.` });
       if (ad.tool && !ad.tool.straight) out.push({ level: 'note', ref: 'neck', title: `The key has to tip up at least ${ad.tool.tip.toFixed(0)}° to reach the adjuster`, detail: `${ad.tool.out === null ? 'The headstock’s face never drops as low as the adjuster’s middle' : `Along the rod, the key would come out of the wood ${L(ad.tool.out)} past the nut, and the pocket ends before that`}. That angle is to the key’s centerline, with no allowance for its thickness. A longer pocket lowers it.` });
     }
@@ -364,7 +364,7 @@ export function runChecks(design, g, solid) {
     if (bent < 0.05) out.push({ level: 'ok', ref: 'neck', title: 'The strings run straight to the tuners', detail: 'Each string keeps one straight line from its saddle, across the nut, to the side of its post.' });
     else out.push({ level: 'note', ref: 'neck', title: `The strings turn up to ${bent.toFixed(1)}° at the nut`, detail: 'Seen from the front, they do not run in a straight line to their posts. “Line the posts up with the strings” places the holes so that they do.' });
     const hdk = g.neck.head, early = tuners.filter((t) => t.v - t.d / 2 < hdk.reach);
-    if (early.length) out.push({ level: 'note', ref: 'neck', title: `${early.length === 1 ? 'A tuner hole sits' : `${early.length} tuner holes sit`} where the back is still carved`, detail: `The back of the headstock is not flat until ${L(hdk.reach)} past the nut (the transition length), so a tuner there has no flat to sit on. Move the first hole farther from the nut, or shorten the transition.` });
+    if (early.length) out.push({ level: 'note', ref: 'neck', title: `${early.length === 1 ? 'A tuner hole sits' : `${early.length} tuner holes sit`} where the back is still carved`, detail: `The back of the headstock is not flat until ${L(hdk.reach)} past where the headstock begins (the transition length), so a tuner there has no flat to sit on. Move the first hole farther from the nut, or shorten the transition.` });
     if (!isVerified(design, 'tunerHole')) out.push({ level: 'note', ref: 'neck', verify: 'tunerHole', title: `Measure before you cut: tuner hole (${L(tuners[0].d)} across)`, detail: 'Use the hole size your tuners’ maker gives.' });
   }
 

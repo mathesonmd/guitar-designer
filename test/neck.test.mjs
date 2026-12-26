@@ -17,9 +17,9 @@ import { dragHandle, setPointKind, autoHandles, stored } from '../src/ui/lineEdi
 // on the neck and past the nut (where the sections lean), so the line drawn in the side view is the line built.
 const onCurve = (g, name) => {
   const n = g.neck, h = n.head;
-  for (const q of [...n.sections.filter((c) => c.y > g.nutY - 80), ...h.sections]) {
-    const c = q.p3[25], want = h.backZ(c[1]) - h.centerOut(c[1] - g.nutY);
-    assert.ok(Math.abs(c[0]) < 1e-9 && Math.abs(c[2] - want) < 1e-6, `${name}: the crown ${(c[1] - g.nutY).toFixed(1)} mm from the nut is ${(c[2] - want).toFixed(4)} mm off the side-view curve`);
+  for (const q of [...n.sections.filter((c) => c.y > g.neck.headY - 80), ...h.sections]) {
+    const c = q.p3[25], want = h.backZ(c[1]) - h.centerOut(c[1] - g.neck.headY);
+    assert.ok(Math.abs(c[0]) < 1e-9 && Math.abs(c[2] - want) < 1e-6, `${name}: the crown ${(c[1] - g.neck.headY).toFixed(1)} mm from the nut is ${(c[2] - want).toFixed(4)} mm off the side-view curve`);
   }
 };
 
@@ -90,12 +90,12 @@ test('headstock: a slab tilted back from the nut, its outline at true shape with
   const d = swellDesign(), nk = d.neck;
   nk.head.outline.nodes[0].x = -99; nk.head.outline.nodes[0].y = 7; // wherever the ends are stored, they are drawn on the nut's corners
   const g = derive(d, { tol: 0.005 }), n = g.neck, h = n.head;
-  assert.ok(Math.abs(h.nodes[0].x + nk.nutWidth / 2) < 1e-9 && h.nodes[0].y === 0 && Math.abs(h.nodes[h.nodes.length - 1].x - nk.nutWidth / 2) < 1e-9);
+  assert.ok(Math.abs(h.nodes[0].x + n.halfAt(n.headY)) < 1e-9 && h.nodes[0].y === 0 && Math.abs(h.nodes[h.nodes.length - 1].x - n.halfAt(n.headY)) < 1e-9);
   assert.ok(Math.abs(h.ang - (14 * Math.PI) / 180) < 1e-12 && h.thick === 15 && Math.abs(h.length - 180) < 0.01);
   // its face meets the neck's top along the nut line and drops as it runs out
   const a = h.place(0, 0, 0), b = h.place(0, 100, 0), under = h.place(0, 100, h.thick);
-  assert.ok(Math.abs(a.y - g.nutY) < 1e-9 && Math.abs(a.z - n.top) < 1e-9);
-  assert.ok(Math.abs(b.y - (g.nutY + 100 * Math.cos(h.ang))) < 1e-9 && Math.abs(b.z - (n.top - 100 * Math.sin(h.ang))) < 1e-9);
+  assert.ok(Math.abs(a.y - g.neck.headY) < 1e-9 && Math.abs(a.z - n.top) < 1e-9);
+  assert.ok(Math.abs(b.y - (g.neck.headY + 100 * Math.cos(h.ang))) < 1e-9 && Math.abs(b.z - (n.top - 100 * Math.sin(h.ang))) < 1e-9);
   assert.ok(Math.abs(Math.hypot(under.y - b.y, under.z - b.z) - 15) < 1e-9 && under.z < b.z, 'its back is one thickness below its face, square to it');
 });
 
@@ -104,9 +104,9 @@ test('neck into headstock: one continuous back that starts as the neck\'s own en
   assert.ok(h.reach === 45 && Math.abs(h.behind - 15) < 1e-9, 'the starting transition length, and the turn starting a third of it behind the nut');
   // at the nut it is the shaft's last cross-section, point for point
   const nut = n.sections[0];
-  assert.ok(Math.abs(nut.y - g.nutY) < 1e-9 && S[0].p3.every((p, i) => Math.hypot(p[0] - nut.p3[i][0], p[1] - nut.p3[i][1], p[2] - nut.p3[i][2]) < 1e-6));
+  assert.ok(Math.abs(nut.y - g.neck.headY) < 1e-9 && S[0].p3.every((p, i) => Math.hypot(p[0] - nut.p3[i][0], p[1] - nut.p3[i][1], p[2] - nut.p3[i][2]) < 1e-6));
   // at the end of the transition it is the headstock's own section: as thick, as wide as the outline there, flat underneath
-  const end = S[S.length - 1], w = h.widths(45), vw = (p) => [(p[1] - g.nutY) * h.cos - (p[2] - n.top) * h.sin, -(p[1] - g.nutY) * h.sin - (p[2] - n.top) * h.cos];
+  const end = S[S.length - 1], w = h.widths(45), vw = (p) => [(p[1] - g.neck.headY) * h.cos - (p[2] - n.top) * h.sin, -(p[1] - g.neck.headY) * h.sin - (p[2] - n.top) * h.cos];
   assert.ok(end.v === 45 && end.base === h.thick && end.n > 23.9);
   assert.ok(end.p3.every((p) => Math.abs(vw(p)[0] - 45) < 1e-9), 'it lies square to the headstock\'s face');
   assert.ok(Math.abs(Math.min(...end.p3.map((p) => p[0])) + w.l) < 1e-9 && Math.abs(Math.max(...end.p3.map((p) => p[0])) - w.r) < 1e-9, 'trimmed to the outline');
@@ -126,12 +126,12 @@ test('neck into headstock: one continuous back that starts as the neck\'s own en
   // no two neighboring sections cross inside the wood: each point moves toward the headstock from one to the next
   for (let i = 1; i < S.length; i++) assert.ok(S[i].p3.every((p, j) => p[1] > S[i - 1].p3[j][1] - 1e-9), 'section ' + i);
   // seen from the side, the back runs from the neck's line to the headstock's line with no step and no kink
-  assert.ok(Math.abs(h.backZ(g.nutY - 15) - (n.top - n.d1)) < 1e-9 && Math.abs((h.backZ(g.nutY - 15) - h.backZ(g.nutY - 15.01)) / 0.01) < 1e-3, 'it leaves the neck\'s line level');
-  const far = g.nutY + h.ahead;
+  assert.ok(Math.abs(h.backZ(g.neck.headY - 15) - (n.top - n.d1)) < 1e-9 && Math.abs((h.backZ(g.neck.headY - 15) - h.backZ(g.neck.headY - 15.01)) / 0.01) < 1e-3, 'it leaves the neck\'s line level');
+  const far = g.neck.headY + h.ahead;
   assert.ok(Math.abs(h.backZ(far) - (n.top - h.ahead * h.tan - h.thick / h.cos)) < 1e-9, 'and arrives on the headstock\'s back');
-  for (let y = g.nutY - 20; y < far + 5; y += 0.25) {
+  for (let y = g.neck.headY - 20; y < far + 5; y += 0.25) {
     const k = (h.backZ(y + 0.25) - h.backZ(y)) / 0.25 - (h.backZ(y) - h.backZ(y - 0.25)) / 0.25;
-    assert.ok(Math.abs(k) < 0.01, `a kink in the back at ${(y - g.nutY).toFixed(2)} mm from the nut`);
+    assert.ok(Math.abs(k) < 0.01, `a kink in the back at ${(y - g.neck.headY).toFixed(2)} mm from the nut`);
   }
 });
 
@@ -140,15 +140,15 @@ test('volute: a mound on the crown of the back, highest under the nut, gone at t
   const g = make({}), n = g.neck, h = n.head, none = make({ voluteHeight: 0 }).neck, peak = make({ voluteStyle: 'peak' }).neck;
   assert.ok(h.rise === 4 && h.run === 40 && h.fall === 25, 'starting values: 4 mm high, 40 mm toward the heel, 25 mm toward the headstock');
   // across the neck under the nut: full height on the crown, nothing at the edges, and it arrives there level
-  assert.ok(Math.abs(n.at(g.nutY).depth - none.at(g.nutY).depth - 4) < 1e-9 && Math.abs(h.bump(0, 0) - 4) < 1e-12, 'its full height on the centerline under the nut');
+  assert.ok(Math.abs(n.at(g.neck.headY).depth - none.at(g.neck.headY).depth - 4) < 1e-9 && Math.abs(h.bump(0, 0) - 4) < 1e-12, 'its full height on the centerline under the nut');
   assert.ok(h.bump(0, 1) === 0 && h.bump(0, 0.99) < 0.02 && h.bump(0, 0.97) < 0.1, 'nothing at the edges of the neck, and it arrives there level: no raised seam');
   for (let x = 0.02; x <= 1; x += 0.02) assert.ok(h.bump(0, x) <= h.bump(0, x - 0.02) + 1e-12, 'it falls steadily from the crown to each edge');
-  const edgeOf = (q) => q.p3[0], nutS = n.at(g.nutY), bareS = none.at(g.nutY);
+  const edgeOf = (q) => q.p3[0], nutS = n.at(g.neck.headY), bareS = none.at(g.neck.headY);
   assert.ok(Math.hypot(...edgeOf(nutS).map((c, i) => c - edgeOf(bareS)[i])) < 1e-12 && Math.abs(nutS.p3[1][0] - bareS.p3[1][0]) < 1e-9, 'the neck is as wide under the nut as it is with no volute');
   // along the centerline: gone one length away on each side, and those lengths differ, so the two slopes do
   assert.ok(h.bump(1, 0) === 0 && h.bump(0, 1) === 0 && h.bump(0.999, 0) < 1e-4);
-  assert.ok(Math.abs(n.at(g.nutY - 40).depth - none.at(g.nutY - 40).depth) < 1e-9 && n.at(g.nutY - 39).depth > none.at(g.nutY - 39).depth, 'it starts 40 mm behind the nut');
-  assert.ok(Math.abs(n.at(g.nutY - 20).depth - none.at(g.nutY - 20).depth - 4 * 0.75 ** 2) < 1e-9, 'half way along, 9/16 of the height');
+  assert.ok(Math.abs(n.at(g.neck.headY - 40).depth - none.at(g.neck.headY - 40).depth) < 1e-9 && n.at(g.neck.headY - 39).depth > none.at(g.neck.headY - 39).depth, 'it starts 40 mm behind the nut');
+  assert.ok(Math.abs(n.at(g.neck.headY - 20).depth - none.at(g.neck.headY - 20).depth - 4 * 0.75 ** 2) < 1e-9, 'half way along, 9/16 of the height');
   assert.ok(Math.abs(h.swell(12.5, 0) - 4 * 0.75 ** 2) < 1e-9 && h.swell(25, 0) === 0 && h.swell(24.9, 0) > 0, 'the headstock side is the same shape squeezed into 25 mm, so it is the steeper');
   onCurve(g, 'mound volute');
   // its foot toward the heel is a rounded line: it reaches farthest down the neck on the centerline
@@ -161,7 +161,7 @@ test('volute: a mound on the crown of the back, highest under the nut, gone at t
   // a height of 0 leaves the neck exactly as it is without one
   const off = swellDesign(); off.neck.head.on = false;
   const bare = derive(off, { tol: 0.005 }).neck;
-  assert.ok(Math.abs(none.at(g.nutY - 40).depth - bare.at(g.nutY - 40).depth) < 1e-9 && none.head.bump(0, 0) === 0);
+  assert.ok(Math.abs(none.at(g.neck.headY - 40).depth - bare.at(g.neck.headY - 40).depth) < 1e-9 && none.head.bump(0, 0) === 0);
 });
 
 // His words, 23 December 2026: the back should "smoothly transition into the heel, only becoming squared off just as
@@ -192,17 +192,17 @@ test('the volute is a wide swell with a U-shaped foot, its shoulders fill out wi
   const foot = (x) => { let a = 0; while (h.bump(a + 0.001, x) > 0) a += 0.001; return a * 40; };
   assert.ok(foot(0.3) > 37 && foot(0.8) < 28 && foot(0.8) > 12 && foot(0.98) < 8, `foot at 30%, 80% and 98% of the width: ${[0.3, 0.8, 0.98].map((x) => foot(x).toFixed(1))}`);
   // the shoulders come out with the crown: half way to the corner the back stands out nearly as far as on the centerline
-  const none = make({ voluteHeight: 0 }), outAt = (G, x) => { const P = G.neck.at(G.nutY - 0.001).pts; for (let i = 26; i < P.length; i++) if (P[i].x >= x) { const a = P[i - 1], b = P[i]; return -(a.z + ((b.z - a.z) * (x - a.x)) / (b.x - a.x)); } return 0; };
+  const none = make({ voluteHeight: 0 }), outAt = (G, x) => { const P = G.neck.at(G.neck.headY - 0.001).pts; for (let i = 26; i < P.length; i++) if (P[i].x >= x) { const a = P[i - 1], b = P[i]; return -(a.z + ((b.z - a.z) * (x - a.x)) / (b.x - a.x)); } return 0; };
   assert.ok(outAt(g, 14) - outAt(none, 14) > 4, `two thirds of the way out the back stands ${(outAt(g, 14) - outAt(none, 14)).toFixed(2)} mm out from the plain neck, against 4 on the centerline`);
   // no hard line at the nut or anywhere past it: the back's direction never turns sharply from one section to the next
   for (const [name, G] of [['angled', g], ['flat', make({ kind: 'flat' })], ['flat, six in a line', make({ kind: 'flat', outline: { open: true, nodes: inlineHead() } })], ['tall', make({ voluteHeight: 8 }, { fullness: 2.6 })], ['none', none]]) {
-    const n = G.neck, R = [...n.sections.filter((q) => q.y < G.nutY + 1e-9 && q.y > G.nutY - 30).reverse(), ...n.head.sections.slice(1)];
+    const n = G.neck, R = [...n.sections.filter((q) => q.y < G.neck.headY + 1e-9 && q.y > G.neck.headY - 30).reverse(), ...n.head.sections.slice(1)];
     // the direction each little patch of the back faces, from the crown out to three quarters of the way round each side
     const face = (i, j) => { const a = R[i].p3[j], b = R[i + 1].p3[j], c = R[i].p3[j + 3], u = b.map((v, k) => v - a[k]), w = c.map((v, k) => v - a[k]), q = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], l = Math.hypot(...q); return q.map((v) => v / l); };
     let worst = 0, where = 0;
     for (let i = 0; i < R.length - 3; i++) for (const j of [10, 13, 16, 31, 34, 37]) {
       const u = face(i, j), w = face(i + 1, j), turn = (Math.acos(Math.min(1, u[0] * w[0] + u[1] * w[1] + u[2] * w[2])) * 180) / Math.PI;
-      if (turn > worst) { worst = turn; where = R[i + 1].p3[j][1] - G.nutY; }
+      if (turn > worst) { worst = turn; where = R[i + 1].p3[j][1] - G.neck.headY; }
     }
     if (process.env.SHOW) console.log(name, worst.toFixed(2), where.toFixed(1));
     assert.ok(worst < 9, `${name}: the back turns at most ${worst.toFixed(1)} degrees in a millimeter (${where.toFixed(1)} mm from the nut)`);
@@ -242,11 +242,11 @@ test('the saved neck is the shape the 3D view draws: one surface within 0.4 mm o
     const gap = h.tongue ? 0.1 : 0.5, fine = []; for (let v = 0; v <= h.reach + 1e-9; v += gap) fine.push(h.at(v).p3);
     let worst = 0, count = 0, flat = 0, flats = 0, high = -1e9, proud = -1e9, nutWide = 0;
     for (let i = 0; i < V.length; i += 3) {
-      const p = [V[i], V[i + 1], V[i + 2]], v = (p[1] - g.nutY) * h.cos - (p[2] - n.top) * h.sin, w = (h.faceZ(p[1]) - p[2]) * h.cos; // w: how far below the headstock's face
-      high = Math.max(high, p[2] - n.top); if (p[1] > g.nutY) proud = Math.max(proud, -w);
-      if (Math.abs(p[1] - g.nutY) < 1e-4) nutWide = Math.max(nutWide, Math.abs(p[0]));
+      const p = [V[i], V[i + 1], V[i + 2]], v = (p[1] - g.neck.headY) * h.cos - (p[2] - n.top) * h.sin, w = (h.faceZ(p[1]) - p[2]) * h.cos; // w: how far below the headstock's face
+      high = Math.max(high, p[2] - n.top); if (p[1] > g.neck.headY) proud = Math.max(proud, -w);
+      if (Math.abs(p[1] - g.neck.headY) < 1e-4) nutWide = Math.max(nutWide, Math.abs(p[0]));
       if (v > h.reach + 3 && w > h.thick - 1) { flats++; flat = Math.max(flat, Math.abs(w - h.thick)); }
-      if (p[1] < g.nutY + 1 || v > h.reach - 1 || w < 0.5) continue; // the back and sides of the transition, past the nut
+      if (p[1] < g.neck.headY + 1 || v > h.reach - 1 || w < 0.5) continue; // the back and sides of the transition, past the nut
       count++;
       let best = 1e9;
       for (const s of fine) for (let j = 0; j < s.length - 1; j++) {
@@ -260,13 +260,13 @@ test('the saved neck is the shape the 3D view draws: one surface within 0.4 mm o
     assert.ok(flats > 20 && flat < 0.02, `${name}: the back of the headstock is flat and one thickness below its face within ${flat.toFixed(4)} mm`);
     // the flat top and the headstock's face meet along the nut line; the smooth skin eases that corner a little
     assert.ok(high < 0.05 && proud < 0.05, `${name}: nothing stands more than 0.05 mm above the neck's top (${high.toFixed(4)}) or the headstock's face (${proud.toFixed(4)})`);
-    assert.ok(Math.abs(nutWide - d.neck.nutWidth / 2) < 0.05, `${name}: the neck is the nut's width at the nut (half width ${nutWide.toFixed(3)})`);
+    assert.ok(Math.abs(nutWide - n.halfAt(n.headY)) < 0.05, `${name}: the neck is as wide as its fretboard where the headstock begins (half width ${nutWide.toFixed(3)})`);
   }
 });
 
 test('tongue: the headstock\'s flat carried down the neck to a tip, level across, with a crisp edge and a cove into the neck\'s round back', () => {
   const make = (change) => { const d = swellDesign(); d.neck.head = { ...d.neck.head, voluteStyle: 'tongue', voluteHeight: 2, voluteLength: 28, ...change }; return derive(d, { tol: 0.005 }); };
-  const g = make({}), n = g.neck, h = n.head, t = h.tongue, nutHalf = swellDesign().neck.nutWidth / 2;
+  const g = make({}), n = g.neck, h = n.head, t = h.tongue, nutHalf = n.halfAt(n.headY);
   assert.ok(t && t.tip === -28 && t.cove === 8 && !t.pointed, 'tip 28 mm behind the nut, the starting cove, a round tip');
   // its outline: nothing before the tip, four fifths of the nut's width at the nut, the headstock's full width soon after
   assert.ok(t.halfOf(-28, 1) === 0 && t.halfOf(-40, 1) === 0 && Math.abs(t.halfOf(0, 1) - 0.8 * nutHalf) < 1e-9 && Math.abs(t.halfOf(0, -1) - 0.8 * nutHalf) < 1e-9);
@@ -277,7 +277,7 @@ test('tongue: the headstock\'s flat carried down the neck to a tip, level across
   assert.ok(t.halfOf(-27, 1) > make({ tongueTip: 'point' }).neck.head.tongue.halfOf(-27, 1) * 1.5, 'a pointed tip is the narrower near its end');
   // a section through it behind the nut: level from edge to edge, standing 2 mm out from the crown
   const none = make({ voluteStyle: 'smooth', voluteHeight: 0 }).neck;
-  const sec = n.at(g.nutY - 10), bare = none.at(g.nutY - 10), f = t.halfOf(-10, 1), flat = sec.pts.filter((p) => Math.abs(p.x) <= f + 1e-6 && p.z < -1);
+  const sec = n.at(g.neck.headY - 10), bare = none.at(g.neck.headY - 10), f = t.halfOf(-10, 1), flat = sec.pts.filter((p) => Math.abs(p.x) <= f + 1e-6 && p.z < -1);
   assert.ok(Math.abs(sec.depth - bare.depth - 2) < 1e-9, 'it stands out from the crown by the height set');
   assert.ok(flat.length === 13 && flat.every((p) => Math.abs(p.z + sec.depth) < 1e-9) && Math.abs(Math.max(...flat.map((p) => p.x)) - f) < 1e-6, 'and is level right across, out to its edge');
   // the edge is a crease: the curve arrives along the flat and leaves straight up the cove's wall
@@ -293,12 +293,12 @@ test('tongue: the headstock\'s flat carried down the neck to a tip, level across
   const inCove = sec.pts.filter((p) => p.x > f + 0.3 && p.x < f + room - 0.3);
   assert.ok(inCove.length > 3 && inCove.every((p) => p.z > -sec.depth && p.z < roundAt(p.x) + 1e-6), 'inside the cove it lies between the two');
   // before the tip the neck is untouched; past the end of the transition the headstock is its plain flat
-  assert.ok(Math.abs(n.at(g.nutY - 28 - 8 - 2).depth - none.at(g.nutY - 38).depth) < 1e-9);
+  assert.ok(Math.abs(n.at(g.neck.headY - 28 - 8 - 2).depth - none.at(g.neck.headY - 38).depth) < 1e-9);
   const end = h.sections[h.sections.length - 1];
   assert.ok(end.base === h.thick && Math.abs(end.depth - h.thick) < 1e-9 && Math.abs(t.proud(h.reach)) < 1e-12 && t.proud(-5) === 2);
   // with the height at 0 the tongue is level with the crown
   const level = make({ voluteHeight: 0 }).neck;
-  assert.ok(Math.abs(level.at(g.nutY - 10).depth - bare.depth) < 1e-9 && level.head.tongue);
+  assert.ok(Math.abs(level.at(g.neck.headY - 10).depth - bare.depth) < 1e-9 && level.head.tongue);
   // an older file's volute settings still open as they were
   assert.equal(normalizeDesign({ schema: 'blackchapel.guitar/v1', outline: swellDesign().outline, neck: { scale: 647.7, head: { on: true, angle: 14, thickness: 15, voluteHeight: 4, voluteLength: 40, voluteStyle: 'peak', transition: 45 } } }).neck.head.tongueCove, 8);
 });
@@ -330,8 +330,8 @@ test('side view drawn: it takes the place of the volute\'s numbers, starts close
   const g = derive(d, { tol: 0.005 }), n = g.neck, h = n.head;
   assert.ok(h.side && h.side.points.length === 5 && h.backFrom === 40);
   // close to the mound the numbers gave: the same height under the nut, within 0.3 mm everywhere along the centerline
-  assert.ok(Math.abs(n.at(g.nutY).depth - plain.neck.at(g.nutY).depth) < 1e-9);
-  for (let s = -45; s <= 0; s += 1) assert.ok(Math.abs(n.at(g.nutY + s).depth - plain.neck.at(g.nutY + s).depth) < 0.3, 'at ' + s);
+  assert.ok(Math.abs(n.at(g.neck.headY).depth - plain.neck.at(g.neck.headY).depth) < 1e-9);
+  for (let s = -45; s <= 0; s += 1) assert.ok(Math.abs(n.at(g.neck.headY + s).depth - plain.neck.at(g.neck.headY + s).depth) < 0.3, 'at ' + s);
   for (let v = 1; v <= 30; v += 1) assert.ok(Math.abs(h.at(v).depth - ph.at(v).depth) < 0.3, 'past the nut at ' + v);
   // away from the centerline it still dies away to nothing at the neck's edge, and its foot is still a rounded line
   assert.ok(h.swell(0, 1) === 0 && h.swell(0, 0.99) < 0.02 && Math.abs(h.swell(0, 0) - 4) < 1e-9);
@@ -349,13 +349,13 @@ test('side view drawn: it takes the place of the volute\'s numbers, starts close
   assert.ok(lh.swell(-3, 1) === 0 && lh.swell(-60, 0.7) === 0 && lh.swell(15, 0.9) === 0);
   d.neck.head.side = { on: true, points: [{ s: -60, out: 0 }, { s: -25, out: 5 }, { s: 0, out: 4 }, { s: 12.5, out: 2.25 }, { s: 25, out: 0 }] };
   const g2 = derive(d, { tol: 0.005 }), n2 = g2.neck;
-  assert.ok(Math.abs(n2.at(g.nutY - 25).depth - (n2.head.backZ ? n2.top - n2.head.backZ(g.nutY - 25) : 0) - 5) < 1e-9, 'the back stands 5 mm out where the point says');
-  assert.ok(n2.head.backFrom === 60 && n2.sections.some((q) => Math.abs(q.y - (g.nutY - 59)) < 0.6), 'sections are placed all along the drawn line');
-  assert.ok(Math.abs(n2.at(g.nutY - 61).depth - plain.neck.at(g.nutY - 61).depth + ph.swell(-61, 0)) < 1e-9 && n2.head.sections[n2.head.sections.length - 1].depth === n2.head.thick);
+  assert.ok(Math.abs(n2.at(g.neck.headY - 25).depth - (n2.head.backZ ? n2.top - n2.head.backZ(g.neck.headY - 25) : 0) - 5) < 1e-9, 'the back stands 5 mm out where the point says');
+  assert.ok(n2.head.backFrom === 60 && n2.sections.some((q) => Math.abs(q.y - (g.neck.headY - 59)) < 0.6), 'sections are placed all along the drawn line');
+  assert.ok(Math.abs(n2.at(g.neck.headY - 61).depth - plain.neck.at(g.neck.headY - 61).depth + ph.swell(-61, 0)) < 1e-9 && n2.head.sections[n2.head.sections.length - 1].depth === n2.head.thick);
   // switched off, the numbers are back in charge and the points are kept for later
   d.neck.head.side.on = false;
   const off = derive(d, { tol: 0.005 }).neck;
-  assert.ok(!off.head.side && Math.abs(off.at(g.nutY - 20).depth - plain.neck.at(g.nutY - 20).depth) < 1e-12 && d.neck.head.side.points.length === 5);
+  assert.ok(!off.head.side && Math.abs(off.at(g.neck.headY - 20).depth - plain.neck.at(g.neck.headY - 20).depth) < 1e-12 && d.neck.head.side.points.length === 5);
   // a tongue: the drawn line is the height of its flat, and its first point is the tip
   const t = swellDesign(); t.neck.head = { ...t.neck.head, voluteStyle: 'tongue', voluteHeight: 2, voluteLength: 28 };
   const ts = makeSideLine(derive(t, { tol: 0.005 }).neck.head);
@@ -365,7 +365,7 @@ test('side view drawn: it takes the place of the volute\'s numbers, starts close
   t.neck.head.side = { on: true, points: [{ s: -35, out: 1 }, { s: 0, out: 3 }, { s: 43, out: 0 }] };
   const tn = derive(t, { tol: 0.005 }).neck;
   onCurve(derive(t, { tol: 0.005 }), 'a tongue with its side view drawn');
-  assert.ok(tn.head.swell(-60, 0) === 0 && Math.abs(tn.at(tn.nutY - 60).depth - derive(swellDesign(), { tol: 0.005 }).neck.at(tn.nutY - 60).depth + 0) < 1e-9, 'behind the tongue\'s tip and its cove the neck is untouched');
+  assert.ok(tn.head.swell(-60, 0) === 0 && Math.abs(tn.at(tn.headY - 60).depth - derive(swellDesign(), { tol: 0.005 }).neck.at(tn.headY - 60).depth + 0) < 1e-9, 'behind the tongue\'s tip and its cove the neck is untouched');
   assert.ok(tn.head.tongue.tip === -35 && Math.abs(tn.head.tongue.proud(-35) - 1) < 1e-12 && Math.abs(tn.head.tongue.proud(0) - 3) < 1e-12 && tn.head.tongue.proud(43) === 0);
   // an older file has no drawn side view
   assert.deepEqual(normalizeDesign({ schema: 'blackchapel.guitar/v1', outline: d.outline, neck: { scale: 647.7, head: { on: true, angle: 14 } } }).neck.head.side, { on: false, points: [] });
@@ -389,12 +389,12 @@ test('tongue outline drawn: half the width at each place, from a round or pointe
   // in the neck: the drawn outline sets the tip and the width, and past its last point the tongue spreads to full width
   const d = swellDesign(); d.neck.head = { ...d.neck.head, voluteStyle: 'tongue', voluteHeight: 2, voluteLength: 28 };
   const start = makeTongueLine(derive(d, { tol: 0.005 }).neck.head);
-  assert.deepEqual(start.map((p) => [p.s, p.k]), [[-28, 's'], [-14, 's'], [0, 's']]); assert.ok(start[0].w === 0 && Math.abs(start[2].w - 0.8 * d.neck.nutWidth / 2) < 0.01);
+  assert.deepEqual(start.map((p) => [p.s, p.k]), [[-28, 's'], [-14, 's'], [0, 's']]); assert.ok(start[0].w === 0 && Math.abs(start[2].w - 0.8 * derive(d).neck.halfAt(derive(d).neck.headY)) < 0.01);
   d.neck.head.tongueLine = { on: true, points: [{ s: -22, w: 0 }, { s: -12, w: 12 }, { s: 0, w: 13 }, { s: 12, w: 13 }] };
   const g = derive(d, { tol: 0.005 }), t = g.neck.head.tongue;
   assert.ok(t.line && t.tip === -22 && t.halfOf(-23, 1) === 0 && Math.abs(t.halfOf(-12, 1) - 12) < 1e-9 && Math.abs(t.halfOf(6, -1) - 13) < 1e-9 && Math.abs(t.halfOf(12, 1) - 13) < 1e-9);
   assert.ok(t.halfOf(12 + t.spread, 1) > g.neck.head.widths(12 + t.spread).r && t.halfOf(18, 1) > 13 && t.halfOf(18, 1) < t.halfOf(12 + t.spread, 1), 'past its last point it spreads to the headstock\'s full width');
-  const sec = g.neck.at(g.nutY - 12);
+  const sec = g.neck.at(g.neck.headY - 12);
   assert.ok(sec.pts.filter((p) => Math.abs(p.x) <= 12 + 1e-6 && p.z < -1).length === 13 && Math.abs(Math.max(...sec.pts.filter((p) => Math.abs(p.z + sec.depth) < 1e-9).map((p) => p.x)) - 12) < 1e-6, 'the flat of the section is as wide as the outline says');
   d.neck.head.tongueLine.on = false;
   assert.ok(!derive(d, { tol: 0.005 }).neck.head.tongue.line && derive(d, { tol: 0.005 }).neck.head.tongue.tip === -28, 'switched off, the numbers are back in charge');
@@ -406,18 +406,18 @@ test('flat headstock: level with the neck, its face stepped down, a scoop from t
   const g = derive(d, { tol: 0.005 }), n = g.neck, h = n.head, S = h.sections;
   assert.ok(h.level && h.ang === 0 && h.sin === 0 && h.cos === 1 && h.drop === 5 && h.scoop === 22 && h.reach === 45, 'starting values: face 5 mm down, scoop 22 mm');
   // the face: at the neck's top at the nut, 5 mm down from the end of the scoop on, and level from there
-  assert.ok(Math.abs(h.faceZ(g.nutY) - n.top) < 1e-12 && Math.abs(h.faceZ(g.nutY + 22) - (n.top - 5)) < 1e-12 && h.faceZ(g.nutY + 100) === n.top - 5 && h.faceZ(g.nutY - 10) === n.top);
+  assert.ok(Math.abs(h.faceZ(g.neck.headY) - n.top) < 1e-12 && Math.abs(h.faceZ(g.neck.headY + 22) - (n.top - 5)) < 1e-12 && h.faceZ(g.neck.headY + 100) === n.top - 5 && h.faceZ(g.neck.headY - 10) === n.top);
   // the scoop is an arc of one circle, level where it meets the face
   const R = (22 * 22 + 5 * 5) / (2 * 5), cz = n.top - 5 + R;
-  for (let v = 0; v <= 22; v += 1) assert.ok(Math.abs(Math.hypot(v - 22, h.faceZ(g.nutY + v) - cz) - R) < 1e-9, 'on the circle at ' + v);
-  assert.ok(Math.abs((h.faceZ(g.nutY + 22) - h.faceZ(g.nutY + 21.99)) / 0.01) < 1e-3 && (h.faceZ(g.nutY + 0.01) - h.faceZ(g.nutY)) / 0.01 < -0.4, 'level at the bottom, steep at the nut');
+  for (let v = 0; v <= 22; v += 1) assert.ok(Math.abs(Math.hypot(v - 22, h.faceZ(g.neck.headY + v) - cz) - R) < 1e-9, 'on the circle at ' + v);
+  assert.ok(Math.abs((h.faceZ(g.neck.headY + 22) - h.faceZ(g.neck.headY + 21.99)) / 0.01) < 1e-3 && (h.faceZ(g.neck.headY + 0.01) - h.faceZ(g.neck.headY)) / 0.01 < -0.4, 'level at the bottom, steep at the nut');
   // every section stands upright, with its top edge on the face; the last is the flat's own section
-  for (const q of S) { assert.ok(q.p3.every((p) => Math.abs(p[1] - (g.nutY + q.v)) < 1e-9), 'upright'); assert.ok(Math.abs(q.p3[0][2] - h.faceZ(g.nutY + q.v)) < 1e-9 && Math.abs(q.p3[q.p3.length - 1][2] - h.faceZ(g.nutY + q.v)) < 1e-9); }
+  for (const q of S) { assert.ok(q.p3.every((p) => Math.abs(p[1] - (g.neck.headY + q.v)) < 1e-9), 'upright'); assert.ok(Math.abs(q.p3[0][2] - h.faceZ(g.neck.headY + q.v)) < 1e-9 && Math.abs(q.p3[q.p3.length - 1][2] - h.faceZ(g.neck.headY + q.v)) < 1e-9); }
   const end = S[S.length - 1];
   assert.ok(end.v === 45 && end.base === h.thick && end.p3.filter((p) => Math.abs(p[0]) < end.left - 0.5).every((p) => Math.abs(p[2] - (n.top - 5 - h.thick)) < 1e-9), 'the back of the headstock is its thickness below its face');
   // seen from the side, the back runs from the neck's line down to the headstock's back, which is deeper, with no kink
-  assert.ok(Math.abs(h.backZ(g.nutY - 15) - (n.top - n.d1)) < 1e-9 && Math.abs(h.backZ(g.nutY + h.ahead) - (n.top - 5 - h.thick)) < 1e-9 && n.d1 < 5 + h.thick);
-  for (let y = g.nutY - 20; y < g.nutY + 50; y += 0.25) assert.ok(Math.abs((h.backZ(y + 0.25) - h.backZ(y)) / 0.25 - (h.backZ(y) - h.backZ(y - 0.25)) / 0.25) < 0.01);
+  assert.ok(Math.abs(h.backZ(g.neck.headY - 15) - (n.top - n.d1)) < 1e-9 && Math.abs(h.backZ(g.neck.headY + h.ahead) - (n.top - 5 - h.thick)) < 1e-9 && n.d1 < 5 + h.thick);
+  for (let y = g.neck.headY - 20; y < g.neck.headY + 50; y += 0.25) assert.ok(Math.abs((h.backZ(y + 0.25) - h.backZ(y)) / 0.25 - (h.backZ(y) - h.backZ(y - 0.25)) / 0.25) < 0.01);
   // the transition is never shorter than the scoop
   d.neck.head = { ...d.neck.head, scoop: 50, transition: 30 };
   assert.equal(derive(d, { tol: 0.005 }).neck.head.reach, 55);
@@ -480,10 +480,10 @@ test('tuner holes: rows on straight lines, placed on either kind of headstock, w
   for (const q of t) { const across = h.widths(q.v)[q.side === 'bass' ? 'l' : 'r'] - Math.abs(q.x) - 5; assert.ok(q.gap > 0 && q.gap <= across + 1e-6 && q.gap > across - 2, 'the wood between the hole and the nearest place on the edge'); }
   // where a hole is in space: on the tilted face of an angled headstock, on the level face of a flat one
   const a = h.spot(24, 78, 0), mid = h.spot(24, 78, h.thick / 2);
-  assert.ok(Math.abs(a.z - h.faceZ(a.y)) < 1e-9 && Math.abs(a.y - (g.nutY + 78 * h.cos)) < 1e-9 && Math.abs(Math.hypot(mid.y - a.y, mid.z - a.z) - h.thick / 2) < 1e-9);
+  assert.ok(Math.abs(a.z - h.faceZ(a.y)) < 1e-9 && Math.abs(a.y - (g.neck.headY + 78 * h.cos)) < 1e-9 && Math.abs(Math.hypot(mid.y - a.y, mid.z - a.z) - h.thick / 2) < 1e-9);
   d.neck.head.kind = 'flat';
   const f = derive(d, { tol: 0.005 }).neck.head, b = f.spot(24, 78, 0);
-  assert.ok(f.tuners.length === 6 && Math.abs(b.y - (g.nutY + 78)) < 1e-9 && Math.abs(b.z - (g.neck.top - 5)) < 1e-9 && f.spot(24, 78, 7.5).z === b.z - 7.5);
+  assert.ok(f.tuners.length === 6 && Math.abs(b.y - (g.neck.headY + 78)) < 1e-9 && Math.abs(b.z - (g.neck.top - 5)) < 1e-9 && f.spot(24, 78, 7.5).z === b.z - 7.5);
   // numbers out of range or missing fall back sensibly; an older file has no tuner holes
   d.neck.head.tuners = { layout: '6', side: 'treble', hole: 'x', first: 32, pitch: 25, inFirst: 8, inLast: 26 };
   const six = derive(d, { tol: 0.005 }).neck.head.tuners;

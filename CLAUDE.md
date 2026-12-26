@@ -25,9 +25,9 @@ from what this app produces, so these rules carry more weight than speed.
 
 ## Before saying a change is done
 
-    npm test                  # 238 geometry and export tests (many of them build a CAD solid)
+    npm test                  # 243 geometry and export tests (many of them build a CAD solid)
     npm run build
-    node test/interact.mjs    # 55 click-through steps in headless Chromium
+    node test/interact.mjs    # 56 click-through steps in headless Chromium
     node test/viewer.mjs      # 25 checks of the claude.ai artifact build
 
 All must pass. Add a test for every new behavior and for every bug fixed. The two browser scripts need
@@ -214,11 +214,16 @@ confirmed. If the `gmsh` Python package is installed it also opens the STEP file
   asked (23 November 2026) to "read the nut from the Fretboard Designer file and draw it". Built: loading
   a Fretboard Designer build file stores `design.neck.nut` (thickness, a zero fret's gap, where the
   fretboard ends: `nutMount` 'flush' or 'shelf'), and the nut and the board's end are drawn. No nut size
-  is built in, nothing is cut for it in the neck, and it is in no file and not in the 3D picture.
+  is built in, nothing is cut for it in the neck, and it is in no file.
   Then "make the scoop and truss rod pocket follow the nut" (same day): with a nut loaded, the flat
   headstock's scoop and the truss rod's headstock-end pocket start at the end of the fretboard
   (`boardPast` beyond the nut line), not at the nut line. The pocket's length is now what is left open
-  past the fretboard. An angled headstock still tilts from the nut line: he has not asked for that.
+  past the fretboard.
+- Room for the nut (26 December 2026), in his words: "no compensation for the length of the neck and the start of it angle to
+  allow space for the nut to rest beyond the end of the fretboard ... A floating nut right at the angle with nowhere for it to
+  mount. The angle should begin where the fretboard ends by default, including the space for the nut to rest, or further if
+  specified." So every headstock, angled or flat, begins at `neck.headY`, and everything about it is measured from there. With no
+  fretboard the nut is 1/8 in, the Fretboard Designer's starting value (assumed): this replaces "no nut size is built in".
 - Number boxes (`Len`, `Num` in `widgets.jsx`) write nothing unless typed in. Before that, a box that
   still held focus could re-apply its old text after another control changed its value (a thickness
   typed, then a profile picked): it showed up as a click-through step failing one run in three.
@@ -338,11 +343,13 @@ pickguards; screws that keep clear of routs; the bevel's line as a drawn line; h
 round, curved) with binding round them; curves that push a line and let it spring back; the printable grid sheet, squaring up a photo
 of it, and tracing the black line.
 
+**Also built, 26 December 2026:** the headstock begins where the fretboard ends, past the nut, or farther on; the nut in the 3D picture.
+
 **Not built:** tracing anything but the body from a photo, correcting a lens's bending; drafting curves in the 3D volute view and the truss rod view, a side view drawn over a U ridge; the Neck Angle Calculator's own page
 and templates, other numbers of strings on a guitar, side dots on the guitar's drawing, the fretboard's radius in the 3D picture, a carved top's
 rise in the bridge height check, bass strings, necks and bridges, EverTune T and G,
 Bigsby, Mustang and Toronado bridges, a tremolo's claw screws, set necks and angled pockets, fanned frets, left-handed bodies,
-carved tops, dragging tuner holes on the drawing, string paths to the tuners, the nut in the 3D picture, a truss rod channel with a curved
+carved tops, dragging tuner holes on the drawing, string paths to the tuners, a truss rod channel with a curved
 bottom for a one-way rod, the truss rod channel in the neck's 3D model (STEP and STL), solder lugs and wires as
 shapes, drilled wiring holes and jack bores in any file, a pickguard's beveled edge, the neck's
 heel screw holes, a sculpted
@@ -368,6 +375,8 @@ the saddle heights; LuthierXpert itself was never run (its website was read); th
 cloud session, not by the owner), but no toolpath or G-code has been made from one.
 
 **Waiting on the owner:**
+- Room for the nut (26 December 2026): whether the bend, the volute under it and the first tuner sit right now that they are
+  measured from where the headstock begins; the thickness of his nuts.
 - His four changes (24 December 2026, second message): whether a pushed curve feels right and how far it should spread (60 mm to start,
   assumed); a real grid sheet printed, taped, drawn on and photographed with his phone; the shape and radius of the fretboard ends
   he uses (1/4 in corners to start, from his neck heel; the 4 mm curve is assumed).
@@ -399,8 +408,7 @@ cloud session, not by the owner), but no toolpath or G-code has been made from o
   tongue, and the flat headstock's step and scoop; whether the headstock vector file and its layer names
   suit him, and his tuner hole size and spacing.
 - The truss rod: the sizes of the rod he uses (to become the starting numbers), whether the neck's
-  vector file and its layer names suit him, and whether an angled headstock should also start its
-  tilt at the end of the fretboard, not at the nut line, once a nut is loaded.
+  vector file and its layer names suit him.
 - PureCut CNC: whether the trial project file opens for him and is worth keeping, whether to go further
   (the 3D model inside the project for the contours; the neck and headstock; getting in touch with its
   developer), and whether he wants PureCut named in the public copy of the app.

@@ -316,6 +316,7 @@ export function normalizeDesign(raw) {
   // (a headstock saved before volutes had a shape keeps the smooth one it was drawn with)
   out.neck.head = { ...d.neck.head, ...(rawHead ? { voluteStyle: 'smooth', ...rawHead } : {}) };
   const rr = rawHead && rawHead.ridge;
+  out.neck.head.levelMore = Math.max(0, Math.min(80, Number(out.neck.head.levelMore) || 0));
   out.neck.head.ridge = { ...d.neck.head.ridge, ...(rr && Array.isArray(rr.points) && rr.points.length > 1 ? rr : {}) };
   if (!rawHead || !rawHead.outline || !Array.isArray(rawHead.outline.nodes) || rawHead.outline.nodes.length < 3) out.neck.head.outline = d.neck.head.outline;
   else out.neck.head.outline = { open: true, nodes: rawHead.outline.nodes };

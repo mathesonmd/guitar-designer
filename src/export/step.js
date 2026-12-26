@@ -469,10 +469,10 @@ export function buildNeckSolid(rc, oc, neck, { expectVolume } = {}) {
     parts.push(rc.loft(run, { ruled: true }, true));
     if (hd) {
       // the flat of the headstock, drawn on its face from the end of the transition to the tip, open where
-      // the transition meets it; then tilted back about the nut line and moved to the nut
+      // the transition meets it; then tilted back about the line it begins on and moved there
       stage = 'flat';
       const deg = (hd.ang * 180) / Math.PI;
-      for (const f of openBlock(hd.slab, hd.reach, -hd.thick, hd.thick)) parts.push((deg ? f.rotate(-deg, [0, 0, 0], [1, 0, 0]) : f).translate([0, neck.nutY, neck.top - hd.drop]));
+      for (const f of openBlock(hd.slab, hd.reach, -hd.thick, hd.thick)) parts.push((deg ? f.rotate(-deg, [0, 0, 0], [1, 0, 0]) : f).translate([0, neck.headY, neck.top - hd.drop]));
     } else parts.push(rc.makeFace(run[0])); // no headstock: the neck ends square at the nut
     stage = 'stitch';
     solid = stitch(rc, oc, parts);

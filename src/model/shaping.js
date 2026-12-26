@@ -12,7 +12,7 @@ export function outlinesOf(design, g) {
   const list = [{ key: 'body', of: undefined, label: 'The body', word: 'body', nodes: design.outline.nodes, dx: 0, dy: 0, half: design.outline.symmetric, closed: !design.outline.symmetric, open: false,
     put: (d, nodes) => ({ ...d, outline: { ...d.outline, nodes } }) }];
   const h = design.neck.head;
-  if (h && h.on) list.push({ key: 'head', of: 'head', label: 'The headstock', word: 'headstock', nodes: h.outline.nodes, dx: 0, dy: g.nutY, closed: false, open: true, put: (d, nodes) => ({ ...d, neck: { ...d.neck, head: { ...d.neck.head, outline: { ...d.neck.head.outline, nodes } } } }) });
+  if (h && h.on) list.push({ key: 'head', of: 'head', label: 'The headstock', word: 'headstock', nodes: h.outline.nodes, dx: 0, dy: g.neck ? g.neck.headY : g.nutY, closed: false, open: true, put: (d, nodes) => ({ ...d, neck: { ...d.neck, head: { ...d.neck.head, outline: { ...d.neck.head.outline, nodes } } } }) });
   // (the bevel's line is drawn as its widths give it until something first changes it)
   const eb = design.body.edgeBevel, bl = eb && eb.on && (eb.line || lineOf(design, g));
   if (bl) list.push({ key: 'bevel', of: 'bevel', label: 'The bevel’s inner line', word: 'bevel', nodes: bl.nodes, dx: 0, dy: 0, half: bl.symmetric, closed: !bl.symmetric, open: false, put: (d, nodes) => ({ ...d, body: { ...d.body, edgeBevel: { ...d.body.edgeBevel, line: { ...(d.body.edgeBevel.line || bl), nodes } } } }) });

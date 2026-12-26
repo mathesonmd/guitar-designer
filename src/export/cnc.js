@@ -96,15 +96,16 @@ export function buildCncVectors(design, g, { units = 'mm' } = {}) {
   const files = backWork ? [top, back] : [top];
   const hd = g.neck && g.neck.head;
   if (hd) {
-    const layers = [], paths = [], thick = hd.thick;
+    const layers = [], paths = [], thick = hd.thick, lead = g.neck.lead;
+    // laid flat, the level stretch between the nut line and the headstock is part of it
+    const half = g.neckHalf(g.nutY), flat = [{ x: -half, y: 0 }, ...hd.poly.map((q) => ({ x: q.x, y: q.y + lead })), { x: half, y: 0 }];
     const layer = (name, what, depth, note, aci) => { let L = layers.find((q) => q.name === name); if (!L) { L = { name, aci, what, count: 0, depth, note }; layers.push(L); } L.count++; return name; };
-    paths.push({ layer: layer('HEADSTOCK_OUTLINE', 'Headstock outline', thick, `cut right through, last; ${both(thick)} thick; the straight edge is the nut line`, 1), closed: true, verts: S(fitArcs(hd.poly, 0.01, true)) });
+    paths.push({ layer: layer('HEADSTOCK_OUTLINE', 'Headstock outline', thick, `cut right through, last; ${both(thick)} thick; the straight edge is the nut line`, 1), closed: true, verts: S(fitArcs(flat, 0.01, true)) });
     layers.push({ name: 'GUIDE_CENTERLINE_AND_NUT_LINE', aci: 8, what: 'Centerline and nut line', count: 0, depth: null, note: 'for lining up only: do not cut' });
-    const half = Math.abs(hd.poly[0].x);
-    for (const [a, b] of [[{ x: 0, y: 0 }, { x: 0, y: hd.length }], [{ x: -half, y: 0 }, { x: half, y: 0 }]]) paths.push({ layer: layer('GUIDE_CENTERLINE_AND_NUT_LINE'), closed: false, verts: S([a, b].map((q) => ({ x: q.x, y: q.y, bulge: 0 }))) });
+    for (const [a, b] of [[{ x: 0, y: 0 }, { x: 0, y: lead + hd.length }], [{ x: -half, y: 0 }, { x: half, y: 0 }]]) paths.push({ layer: layer('GUIDE_CENTERLINE_AND_NUT_LINE'), closed: false, verts: S([a, b].map((q) => ({ x: q.x, y: q.y, bulge: 0 }))) });
     for (const t of hd.tuners) {
       const name = layer(`THROUGH_TUNER_${sized(t.d, units)}_HOLE`, 'Tuner holes', thick, `${both(t.d)} across, right through the headstock, square to its face`, 5);
-      const c = { x: t.x * k, y: t.v * k, r: (t.d / 2) * k };
+      const c = { x: t.x * k, y: (t.v + lead) * k, r: (t.d / 2) * k };
       paths.push({ layer: name, closed: true, circle: c, verts: [[-1, 0], [0, -1], [1, 0], [0, 1]].map(([ux, uy]) => ({ x: c.x + ux * c.r, y: c.y + uy * c.r, bulge: QUARTER })) });
     }
     files.push({ side: 'headstock', name: 'Front of the headstock, laid flat at its true shape', layers, paths });
@@ -114,10 +115,10 @@ export function buildCncVectors(design, g, { units = 'mm' } = {}) {
   // the headstock above, the same way round as the headstock's file).
   const tr = g.truss && g.truss.ready ? g.truss : null;
   if (tr) {
-    const layers = [], paths = [], ny = g.nutY;
+    const layers = [], paths = [], ny = g.nutY, endY = g.neck ? g.neck.headY : ny;
     const layer = (name, what, depth, note, aci) => { let L = layers.find((q) => q.name === name); if (!L) { L = { name, aci, what, count: 0, depth, note }; layers.push(L); } L.count++; return name; };
     const shift = (poly) => poly.map((q) => ({ x: q.x, y: q.y - ny, bulge: q.bulge || 0 }));
-    paths.push({ layer: layer('NECK_OUTLINE', 'Edge of the neck\u2019s top face', null, 'the fretboard\u2019s edges, from the end of the heel to the nut line (the straight end at y = 0); for lining up, or for your own outline toolpath', 1), closed: true, verts: S(shift(fitArcs(g.pocketTo(ny), 0.01, true))) });
+    paths.push({ layer: layer('NECK_OUTLINE', 'Edge of the neck\u2019s top face', null, 'the fretboard\u2019s edges, from the end of the heel past the nut line (y = 0) to where the fretboard ends and the headstock begins; for lining up, or for your own outline toolpath', 1), closed: true, verts: S(shift(fitArcs(g.pocketTo(endY), 0.01, true))) });
     layers.push({ name: 'GUIDE_CENTERLINE_AND_NUT_LINE', aci: 8, what: 'Centerline and nut line', count: 0, depth: null, note: 'for lining up only: do not cut' });
     const reach = tr.access && tr.adjust === 'head' ? tr.access.y1 - ny : 0, nutHalf = g.neckHalf(ny);
     for (const [a, b] of [[{ x: 0, y: g.heelY - ny }, { x: 0, y: Math.max(0, reach) }], [{ x: -nutHalf, y: 0 }, { x: nutHalf, y: 0 }]]) paths.push({ layer: layer('GUIDE_CENTERLINE_AND_NUT_LINE'), closed: false, verts: S([a, b].map((q) => ({ x: q.x, y: q.y, bulge: 0 }))) });
