@@ -12,6 +12,9 @@
 //            crease. Its inner line can be drawn (`line`): an open line whose two ends lie on the body's edge.
 // With the bevel around the top edge switched off every section is a cut of its own.
 //
+// A section with `side: 'back'` is cut into the back edge (backside.js); one with `heel` set is the contour where the neck
+// meets the body (heel.js).
+//
 // Nothing here makes a surface: a section becomes a stretch of numbers, or a line, and edgebevel.js builds it the same
 // way it builds the bevel all the way round, so both solids agree on it.
 import { segmentsOf } from '../core/path.js';
@@ -27,14 +30,14 @@ const turned = (nodes) => nodes.slice().reverse().map((n) => ({ ...n, ix: n.ox, 
 const onEdge = (own, A, s) => { const { seg, t } = A.at(s), q = segmentsOf(own, true)[seg]; return cubicAt(q.p0, q.p1, q.p2, q.p3, t); };
 export const LEAST_LENGTH = 15; // a section is never shorter than this along the edge
 
-export const makeSection = (id, name, a, b, patch = {}) => ({ id, name, on: true, a, b, ...BEVEL_SECTION_START, roll: 0, join: 'blend', both: true, line: null, ...patch });
+export const makeSection = (id, name, a, b, patch = {}) => ({ id, name, on: true, a, b, ...BEVEL_SECTION_START, roll: 0, join: 'blend', both: true, side: 'top', line: null, ...patch });
 
 // The sections as saved, with anything missing filled in and anything unusable left out.
 export function cleanSections(raw) {
   const spot = (p) => p && Number.isFinite(p.x) && Number.isFinite(p.y), num = (v, d) => (Number.isFinite(v) && v >= 0 ? v : d), S = BEVEL_SECTION_START;
   return (Array.isArray(raw) ? raw : []).filter((s) => s && spot(s.a) && spot(s.b)).map((s, i) => ({
     ...makeSection(s.id || `bs${i}`, String(s.name || 'Bevel section'), s.a, s.b), ...s,
-    width: num(s.width, S.width), drop: num(s.drop, S.drop), taper: num(s.taper, S.taper), roll: Math.min(1, num(s.roll, 0)), join: s.join === 'own' ? 'own' : 'blend',
+    width: num(s.width, S.width), drop: num(s.drop, S.drop), taper: num(s.taper, S.taper), roll: Math.min(1, num(s.roll, 0)), join: s.join === 'own' ? 'own' : 'blend', side: s.side === 'back' ? 'back' : 'top',
     line: s.line && Array.isArray(s.line.nodes) && s.line.nodes.length > 1 && s.line.nodes.every(spot) ? { nodes: s.line.nodes } : null,
   }));
 }
@@ -42,7 +45,7 @@ export function cleanSections(raw) {
 // The sections as they are cut, each { id, sec, twin, a, b, line }: a mirrored body cuts one on both sides when asked to.
 // `blended`: the ones that change the bevel around the top edge; the others are cuts of their own.
 export function sectionsOf(design) {
-  const all = (design.body.bevelSections || []).filter((s) => s.on !== false), main = !!(design.body.edgeBevel && design.body.edgeBevel.on);
+  const all = (design.body.bevelSections || []).filter((s) => s.on !== false && s.side !== 'back'), main = !!(design.body.edgeBevel && design.body.edgeBevel.on);
   const each = all.flatMap((s) => {
     const nodes = s.line && s.join === 'own' ? s.line.nodes : null, one = { id: s.id, sec: s, twin: false, a: nodes ? nodes[0] : s.a, b: nodes ? nodes[nodes.length - 1] : s.b, line: nodes };
     return design.outline.symmetric && s.both ? [one, { ...one, twin: true, a: flip(one.b), b: flip(one.a), line: nodes ? turned(nodes.map(flip)) : null }] : [one];

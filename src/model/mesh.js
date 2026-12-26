@@ -102,11 +102,12 @@ export function buildBodyMesh(solid, outline) {
     const u = e[side].out[q.i], v = e[side].out[j], o = { x: u.x + (v.x - u.x) * t, y: u.y + (v.y - u.y) * t }, run = Math.hypot(o.x, o.y);
     if (!(run > 1e-4) || q.d > reach + (reach > 0.05 ? run : 0)) return null;
     const l = Math.hypot(e.dz, run);
-    return [(o.x / run) * (e.dz / l), (o.y / run) * (e.dz / l), run / l];
+    return [(o.x / run) * (e.dz / l), (o.y / run) * (e.dz / l), (e.dir * run) / l];
   }
 
   function capNormal(p, dir, ntag) {
-    if (dir > 0 && ntag.edges && !(ntag.arm && arm.depth(p.x, p.y) > ntag.arm.dz - ON)) for (const e of ntag.edges) { const n = edgeNormal(p, e, 'low', 0.3); if (n) return n; }
+    if (dir > 0 && ntag.edges && !(ntag.arm && arm.depth(p.x, p.y) > ntag.arm.dz - ON)) for (const e of ntag.edges) if (e.dir > 0) { const n = edgeNormal(p, e, 'low', 0.3); if (n) return n; }
+    if (dir < 0 && ntag.edges && !(ntag.dish && dish.depth(p.x, p.y) > ntag.dish.z - ON)) for (const e of ntag.edges) if (e.dir < 0) { const n = edgeNormal(p, e, 'high', 0.3); if (n) return n; }
     if (dir > 0 && ntag.arm && arm.depth(p.x, p.y) > ntag.arm.dz - ON) return arm.normal(p.x, p.y);
     if (dir < 0 && ntag.dish && dish.depth(p.x, p.y) > ntag.dish.z - ON) return dish.normal(p.x, p.y);
     if (ntag.round && ntag.round.dir === dir) {

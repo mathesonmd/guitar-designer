@@ -5,6 +5,9 @@
 //   'shop'      - taken from Black Chapel Studios' own class templates
 //   'assumed'   - a starting value with no published source; check it against the real part
 export const SOURCES = {
+  stewmacFerrules: { title: 'StewMac: Neck Mounting Ferrules', url: 'https://www.stewmac.com/parts-and-hardware/all-hardware-and-parts-by-instrument/electric-bass-parts/neck-mounting-ferrules' },
+  musiclily15: { title: 'Musiclily Pro: 15 mm neck joint bushings', url: 'https://musiclily.com/products/musiclily-pro-15mm-steel-guitar-neck-mounting-ferrules-neck-joint-bushings-and-bolts-for-electric-guitar-bass-mx2708-4p' },
+  musiclily14: { title: 'Musiclily Pro: 14 mm neck joint bushings', url: 'https://musiclily.com/products/musiclily-pro-14mm-steel-guitar-neck-mounting-ferrules-neck-joint-bushings-and-bolts-for-electric-guitar-bass-mx2706-4p' },
   warmothPocket: { title: 'Warmoth: Guitar Neck Pocket Options', url: 'https://warmoth.com/guitar-body-neck-pockets' },
   warmothNeckFit: { title: 'Warmoth: Guitar Neck Fit', url: 'https://warmoth.com/guitar-neck-fit' },
   warmothNeckHoles: { title: 'Warmoth: Neck Mounting Hole Options', url: 'https://warmoth.com/guitar-neck-mounting-holes' },

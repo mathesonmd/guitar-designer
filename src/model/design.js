@@ -7,6 +7,7 @@ import { makePart, makePlate, makeChannel } from './controls.js';
 import { PART_TYPES, TYPE_FOR_KIND } from '../data/controls.js';
 import { NECK_PRESETS } from '../data/necks.js';
 import { cleanSections } from './bevelsections.js';
+import { WASHERS, WASHERS_START } from '../data/washers.js';
 import { BINDING_START, BELLY_BLEND_START, EDGE_BEVEL_START, PURFLING_START } from '../data/parts.js';
 import { NECK_PROFILES, NECK_SHAPE_START, HEADSTOCK_START, HEADSTOCK_OUTLINE_START, RIDGE_START } from '../data/neckprofiles.js';
 import { bellyParams } from './solid.js';
@@ -269,8 +270,8 @@ export function defaultDesign() {
     name: 'Untitled guitar',
     units: 'in',
     outline: seatOnPocket(JSON.parse(JSON.stringify(STARTERS.doublecut.outline)), applyNeckPreset({}, 'fender22')),
-    body: { thickness, roundTop: IN / 8, roundTopOn: true, roundBack: IN / 8, roundBackOn: true, binding: { on: false, ...BINDING_START }, edgeBevel: { on: false, ...EDGE_BEVEL_START, roll: 0, purfling: false, purflingWidth: PURFLING_START.width, purflingDepth: PURFLING_START.depth }, bevelSections: [], wood: 'alder', customDensity: 500 },
-    neck: { ...applyNeckPreset({}, 'fender22'), back: makeNeckBack('standardThin'), head: makeHeadstock(), truss: { ...TRUSS_START }, nut: { ...NUT_START } },
+    body: { thickness, roundTop: IN / 8, roundTopOn: true, roundBack: IN / 8, roundBackOn: true, binding: { on: false, ...BINDING_START }, edgeBevel: { on: false, ...EDGE_BEVEL_START, roll: 0, purfling: false, purflingWidth: PURFLING_START.width, purflingDepth: PURFLING_START.depth }, backBevel: { on: false, ...EDGE_BEVEL_START, roll: 0, line: null }, bevelSections: [], wood: 'alder', customDensity: 500 },
+    neck: { ...applyNeckPreset({}, 'fender22'), back: makeNeckBack('standardThin'), head: makeHeadstock(), washers: JSON.parse(JSON.stringify(WASHERS_START)), truss: { ...TRUSS_START }, nut: { ...NUT_START } },
     strings: { count: 6, nutSpread: 1.375 * IN },
     compensation: { treble: 0.03 * IN, bass: 0.09 * IN },
     setup: { ...SETUP_START }, // string height: see data/setup.js
@@ -303,6 +304,13 @@ export function defaultDesign() {
   };
 }
 
+// The neck screws' washers as saved, with anything missing filled in. `spots`: how far each screw is moved from the
+// neck plate's pattern (x across, y toward the nut) and how much deeper than the wood asks for its washer goes in.
+export function cleanWashers(raw) {
+  const s = WASHERS_START, r = raw && typeof raw === 'object' ? raw : {}, n = (v, d) => (Number.isFinite(v) ? v : d);
+  return { on: !!r.on, type: WASHERS[r.type] ? r.type : s.type, d: Math.max(5, n(r.d, s.d)), depth: Math.max(0, n(r.depth, s.depth)), len: Math.max(0, n(r.len, 0)), spots: s.spots.map((_, i) => { const q = (Array.isArray(r.spots) && r.spots[i]) || {}; return { x: n(q.x, 0), y: n(q.y, 0), extra: Math.max(0, n(q.extra, 0)) }; }) };
+}
+
 // Bring an opened file up to the current shape of the document, filling anything missing.
 export function normalizeDesign(raw) {
   const d = defaultDesign();
@@ -311,6 +319,7 @@ export function normalizeDesign(raw) {
   out.body = { ...d.body, ...(raw.body || {}) };
   out.body.binding = { ...d.body.binding, ...((raw.body || {}).binding || {}) };
   out.body.edgeBevel = { ...d.body.edgeBevel, ...((raw.body || {}).edgeBevel || {}) };
+  out.body.backBevel = { ...d.body.backBevel, ...((raw.body || {}).backBevel || {}) };
   out.body.bevelSections = cleanSections((raw.body || {}).bevelSections); // see model/bevelsections.js
   out.neck = { ...d.neck, ...(raw.neck || {}) };
   out.neck.back = { ...d.neck.back, ...((raw.neck || {}).back || {}) };
@@ -322,6 +331,7 @@ export function normalizeDesign(raw) {
   out.neck.head.ridge = { ...d.neck.head.ridge, ...(rr && Array.isArray(rr.points) && rr.points.length > 1 ? rr : {}) };
   if (!rawHead || !rawHead.outline || !Array.isArray(rawHead.outline.nodes) || rawHead.outline.nodes.length < 3) out.neck.head.outline = d.neck.head.outline;
   else out.neck.head.outline = { open: true, nodes: rawHead.outline.nodes };
+  out.neck.washers = cleanWashers((raw.neck || {}).washers);
   out.neck.truss = cleanTruss((raw.neck || {}).truss);
   out.neck.nut = cleanNut((raw.neck || {}).nut);
   out.strings = { ...d.strings, ...(raw.strings || {}) };

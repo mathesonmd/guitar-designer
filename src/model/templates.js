@@ -173,12 +173,17 @@ export function buildTemplates(design, g) {
   const dishMark = dish ? [[...dish.ellipse(1, 180), dish.ellipse(1, 180)[0]]] : [];
   const dishNote = dish ? [`Belly cut: a shallow cone, inside the engraved curve, ${lenLabel(dish.drop, u)} deep at the edge${dish.blend > 0 ? `, rim rounded to a ${lenLabel(dish.blend, u)} radius` : ''}`] : [];
 
+  // the contour of the neck heel: its line, and how deep it goes at the edge
+  const heel = g.backParts.find((e) => e.heel && e.deepest > 0 && !e.crosses);
+  if (heel) { dishMark.push(...heel.views.map((v) => v.line)); dishNote.push(`Neck heel: carve from the engraved line to ${lenLabel(heel.deepest, u)} deep at the edge. Drill the washer recesses first`); }
+
   const ownPocket = tool.pocketSheet === 'own';
   const topCuts = g.cuts.filter((c) => c.side === 'top' && c.kind !== 'partslot' && c.kind !== 'pickupPart' && c.kind !== 'bridgePart' && !(ownPocket && c.kind === 'pocket'));
   const backCuts = g.cuts.filter((c) => c.side === 'back' && c.kind !== 'cover' && c.kind !== 'bridgePart');
   const coverCuts = g.cuts.filter((c) => c.kind === 'cover');
   const topHoles = g.holes.filter((h) => h.side === 'top' || h.side === 'through');
-  const backHoles = g.holes.filter((h) => h.side === 'back' || (h.side === 'through' && h.kind !== 'through'));
+  // (a neck screw with a washer has the washer's recess here instead: its own hole is drilled from the top)
+  const backHoles = g.holes.filter((h) => h.side === 'back' || (h.side === 'through' && h.kind !== 'through' && !(h.kind === 'neckscrew' && g.washers.length))).map((h) => (h.kind === 'washer' ? { ...h, label: `${h.label}, ${lenLabel(h.depth, u)} deep` } : h));
   const cavityOnly = [`Cavities: ${toolLabel(tool.cavity, u)}`];
 
   const sheets = [makeSheet({ id: 'top', name: 'Top template', tag: 'TOP', side: 'top', cuts: topCuts, holes: topHoles, lines: armLine, notes: armNote })];
@@ -207,7 +212,7 @@ export function buildTemplates(design, g) {
       }));
     }
   }
-  if (backCuts.length || backHoles.length || dish) sheets.push(makeSheet({ id: 'back', name: 'Back template', tag: 'BACK (MIRRORED)', side: 'back', cuts: backCuts, holes: backHoles, marks: dishMark, notes: dishNote }));
+  if (backCuts.length || backHoles.length || dish || heel) sheets.push(makeSheet({ id: 'back', name: 'Back template', tag: 'BACK (MIRRORED)', side: 'back', cuts: backCuts, holes: backHoles, marks: dishMark, notes: dishNote }));
   if (coverCuts.length) sheets.push(makeSheet({ id: 'cover', name: 'Cover recess template', tag: 'COVER RECESS, BACK (MIRRORED)', side: 'back', cuts: coverCuts, holes: [], toolLines: cavityOnly }));
 
   // a deeper step inside a bridge's rout has a template of its own, to go on after the first

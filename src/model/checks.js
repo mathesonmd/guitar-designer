@@ -3,7 +3,9 @@
 // Each finding: { level: 'warn' | 'note' | 'ok', title, detail, at?: {x, y}, ref? }
 import { partFits, clashes, uncovered, wiring, partType, footprint } from './controls.js';
 import { intersect, offset, opening, closing, difference, regionArea, loops, largestOuter } from '../core/clip.js';
-import { pointInPoly, minDistPolys, distToPoly, bbox } from '../core/poly.js';
+import { pointInPoly, minDistPolys, distToPoly, bbox, densify } from '../core/poly.js';
+import { bevelDepthAt } from './backside.js';
+import { WASHER_PLACES } from '../data/washers.js';
 import { unverifiedNeckKeys, neckBasis, neckHalfAt, POCKET_SNAP, isVerified } from './design.js';
 import { methodWords } from './fretboard.js';
 import { fmtWithUnit } from '../core/units.js';
@@ -216,6 +218,39 @@ export function runChecks(design, g, solid) {
     if (!pointInPoly(h, g.outline)) { out.push({ level: 'warn', ref: 'pocket', at: { x: h.x, y: h.y }, title: 'A neck screw lands off the body', detail: 'Extend the body under the heel or shorten the screw pattern.' }); break; }
   }
   if (nk.pocketDepth > T - minWall) out.push({ level: 'warn', ref: 'pocket', title: 'Neck pocket is nearly as deep as the body', detail: `Pocket ${L(nk.pocketDepth)}, body ${L(T)}.` });
+
+  /* ---- contours on the back, and the neck screws' washers ---- */
+  const hollows = [design.contours.belly.on, g.backEdge, g.backParts.length].some(Boolean);
+  if (hollows) for (const c of topCuts.filter((q) => q.depth < T - 1e-6)) {
+    let least = Infinity, at = null;
+    const mid = { x: c.poly.reduce((v, p) => v + p.x, 0) / c.poly.length, y: c.poly.reduce((v, p) => v + p.y, 0) / c.poly.length };
+    for (const q of densify(c.poly, 5)) {
+      // half a millimeter in from the cut's own edge: a neck pocket's edge lies on the body's
+      const far = Math.hypot(mid.x - q.x, mid.y - q.y) || 1, p = { x: q.x + (0.5 * (mid.x - q.x)) / far, y: q.y + (0.5 * (mid.y - q.y)) / far }; if (!pointInPoly(p, g.outline)) continue;
+      const off = g.backAt(p.x, p.y), left = T - c.depth - off; if (off > 0.05 && left < least) { least = left; at = p; }
+    }
+    if (least < minWall) out.push({ level: 'warn', ref: c.kind === 'pocket' ? 'pocket' : c.ref || c.id, at, title: least <= 0 ? `The carved back breaks into the ${low(c.label)}` : `Only ${L(least)} of wood between the ${low(c.label)} and the carved back`, detail: `Make the contour on the back shallower there, or move its line away. Your minimum wall is set to ${L(minWall)}.` });
+  }
+  const tops = [g.bevelEdge, ...g.bevelParts].filter((e) => e && e.deepest > 0), backs = [g.backEdge, ...g.backParts].filter((e) => e && e.deepest > 0);
+  if (tops.length && backs.length) {
+    let most = 0, at = null;
+    for (const p of densify(g.outline, 12)) { const v = Math.max(...tops.map((e) => bevelDepthAt(e, T, p))) + Math.max(...backs.map((e) => bevelDepthAt(e, T, p))); if (v > most) { most = v; at = p; } }
+    if (T - most < 3) out.push({ level: 'warn', ref: 'body', at, title: T - most <= 0 ? 'The top and back bevels meet and cut into the outline' : `Only ${L(T - most)} of the body’s edge is left between the bevels`, detail: 'Make one of them shallower along that stretch.' });
+  }
+  for (const w of g.washers) {
+    const name = `The washer ${WASHER_PLACES[w.i]}`, edge = pointInPoly(w, g.outline) ? distToPoly(w, g.outline).d - w.d / 2 : -1, off = pointInPoly(w, g.pocket) ? distToPoly(w, g.pocket).d - nk.screwBodyHole / 2 : -1;
+    const near = g.washers.find((q) => q.i > w.i && Math.hypot(q.x - w.x, q.y - w.y) < w.d);
+    if (off < 0) out.push({ level: 'warn', ref: 'washers', at: w, title: `The neck screw ${WASHER_PLACES[w.i]} misses the neck`, detail: 'Drag it back inside the neck pocket.' });
+    else if (edge < 0) out.push({ level: 'warn', ref: 'washers', at: w, title: `${name} runs off the edge of the body`, detail: 'Drag it farther in, or use a smaller washer.' });
+    else if (edge < 1) out.push({ level: 'warn', ref: 'washers', at: w, title: `${name} comes within ${L(edge)} of the edge of the body`, detail: 'That edge would break out. Drag the screw farther in, or use a smaller washer.' });
+    else if (w.wood < minWall) out.push({ level: 'warn', ref: 'washers', at: w, title: w.wood <= 0 ? `${name} breaks into the neck pocket` : `Only ${L(w.wood)} of wood under the washer ${WASHER_PLACES[w.i]}`, detail: `Make the heel’s contour shallower there, or move the screw to where the wood is thicker. Your minimum wall is set to ${L(minWall)}.` });
+    if (near) out.push({ level: 'warn', ref: 'washers', at: w, title: 'Two neck screw washers overlap', detail: 'Move one of them.' });
+    if (w.into !== null) {
+      const wood = nk.pocketDepth + nk.heelStandProud;
+      if (w.into > wood) out.push({ level: 'warn', ref: 'washers', at: w, title: `The neck screw ${WASHER_PLACES[w.i]} is too long`, detail: `It would go ${L(w.into)} into the neck, where there is ${L(wood)} of wood under the fretboard. Use one no longer than ${L(w.grip + wood)} here.` });
+      else if (w.into <= 0) out.push({ level: 'warn', ref: 'washers', at: w, title: `The neck screw ${WASHER_PLACES[w.i]} is too short`, detail: 'It does not reach the neck.' });
+    }
+  }
 
   /* ---- bridge ---- */
   const bh = g.bridge.holes.filter((h) => !pointInPoly(h, g.outline));

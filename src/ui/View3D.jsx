@@ -36,6 +36,8 @@ export default function View3D({ design, g, solid }) {
     const key = new THREE.DirectionalLight(0xffeedd, 0.8); key.position.set(520, 460, 720); scene.add(key);
     const fill = new THREE.DirectionalLight(0xffeedd, 0.22); fill.position.set(-500, 200, 400); scene.add(fill);
     const rim = new THREE.DirectionalLight(0xe2b98a, 0.5); rim.position.set(-420, 380, -600); scene.add(rim);
+    // The back's own light, low and from one side, so a bevel, a heel's contour or a belly cut there reads against the flat.
+    const back = new THREE.DirectionalLight(0xffeedd, 0.5); back.position.set(700, -260, -240); scene.add(back);
     const body = new THREE.Group(), extras = new THREE.Group();
     scene.add(body, extras);
     const st = { renderer, scene, camera, body, extras, target: new THREE.Vector3(...(held ? held.target : [0, 60, 20])), r: held ? held.r : 1150, az: held ? held.az : -0.5, pol: held ? held.pol : 1.22, placed: !!held, raf: 0 };
@@ -164,6 +166,10 @@ export default function View3D({ design, g, solid }) {
     // bridge, pickups, knobs
     g.bridge.outlines.forEach((o) => ex(o, T, T + (g.bridgeDef.tall || 3), metal));
     for (const p of g.pickups) if (p.body) ex(p.body, T - 2, T + 3.5, black);
+    // the neck screws' washers and heads, in their recesses in the back
+    for (const w of g.washers) for (const [r0, r1, deep, at] of [[w.d / 2 - 0.3, w.d / 2 - 0.3, w.floor - w.head, 0], [design.neck.screwBodyHole * 0.95, design.neck.screwBodyHole * 0.55, 1, -0.6]]) {
+      if (!(deep > 0.05)) continue; const k = new THREE.Mesh(new THREE.CylinderGeometry(r1, r0, deep, 32), at ? black : metal); k.rotation.x = Math.PI / 2; k.position.set(w.x, w.y, w.head + at + deep / 2); st.extras.add(k);
+    }
     for (const hole of g.holes) {
       if (hole.kind === 'stud') { const k = new THREE.Mesh(new THREE.CylinderGeometry(4, 4, 12, 16), metal); k.rotation.x = Math.PI / 2; k.position.set(hole.x, hole.y, T + 5); st.extras.add(k); }
     }

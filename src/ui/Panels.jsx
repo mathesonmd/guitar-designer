@@ -19,6 +19,8 @@ import { makeBridge, makePickup, neckBasis, makeNeckBack, makeHeadstock, makeSid
 import { setRidgePoint, addRidgePoint, removeRidgePoint, ridgeApart, ridgePoints, ridgePointName, RIDGE_LIMITS } from './ridgeEdit.js';
 import { tunersAligned, changeTuners, pickShape, untouchedShape } from '../model/tuners.js';
 import { unmirrored } from '../model/bevelsections.js';
+import { asBack, bevelKeys } from '../model/backside.js';
+import HeelPanel from './HeelPanel.jsx';
 import { HEADSTOCK_SHAPES } from '../data/headstocks.js';
 import { INLAY_WORDS } from '../model/fretboard.js';
 import { SETUP_LABELS, SETUP_BASIS, SADDLE_BASIS } from '../data/setup.js';
@@ -177,7 +179,7 @@ export default function Panels({ step, tab, go, onSaveCnc, design, g, sel, setSe
         <Group id="shape-start" title="Shape" defaultOpen>
           <button className="btn block" onClick={onStarter}>Choose a starting shape…</button>
         <Row label="">
-          <Check id="sym" checked={design.outline.symmetric} onChange={(v) => change((d) => { const e = d.body.edgeBevel; return { ...d, outline: setSymmetric(d.outline, v), body: { ...d.body, bevelSections: unmirrored(d, v), edgeBevel: { ...e, line: e.line ? setSymmetric(e.line, v) : null } } }; })}>Mirror left and right</Check>
+          <Check id="sym" checked={design.outline.symmetric} onChange={(v) => change((d) => { const e = d.body.edgeBevel, b = d.body.backBevel; return { ...d, outline: setSymmetric(d.outline, v), body: { ...d.body, bevelSections: unmirrored(d, v), edgeBevel: { ...e, line: e.line ? setSymmetric(e.line, v) : null }, backBevel: { ...b, line: b.line ? setSymmetric(b.line, v) : null } } }; })}>Mirror left and right</Check>
         </Row>
           <Tip>Click the outline on the drawing to show its points. Drag a point or its handles to reshape it, and double-click the line to add a point.</Tip>
           <Facts items={[['Length', fmtWithUnit(g.bbox.h, u)], ['Width', fmtWithUnit(g.bbox.w, u)]]} />
@@ -530,48 +532,49 @@ export default function Panels({ step, tab, go, onSaveCnc, design, g, sel, setSe
               <Tip>Turn this on for a ledge around the top edge that your binding glues into. Measure your binding strip and match both sizes. The files hold the channel, not the binding.</Tip>
               {bd.on && <p className="note">Not on the routing templates.</p>}
               </Group>
-              {(() => {
-                const eb = design.body.edgeBevel, made = g.bevelEdge;
-                const setE = (patch) => set('body', { edgeBevel: { ...eb, ...patch } });
+              {/* the bevel around the top edge, and the same around the back edge (backside.js) */}
+              {[false, true].map((back) => {
+                const keys = bevelKeys(back), eb = design.body[keys.store], made = g[keys.made], id = (k) => (back ? 'bb-' : 'eb-') + k, word = back ? 'back' : 'top', line0 = { kind: 'outline', of: 'bevel', ...(back ? { id: 'back' } : {}) };
+                const setE = (patch) => set('body', { [keys.store]: { ...eb, ...patch } });
                 const strip = (text) => <Basis kind="assumed" text={text} />;
                 const narrow = made ? made.handles.filter((h) => h.width < h.asked - 0.05).length : 0;
                 const shallow = made ? made.handles.filter((h) => h.depth < h.askedDepth - 0.05).length : 0;
                 // the point of the inner line that is picked on the drawing
-                const picked = !!(sel && sel.of === 'bevel' && made), line = picked ? eb.line || drawnLine(design, made) : null, j = line && sel.kind === 'node' && sel.i < line.nodes.length ? sel.i : -1, node = j >= 0 ? line.nodes[j] : null;
-                const setNode = (fn) => change((d) => { const e = d.body.edgeBevel, l = e.line || line; return { ...d, body: { ...d.body, edgeBevel: { ...e, line: { ...l, nodes: l.nodes.map((q, k) => (k === j ? fn(q) : q)) } } } }; });
+                const picked = !!(sel && sel.of === 'bevel' && (sel.id === 'back') === back && made), line = picked ? eb.line || drawnLine(back ? asBack(design) : design, made) : null, j = line && sel.kind === 'node' && sel.i < line.nodes.length ? sel.i : -1, node = j >= 0 ? line.nodes[j] : null;
+                const setNode = (fn) => change((d) => { const e = d.body[keys.store], l = e.line || line; return { ...d, body: { ...d.body, [keys.store]: { ...e, line: { ...l, nodes: l.nodes.map((q, k) => (k === j ? fn(q) : q)) } } } }; });
                 const edgeAt = node ? distToPoly(node, g.outline) : null, off = node ? (node.seat ? 0 : edgeAt.d) : 0;
                 // a width typed for a point moves it straight in from the nearest place on the body's edge
                 const setOff = (v) => setNode((q) => { const { seat, ...rest } = q, at = distToPoly(q, g.outline); let nx = q.x - at.x, ny = q.y - at.y, l = Math.hypot(nx, ny); if (l < 0.2) { const a = g.outline[at.i], b = g.outline[(at.i + 1) % g.outline.length], m = Math.hypot(b.x - a.x, b.y - a.y) || 1; nx = -(b.y - a.y) / m; ny = (b.x - a.x) / m; l = 1; if (!pointInPoly({ x: at.x + nx, y: at.y + ny }, g.outline)) { nx = -nx; ny = -ny; } } const mid = line.symmetric && (j === 0 || j === line.nodes.length - 1); return v < 0.05 ? { ...rest, x: at.x, y: at.y, seat: true } : { ...rest, x: mid ? 0 : at.x + (nx / l) * v, y: at.y + (ny / l) * v }; });
-                const varied = !!eb.line || design.outline.nodes.some((q) => q.bw !== undefined || q.bd !== undefined), clear = (q) => { const { bw, bd: depthHere, ...rest } = q; return rest; };
+                const varied = !!eb.line || !back && design.outline.nodes.some((q) => q.bw !== undefined || q.bd !== undefined), clear = (q) => { const { bw, bd: depthHere, ...rest } = q; return rest; };
                 return (
-                  <Group id="cont-bevel" title="Bevel around the top edge" check={{ checked: eb.on, onChange: (v) => { setE({ on: v }); setSel(v ? { kind: 'outline', of: 'bevel' } : null); } }}>
-                {!eb.on && <Tip>Turn this on for a bevel carved around the top. Then drag the brown line on the drawing to set where it starts.</Tip>}
-                    {eb.on && !eb.line && <Row label="Width" htmlFor="eb-width"><Len id="eb-width" units={u} value={eb.width} min={0} max={150} onChange={(v) => setE({ width: v })} /></Row>}
-                    {eb.on && <Row label="Depth at the body edge" htmlFor="eb-drop"><Len id="eb-drop" units={u} value={eb.drop} min={0} max={design.body.thickness - 3} onChange={(v) => setE({ drop: v })} /></Row>}
-                    {eb.on && <Row label="How far the bevel is rolled" htmlFor="eb-roll"><Num id="eb-roll" value={Math.round((eb.roll || 0) * 100)} min={0} max={100} step={5} suffix="%" onChange={(v) => setE({ roll: v / 100 })} /></Row>}
-                    {eb.on && <div className="addrow"><button className={'btn small' + (picked ? ' on' : '')} data-k="bevel-line" onClick={() => setSel(picked ? null : { kind: 'outline', of: 'bevel' })}>{picked ? 'Done with the inner line' : 'Reshape the inner line'}</button>{varied && <button className="btn small" onClick={() => { change((d) => ({ ...d, outline: { ...d.outline, nodes: d.outline.nodes.map(clear) }, body: { ...d.body, edgeBevel: { ...d.body.edgeBevel, line: null } } })); setSel({ kind: 'outline', of: 'bevel' }); }}>One width all the way around</button>}</div>}
+                  <Group key={word} id={back ? 'cont-backbevel' : 'cont-bevel'} title={`Bevel around the ${word} edge`} check={{ checked: eb.on, onChange: (v) => { setE({ on: v }); setSel(v ? line0 : null); } }}>
+                {!eb.on && <Tip>Turn this on for a bevel carved around the {word}. Then drag the brown {back ? 'dashed ' : ''}line on the drawing to set where it starts.</Tip>}
+                    {eb.on && !eb.line && <Row label="Width" htmlFor={id('width')}><Len id={id('width')} units={u} value={eb.width} min={0} max={150} onChange={(v) => setE({ width: v })} /></Row>}
+                    {eb.on && <Row label="Depth at the body edge" htmlFor={id('drop')}><Len id={id('drop')} units={u} value={eb.drop} min={0} max={design.body.thickness - 3} onChange={(v) => setE({ drop: v })} /></Row>}
+                    {eb.on && <Row label="How far the bevel is rolled" htmlFor={id('roll')}><Num id={id('roll')} value={Math.round((eb.roll || 0) * 100)} min={0} max={100} step={5} suffix="%" onChange={(v) => setE({ roll: v / 100 })} /></Row>}
+                    {eb.on && <div className="addrow"><button className={'btn small' + (picked ? ' on' : '')} data-k={back ? 'backbevel-line' : 'bevel-line'} onClick={() => setSel(picked ? null : line0)}>{picked ? 'Done with the inner line' : 'Reshape the inner line'}</button>{varied && <button className="btn small" onClick={() => { change((d) => ({ ...d, outline: back ? d.outline : { ...d.outline, nodes: d.outline.nodes.map(clear) }, body: { ...d.body, [keys.store]: { ...d.body[keys.store], line: null } } })); setSel(line0); }}>One width all the way around</button>}</div>}
                     {node && (
-                      <div className="card sel" data-k="eb-point">
-                        <Row label="This point: in from the edge" htmlFor="eb-pt-w"><Len id="eb-pt-w" units={u} value={off} min={0} max={200} onChange={setOff} /></Row>
-                        <Row label="This point: depth at the edge" htmlFor="eb-pt-d"><Len id="eb-pt-d" units={u} value={node.bd !== undefined ? node.bd : eb.drop} min={0} max={design.body.thickness - 3} onChange={(v) => setNode((q) => ({ ...q, bd: v }))} /></Row>
+                      <div className="card sel" data-k={id('point')}>
+                        <Row label="This point: in from the edge" htmlFor={id('pt-w')}><Len id={id('pt-w')} units={u} value={off} min={0} max={200} onChange={setOff} /></Row>
+                        <Row label="This point: depth at the edge" htmlFor={id('pt-d')}><Len id={id('pt-d')} units={u} value={node.bd !== undefined ? node.bd : eb.drop} min={0} max={design.body.thickness - 3} onChange={(v) => setNode((q) => ({ ...q, bd: v }))} /></Row>
                         {node.bd !== undefined && <div className="addrow"><button className="btn small" onClick={() => setNode(clear)}>Use the general depth here</button></div>}
                       </div>
                     )}
-                    {eb.on && <Tip>Click the brown line to show its points. Drag them, or double-click the line to add one. Pick a point to give it its own depth here.</Tip>}
-                    {eb.on && <Tip><b>To make the bevel taper to nothing</b>, drag a point onto the body’s edge. <b>Rolled 0%</b> is a flat bevel; <b>100%</b> curves down from the top and steepens toward the edge.</Tip>}
+                    {eb.on && <Tip>Click the brown {back ? 'dashed ' : ''}line to show its points. Drag them, or double-click the line to add one. Pick a point to give it its own depth here.</Tip>}
+                    {eb.on && <Tip><b>To make the bevel taper to nothing</b>, drag a point onto the body’s edge. <b>Rolled 0%</b> is a flat bevel; <b>100%</b> curves down from the {word} and steepens toward the edge.</Tip>}
                     {eb.on && made && made.lost && <p className="note" style={{ color: 'var(--torch)' }}>The line you drew folds back on itself, so it cannot be used: the bevel shown is the even one. Undo, or move the points back into order.</p>}
                     {eb.on && narrow > 0 && <p className="note">At {narrow} {narrow === 1 ? 'point' : 'points'} the bevel is held narrower than asked, because the body has no room for more there (a horn tip, a corner or a tight curve).</p>}
                     {eb.on && shallow > 0 && <p className="note">At {shallow} {shallow === 1 ? 'point' : 'points'} the depth is held to three times the width there, so the bevel is never steeper than that.</p>}
                     {eb.on && made && made.crosses && <p className="note" style={{ color: 'var(--torch)' }}>The inner line crosses itself. Make the bevel narrower where the outline turns tightly; it cannot be cut as drawn.</p>}
-                    {eb.on && <Row label=""><Check checked={!!eb.purfling} onChange={(v) => setE({ purfling: v })}>Purfling channel along the inner line</Check></Row>}
-                    {eb.on && eb.purfling && <Row label="Purfling width" htmlFor="pf-w" basis={strip('Measure the thickness of your purfling strip.')}><Len id="pf-w" units={u} value={eb.purflingWidth} min={0.3} max={10} onChange={(v) => setE({ purflingWidth: v })} /></Row>}
-                    {eb.on && eb.purfling && <Row label="Purfling depth" htmlFor="pf-d" basis={strip('Measure the height of your purfling strip.')}><Len id="pf-d" units={u} value={eb.purflingDepth} min={0.3} max={design.body.thickness - 3} onChange={(v) => setE({ purflingDepth: v })} /></Row>}
-                    {eb.on && eb.purfling && <Tip>Cut this groove from the CNC vectors. It runs just inside the bevel’s inner line, all the way around.</Tip>}
-                    {eb.on && eb.purfling && <p className="note">The purfling channel is not in the saved 3D model.</p>}
-                    {eb.on && <Tip>Carve this by hand, or cut it from the 3D model: the routing templates leave it out. It takes the place of the binding channel, so turn it off if you want binding.</Tip>}
+                    {!back && eb.on && <Row label=""><Check checked={!!eb.purfling} onChange={(v) => setE({ purfling: v })}>Purfling channel along the inner line</Check></Row>}
+                    {!back && eb.on && eb.purfling && <Row label="Purfling width" htmlFor="pf-w" basis={strip('Measure the thickness of your purfling strip.')}><Len id="pf-w" units={u} value={eb.purflingWidth} min={0.3} max={10} onChange={(v) => setE({ purflingWidth: v })} /></Row>}
+                    {!back && eb.on && eb.purfling && <Row label="Purfling depth" htmlFor="pf-d" basis={strip('Measure the height of your purfling strip.')}><Len id="pf-d" units={u} value={eb.purflingDepth} min={0.3} max={design.body.thickness - 3} onChange={(v) => setE({ purflingDepth: v })} /></Row>}
+                    {!back && eb.on && eb.purfling && <Tip>Cut this groove from the CNC vectors. It runs just inside the bevel’s inner line, all the way around.</Tip>}
+                    {!back && eb.on && eb.purfling && <p className="note">The purfling channel is not in the saved 3D model.</p>}
+                    {eb.on && <Tip>Carve this by hand, or cut it from the 3D model: the routing templates leave it out.{back ? '' : ' It takes the place of the binding channel, so turn it off if you want binding.'}</Tip>}
                   </Group>
                 );
-              })()}
+              })}
               <BevelSections design={design} g={g} sel={sel} setSel={setSel} change={change} />
             </>
           );
@@ -611,6 +614,7 @@ export default function Panels({ step, tab, go, onSaveCnc, design, g, sel, setSe
                 return <Tip>Put the middle blue square on the body’s edge. Drag the end square to lengthen or turn the cut, and the side square to widen it.{made && (b.blend || 0) > made.blend + 1e-6 ? <> The blend is held to {fmtWithUnit(made.blend, u)}, the most this cut takes.</> : null}{made && made.blend > 0 ? ' Judge the rim by the saved 3D model: the 3D view shows it only closely.' : ''}</Tip>;
               })()}
               </Group>
+              <HeelPanel design={design} g={g} sel={sel} setSel={setSel} change={change} />
               {(a.on || b.on) && <p className="note pad">Contours are carved by hand. The templates carry the guide lines and the depths to work to.</p>}
             </>
           );

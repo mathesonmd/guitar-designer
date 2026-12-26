@@ -66,6 +66,15 @@ export function buildCncVectors(design, g, { units = 'mm' } = {}) {
       const name = `TOP_BEVEL_SECTION_${i + 1}_AREA_UP_TO_${sized(e.deepest, units)}_DEEP_AT_THE_BODY_EDGE`;
       for (const p of e.area) poly(layer(name, `Bevel section, ${e.name}${e.twin ? ' (other side)' : ''}`, e.deepest, 'the part of the top this section covers, from its inner line out to the body outline, where it is that deep at its deepest; a guide for 3D work, not a pocket'), p);
     });
+    // the same from the back: the bevel around its edge, its sections, and the contour of the neck heel
+    if (flip && g.backEdge) {
+      const name = `BACK_EDGE_BEVEL_INNER_LINE_UP_TO_${sized(g.backEdge.deepest, units)}_DEEP_AT_THE_BODY_EDGE`;
+      poly(layer(name, 'Bevel around the back edge, inner line', g.backEdge.deepest, 'the bevel runs from this line, at the back face, to the body outline, where it is that deep at its deepest; a guide for 3D work, not a pocket'), g.backEdge.innerPoly);
+    }
+    if (flip) { let k = 0; for (const e of g.backParts.filter((q) => q.deepest > 0 && q.area.length)) {
+      const heel = e.heel, name = `BACK_${heel ? 'NECK_HEEL_CONTOUR' : `BEVEL_SECTION_${++k}`}_AREA_UP_TO_${sized(e.deepest, units)}_DEEP_AT_THE_BODY_EDGE`;
+      for (const p of e.area) poly(layer(name, heel ? 'Contour of the neck heel' : `Bevel section, ${e.name}${e.twin ? ' (other side)' : ''}`, e.deepest, 'the part of the back this covers, from its inner line out to the body outline, where it is that deep at its deepest; a guide for 3D work, not a pocket'), p);
+    } }
     if (!flip && g.purfling) {
       const name = `TOP_PURFLING_CHANNEL_${sized(g.purfling.width, units)}_WIDE_${sized(g.purfling.depth, units)}_DEEP`;
       for (const p of [...g.purfling.outer, ...g.purfling.inner]) poly(layer(name, 'Purfling channel, both edges', g.purfling.depth, `the channel is the ${both(g.purfling.width)} between these two lines`), p);
@@ -87,7 +96,7 @@ export function buildCncVectors(design, g, { units = 'mm' } = {}) {
     for (const h of g.holes) {
       const dia = `${sized(h.d, units)}_HOLE`;
       if (h.side === 'through') circle(layer(`THROUGH_${word(h.label)}_${dia}`, h.label, T, `${both(h.d)} across, right through; in both files, drill from one side only`), h);
-      else if (h.side === side && h.depth > 0) circle(layer(`${SIDE}_${word(h.label)}_${dia}_${sized(h.depth, units)}_DEEP`, h.label, h.depth, `${both(h.d)} across`), h);
+      else if (h.side === side && h.depth > 0) circle(layer(`${SIDE}_${word(h.label)}_${dia}_${sized(h.depth, units)}_DEEP`, h.label, h.depth, h.kind === 'washer' ? `${both(h.d)} across, flat bottom; measured from the back face before any contour is carved` : `${both(h.d)} across`), h);
       else if (h.side === side) circle(layer(`${SIDE}_${word(h.label)}_${dia}_DEPTH_TO_SUIT`, h.label, null, `${both(h.d)} across; ${NO_DEPTH_NOTE}`), h);
     }
     return { side, name: flip ? 'Back of the body (mirrored)' : 'Top of the body', layers: [...layers.values()], paths };

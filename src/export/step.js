@@ -10,7 +10,7 @@ import { expandOutline, segmentsOf } from '../core/path.js';
 import { fitArcs } from '../core/arcfit.js';
 import { signedArea, centroid, bboxOfMany } from '../core/poly.js';
 import { EdgeIndex } from '../core/edgeindex.js';
-import { bevelPlane, bellyDish, bevelsOf, buildLayers } from '../model/solid.js';
+import { bevelPlane, bellyDish, bevelsOf, backBevelsOf, buildLayers } from '../model/solid.js';
 import { edgeRounds } from '../model/design.js';
 import { HOLE_DEPTH_GROUPS } from '../data/bridges.js';
 
@@ -246,7 +246,7 @@ export function buildBodySolid(rc, oc, design, g, opts = {}) {
   if (why && why.final) throw why;
   // Another way of building it, tried only when the one before came out wrong: with a rolled bevel, in flat strips; and
   // with the engine told that surfaces a ten-thousandth of a millimeter apart are touching.
-  const bevels = bevelsOf(g), rolled = bevels.some((e) => e.rolled), others = [...(rolled ? [{ smoothBevel: false }] : []), ...(bevels.length || first ? [{ fuzz: 1e-4 }, { fuzz: 1e-3 }] : []), ...(rolled ? [{ smoothBevel: false, fuzz: 1e-4 }] : [])];
+  const bevels = [...bevelsOf(g), ...backBevelsOf(g)], rolled = bevels.some((e) => e.rolled), others = [...(rolled ? [{ smoothBevel: false }] : []), ...(bevels.length || first ? [{ fuzz: 1e-4 }, { fuzz: 1e-3 }] : []), ...(rolled ? [{ smoothBevel: false, fuzz: 1e-4 }] : [])];
   if (expectVolume > 0 || rolled) for (const way of others) {
     let next = null;
     try { next = buildOnce(rc, oc, design, g, { ...opts, ...way }); } catch (err) { if (!why) why = err; }
@@ -318,11 +318,11 @@ function buildOnce(rc, oc, design, g, { roundovers = true, pockets = true, smoot
   // each other; and with the pockets already in, the engine has handed the body back with a bevel missing and no error.)
   // A section can be too small for the whole body's volume to show that it went wrong, so what each cut takes off is
   // compared with what it takes off the sliced solid.
-  const bevels = bevelsOf(g);
+  const onTop = bevelsOf(g), onBack = backBevelsOf(g), bevels = [...onTop, ...onBack];
   let strips = !smoothBevel && bevels.some((e) => e.rolled);
   if (bevels.length) {
-    const bare = { ...g, cuts: [], holes: [], purfling: null, binding: null, bevelEdge: null, bevelParts: [] }, flat = { ...design, contours: { arm: {}, belly: {} }, body: { ...design.body, roundTopOn: roundovers && design.body.roundTopOn, roundBackOn: false } };
-    const sliced = (k) => buildLayers(flat, { ...bare, bevelParts: bevels.slice(0, k) }).volume;
+    const bare = { ...g, cuts: [], holes: [], purfling: null, binding: null, bevelEdge: null, bevelParts: [], backEdge: null, backParts: [] }, flat = { ...design, contours: { arm: {}, belly: {} }, body: { ...design.body, roundTopOn: roundovers && design.body.roundTopOn, roundBackOn: onBack.length > 0 && roundovers && design.body.roundBackOn } };
+    const sliced = (k) => buildLayers(flat, { ...bare, bevelParts: onTop.slice(0, k), backParts: onBack.slice(0, Math.max(0, k - onTop.length)) }).volume;
     let before = sliced(0);
     bevels.forEach((e, k) => {
       const was = rc.measureVolume(body), after = sliced(k + 1), due = before - after;
@@ -331,7 +331,7 @@ function buildOnce(rc, oc, design, g, { roundovers = true, pockets = true, smoot
       // without it: a T-style with its bevel line drawn, December 2026); then a rolled one in flat strips.
       for (const [f, smooth, pieces] of [[fuzz, smoothBevel, 1], [1e-4, smoothBevel, 1], [1e-3, smoothBevel, 1], [0, smoothBevel, 3], [0, smoothBevel, 14], [1e-4, smoothBevel, 14], ...(e.rolled && smoothBevel ? [[0, false, 1], [1e-4, false, 1], [0, false, 3]] : [])]) {
         try {
-          const tried = edgeBevelTools(rc, oc, g, T, e, smooth, pieces).reduce((sofar, t) => {
+          const tried = edgeBevelTools(rc, oc, g, T, e, smooth, pieces).map((t) => (k < onTop.length ? t : t.mirror('XY', [0, 0, T / 2]))).reduce((sofar, t) => {
             const had = rc.measureVolume(sofar); // (a piece that comes out impossible is cut again with a little more give)
             for (const give of pieces > 1 ? [f, f + 1e-4, f + 1e-3] : [f]) { const r = cutAll(rc, oc, sofar, [t], give), off = had - rc.measureVolume(r); if (pieces === 1 || (off > -1 && off < due + 60)) return r; }
             throw new Error('piece');
@@ -339,7 +339,7 @@ function buildOnce(rc, oc, design, g, { roundovers = true, pockets = true, smoot
           if (Math.abs(gone - due) <= Math.max(60, 0.02 * due)) { next = tried; if (!smooth) strips = true; break; }
         } catch (err) { if (err.message !== 'piece') why = err; if (e.crosses) break; }
       }
-      if (!next) throw Object.assign(why || new Error(`${e.id ? `The bevel section “${e.name}”` : 'The bevel around the top edge'} did not come out right in the 3D model, so it was not saved. Make it a little narrower or shallower, or reshape its line, then try again.`), { final: true }); // (every way of cutting it has been tried)
+      if (!next) throw Object.assign(why || new Error(`${e.id ? `The bevel section “${e.name}”` : `The bevel around the ${k < onTop.length ? 'top' : 'back'} edge`} did not come out right in the 3D model, so it was not saved. Make it a little narrower or shallower, or reshape its line, then try again.`), { final: true }); // (every way of cutting it has been tried)
       body = next; before = after;
     });
   }

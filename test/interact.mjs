@@ -38,7 +38,8 @@ async function step(name, fn) {
   }
 }
 const settle = (ms = 900) => page.waitForTimeout(ms);
-const state = async () => { await settle(800); return page.evaluate(() => JSON.parse(localStorage.getItem('bcs.gd.design'))); };
+// (the wait runs in the page, so that on a busy machine it starts only once the change itself has been worked out)
+const state = async () => { await page.evaluate(() => new Promise((r) => setTimeout(r, 800))); return page.evaluate(() => JSON.parse(localStorage.getItem('bcs.gd.design'))); };
 const view = () => page.evaluate(() => {
   const svg = document.querySelector('.stage svg.draw');
   const m = svg.querySelector('g').getAttribute('transform').match(/translate\(([-\d.e]+) ([-\d.e]+)\) scale\(([-\d.e]+)/);
@@ -1659,6 +1660,45 @@ await step('bevel sections: a cutaway deeper than the rest, its ends and width d
   await tab('3D'); await settle(1800); await page.locator('.viewopts label.check input').first().uncheck().catch(() => {}); await settle(500); await page.screenshot({ path: path.join(out, 'section-3d.png') });
   await openCnc(); const dlg = page.locator('.dialog[aria-label="Files for CNC and 3D models"]'), words = await dlg.evaluate((e) => e.textContent);
   assert(/Treble cutaway: a bevel cut of its own/.test(words) && /Bevel section: the bevel changes to/.test(words), 'the save dialog names both');
+  await page.keyboard.press('Escape'); await tab('Drawing');
+});
+
+await step('the back edge: a bevel of its own with its own line, and a section on the back, drawn dashed', async () => {
+  await tab('Drawing'); await openSec('body'); const S = async () => (await state()).body.bevelSections || [], before = (await state()).body.edgeBevel, had = (await S()).length;
+  await page.locator('[data-grp="cont-backbevel"] input[type="checkbox"]').first().check(); await setField('#bb-width', '13 mm'); await setField('#bb-drop', '5 mm');
+  let b = (await state()).body; near(b.backBevel.width, 13, 1e-6, 'width on the back'); near(b.backBevel.drop, 5, 1e-6, 'depth on the back'); assert(JSON.stringify(b.edgeBevel) === JSON.stringify(before), 'the top keeps its own');
+  assert(await page.locator('.stage [data-k="backline"]').count() >= 1, 'its line is drawn, dashed');
+  if (!(await page.locator('.stage [data-k="node"]').count())) await page.click('[data-k="backbevel-line"]'); await settle(300); const dots = page.locator('.stage [data-k="node"]'), boxes = await dots.evaluateAll((all) => all.map((e) => { const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }));
+  assert(boxes.length > 6, 'its points show'); const low = boxes.reduce((a, q) => (q.y > a.y ? q : a)), v = await view();
+  assert(await page.locator('.stage [data-k="overneck"]').count() === 1, 'its line shows over the neck');
+  await page.keyboard.down('Alt'); await page.mouse.move(low.x, low.y); await page.mouse.down(); for (let k = 1; k <= 5; k++) await page.mouse.move(low.x, low.y - (6 * v.s * k) / 5); await page.mouse.up(); await page.keyboard.up('Alt'); await settle(300);
+  b = (await state()).body; assert(b.backBevel.line && !b.edgeBevel.line, 'a point of the back line was dragged, and only the back has a drawn line');
+  await page.screenshot({ path: path.join(out, 'back-line.png') });
+  await addFrom('cont-sections', '[data-k="bsec-back-bass"]'); const s = (await S()).at(-1); assert((await S()).length === had + 1 && s.side === 'back', 'a section on the back');
+  assert(await page.locator('.stage [data-side="back"]').count() >= 1, 'and it is drawn');
+  await tab('3D'); await settle(1500); await page.click('.viewopts button:has-text("Back")'); await settle(600); await page.screenshot({ path: path.join(out, 'back-3d.png') });
+  await openCnc(); const words = await page.locator('.dialog[aria-label="Files for CNC and 3D models"]').evaluate((e) => e.textContent); assert(/back edge/i.test(words), 'the save dialog names the back bevel');
+  await page.keyboard.press('Escape'); await tab('Drawing');
+});
+
+await step('the neck heel: carved into the back, its line reshaped, and the screws’ washers at their own heights', async () => {
+  await tab('Drawing'); await openSec('body'); const heel = async () => (await state()).body.bevelSections.find((s) => s.heel);
+  await page.locator('[data-grp="cont-heel"] input[type="checkbox"]').first().check(); await setField('#heel-d', '10 mm'); near((await heel()).drop, 10, 1e-6, 'its depth');
+  if (!(await page.locator('.stage [data-k="node"]').count())) await page.click('[data-k="heel-reshape"]'); await settle(300);
+  let h = await heel(); const i = 1, was = { ...h.line.nodes[i] }; await page.screenshot({ path: path.join(out, 'heel-line.png') });
+  await dragWorld(was, { x: was.x + 4, y: was.y - 7 }, { alt: true }); h = await heel(); near(h.line.nodes[i].y, was.y - 7, 0.6, 'a point of the heel’s line was dragged');
+  await page.locator('[data-grp="cont-washers"] input[type="checkbox"]').first().check(); await settle(300);
+  assert(await page.locator('[data-card="washer"]').count() === 4 && await page.locator('.stage [data-k="nscrew"]').count() === 4, 'four washers');
+  const depths = await page.locator('[data-card="washer"] .head .s').allTextContents(); assert(new Set(depths).size > 1, `at different heights: ${depths}`);
+  const c = await page.locator('.stage [data-k="nscrew"]').nth(1).boundingBox(), x = c.x + c.width / 2, y = c.y + c.height / 2, v = await view();
+  await page.keyboard.down('Alt'); await page.mouse.move(x, y); await page.mouse.down(); for (let k = 1; k <= 5; k++) await page.mouse.move(x - (4 * v.s * k) / 5, y); await page.mouse.up(); await page.keyboard.up('Alt'); await settle(300);
+  near((await state()).neck.washers.spots[1].x, -4, 0.8, 'a washer dragged 4 mm toward the centerline'); assert(await page.locator('#ws-x').count() === 1, 'and its card opened');
+  await setField('#ws-len', '60 mm'); await settle(400); near((await state()).neck.washers.len, 60, 1e-6, 'the screw’s length');
+  await page.screenshot({ path: path.join(out, 'heel-washers.png') });
+  await page.click('[data-k="ws-home"]'); assert((await state()).neck.washers.spots.every((q) => !q.x && !q.y), 'back to the plate’s pattern');
+  await setField('#ws-len', '35 mm');
+  await tab('3D'); await settle(1500); await page.click('.viewopts button:has-text("Back")'); await settle(600); await page.screenshot({ path: path.join(out, 'heel-3d.png') });
+  await openCnc(); const words = await page.locator('.dialog[aria-label="Files for CNC and 3D models"]').evaluate((e) => e.textContent); assert(/heel/i.test(words) && /washer/i.test(words), 'the save dialog names the heel and the recesses');
   await page.keyboard.press('Escape'); await tab('Drawing');
 });
 

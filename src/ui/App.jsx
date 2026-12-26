@@ -15,6 +15,7 @@ import { NECK_PRESETS, NECK_LABELS } from '../data/necks.js';
 import { PICKUPS } from '../data/pickups.js';
 import { BRIDGES } from '../data/bridges.js';
 import { WOODS, BEVEL_SECTION_START } from '../data/parts.js';
+import { WASHERS, HEEL_START } from '../data/washers.js';
 import { SOURCES, BASIS_LABEL } from '../data/sources.js';
 import { SETUP_START, SADDLE_HEIGHTS } from '../data/setup.js';
 import { NUT_THICKNESS_START, TUNER_START, NECK_PROFILES, NECK_PROFILE_BASIS } from '../data/neckprofiles.js';
@@ -129,7 +130,7 @@ export default function App({ keep, setMode, onAlone }) {
       const g3 = derive(design, { tol: 0.1 });
       let solid = null, findings = [];
       try { solid = buildLayers(design, g3); } catch (e) { solid = null; }
-      try { findings = runChecks(design, derive(design, { tol: 0.03 }), solid); } catch (e) { findings = [{ level: 'warn', title: 'Checks could not run on this shape', detail: 'The outline may cross itself. Undo the last change or straighten the outline.' }]; }
+      try { findings = runChecks(design, g, solid); } catch (e) { findings = [{ level: 'warn', title: 'Checks could not run on this shape', detail: 'The outline may cross itself. Undo the last change or straighten the outline.' }]; }
       setSlow({ solid, g3, findings, of: design });
     }, 220);
     return () => clearTimeout(t);
@@ -208,7 +209,7 @@ export default function App({ keep, setMode, onAlone }) {
     toast('Tracing the black line…'); await new Promise((r) => setTimeout(r, 30));
     let t = null; try { t = await tracePhoto(gh); } catch (e) { t = null; }
     if (!t) { toast('No closed black line was found. Go over the outline with a black marker so it joins up all the way round, then photograph it again in even light.', 9000); return; }
-    change((d) => ({ ...d, outline: seatOnPocket({ symmetric: false, nodes: t.nodes }, d.neck), body: { ...d.body, edgeBevel: { ...d.body.edgeBevel, line: null } } }));
+    change((d) => ({ ...d, outline: seatOnPocket({ symmetric: false, nodes: t.nodes }, d.neck), body: { ...d.body, edgeBevel: { ...d.body.edgeBevel, line: null }, backBevel: { ...d.body.backBevel, line: null } } }));
     setSel({ kind: 'outline' });
     toast(`Your line is now the body outline, with ${t.nodes.length} points to adjust.${t.gap ? ' Small breaks in the line were joined: check them.' : ''} Undo brings the old one back.`, 8000);
   };
@@ -222,7 +223,7 @@ export default function App({ keep, setMode, onAlone }) {
     const big = closed.reduce((a, b) => (Math.abs(signedArea(b)) > Math.abs(signedArea(a)) ? b : a));
     const nodes = fitClosed(signedArea(big) < 0 ? big.slice().reverse() : big, 0.35);
     if (nodes.length < 3) { toast('That outline could not be converted.'); return; }
-    change((d) => ({ ...d, outline: { symmetric: false, nodes }, body: { ...d.body, edgeBevel: { ...d.body.edgeBevel, line: null } } }));
+    change((d) => ({ ...d, outline: { symmetric: false, nodes }, body: { ...d.body, edgeBevel: { ...d.body.edgeBevel, line: null }, backBevel: { ...d.body.backBevel, line: null } } }));
     setSel({ kind: 'outline' });
     toast(`Outline replaced with ${nodes.length} editable points. Undo brings the old one back.`);
   };
@@ -271,6 +272,7 @@ export default function App({ keep, setMode, onAlone }) {
     else if (ref2 && design.cavities.some((p) => p.id === ref2)) setSel({ kind: 'cavity', id: ref2 });
     else if (ref2 && design.plates.some((p) => p.id === ref2)) setSel({ kind: 'plate', id: ref2 });
     else if (ref2 && design.channels.some((p) => p.id === ref2)) setSel({ kind: 'channel', id: ref2 });
+    else if (ref2 === 'washers' && f.at) setSel({ kind: 'nscrew', i: f.at.i });
     if (f.at) setViewCmd({ type: 'focus', at: f.at, n: Date.now() });
   };
 
@@ -349,7 +351,7 @@ export default function App({ keep, setMode, onAlone }) {
               const xs = nodes.map((n) => n.x), ys = nodes.map((n) => n.y);
               const x0 = Math.min(...xs) - 12, x1 = Math.max(...xs) + 12, y0 = Math.min(...ys) - 12, y1 = Math.max(...ys) + 12;
               return (
-                <button key={key} className="starter" onClick={() => { change((d) => ({ ...d, outline: seatOnPocket(JSON.parse(JSON.stringify(s.outline)), d.neck), body: { ...d.body, bevelSections: [], edgeBevel: { ...d.body.edgeBevel, line: null } } })); setDialog(null); setSel({ kind: 'outline' }); setViewCmd({ type: 'fit', n: Date.now() }); }}>
+                <button key={key} className="starter" onClick={() => { change((d) => ({ ...d, outline: seatOnPocket(JSON.parse(JSON.stringify(s.outline)), d.neck), body: { ...d.body, bevelSections: [], edgeBevel: { ...d.body.edgeBevel, line: null }, backBevel: { ...d.body.backBevel, line: null } } })); setDialog(null); setSel({ kind: 'outline' }); setViewCmd({ type: 'fit', n: Date.now() }); }}>
                   <svg viewBox={`${x0} ${-y1} ${x1 - x0} ${y1 - y0}`} aria-hidden="true"><g transform="scale(1,-1)"><path d={nodesToSvgPath(nodes, true)} fill="var(--anvil)" stroke="var(--bone)" strokeWidth="2" vectorEffect="non-scaling-stroke" /></g></svg>
                   <b>{s.label}</b><span>{s.note}</span>
                 </button>
@@ -417,6 +419,8 @@ function SourcesDialog({ design, onClose }) {
       <h4>Headstock, volute, contours and channels</h4>
       <p>{key('assumed')} Until the guitar has a fretboard, the nut is {fmtWithUnit(NUT_THICKNESS_START, u)} thick, the Black Chapel Fretboard Designer’s own starting value. The neck stays level under it. Measure your nut.</p>
       <p>{key('assumed')} The headstock outlines and the starting pickguards are original shapes drawn for this app by eye, not copied from any maker. A bevel section starts {fmtWithUnit(BEVEL_SECTION_START.width, u)} wide and {fmtWithUnit(BEVEL_SECTION_START.drop, u)} deep, coming in over {fmtWithUnit(BEVEL_SECTION_START.taper, u)} at each end. The headstock’s angle, thickness and transition, the volute, the fullness of the neck’s back, the blend into the heel, the body’s contours, and the binding and purfling channels all begin at starting values with no published source. No truss rod size is built in, because rods differ by maker.</p>
+      <p>The recesses for neck screw washers: {Object.values(WASHERS).map((w) => <React.Fragment key={w.label}>{key(w.basis)} {w.label}: {fmtWithUnit(w.d, u)} across, {fmtWithUnit(w.depth, u)} deep. {w.note} {w.source && src(w.source)} </React.Fragment>)}</p>
+      <p>{key('assumed')} The neck heel’s contour starts {fmtWithUnit(HEEL_START.drop, u)} deep at the edge and reaches about {fmtWithUnit(HEEL_START.reach, u)} in from the end of the body, shaped by eye. How far a screw may go into the neck is the pocket’s depth plus the heel’s height above the body.</p>
       <p>Guitar makers register many headstock outlines as trademarks. Fender and Telecaster are trademarks of their owner. This app is not connected with any of the makers it names.</p>
       <h4>Fretboard</h4>
       <p>{key('assumed')} The fretboard, its files and every starting value in it are the Black Chapel Fretboard Designer’s own: margins, slot width, inlay sizes, nut and thickness. Measure your fret wire, your binding and your inlays. {src('fretboardDesigner')}</p>

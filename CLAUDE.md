@@ -25,9 +25,9 @@ from what this app produces, so these rules carry more weight than speed.
 
 ## Before saying a change is done
 
-    npm test                  # 266 geometry and export tests (many of them build a CAD solid)
+    npm test                  # 278 geometry and export tests (many of them build a CAD solid)
     npm run build
-    node test/interact.mjs    # 58 click-through steps in headless Chromium
+    node test/interact.mjs    # 60 click-through steps in headless Chromium
     node test/viewer.mjs      # 25 checks of the claude.ai artifact build
 
 All must pass. Add a test for every new behavior and for every bug fixed. The two browser scripts need
@@ -91,7 +91,7 @@ confirmed. If the `gmsh` Python package is installed it also opens the STEP file
   sections that pair up point for point; both solids join matching points with straight lines, so they
   agree to about 0.002%. The owner's first sample had a wavy inner line: the line must be a smooth curve
   through the moved points (never the outline's own handles carried across), and widths must blend
-  smoothly between points. `test/step.test.mjs` checks for kinks and for wobble.
+  smoothly between points. `test/stepbevel.test.mjs` checks for kinks and for wobble.
 - Never save a CAD solid unchecked. `buildBodySolid` takes `expectVolume` (the sliced solid's volume for
   the same body) and refuses, or falls back, when they disagree. OpenCascade has silently returned wrong
   solids three times so far: overlapping pocket cutters, a purfling channel on the bevel's crease, and a
@@ -246,6 +246,11 @@ confirmed. If the `gmsh` Python package is installed it also opens the STEP file
   the bridge and pickups ... a grid in the background that you can snap those points to, or just some way to be able to design more
   cleanly ... I love the Bezier curves, but they need some way to also snap and clean them up": `src/model/snap.js`; README
   "Drawing cleanly". A new editor of points uses it. Clicking a side of a line already being edited picks that side.
+- The back and the heel (26 December 2026), in his words: "let's add the same options for the back. Also we need to start adding a way
+  to curve the area where the heel of the neck meets the body. Most custom guitars shape this and add holes for screws and inset
+  countersunk washers that may be at different heights to account for the contour and make a smooth transition. This makes reaching the
+  highest frets more comfortable." The back runs through the top's own code (`backside.js`): fix a bevel once, in `edgebevel.js` or
+  `bevelsections.js`, never in a copy. The heel is a back section with a drawn line (`heel.js`); washers in `data/washers.js`. README has each.
 - Look at the neck before sending him any change: the "Back of headstock" view in the app, and a shaded
   rendering of the saved STL itself (he judges the STL in a shiny viewer, where seams show that the app's
   picture hides). The first headstock was sent checked by numbers only.
@@ -357,7 +362,10 @@ of it, and tracing the black line.
 **Also built, 26 December 2026 (second round):** bevel sections, blended or separate, with one-click starts for the cutaways; points
 that line up or settle on a grid, and sides made straight, level or upright.
 
-**Not built:** bevel sections on the back of the body, rounding a corner to a radius, tracing anything but the body from a photo, correcting a lens's bending; drafting curves in the 3D volute view and the truss rod view, a side view drawn over a U ridge; the Neck Angle Calculator's own page
+**Also built, 26 December 2026 (third round):** the bevel and its sections on the back edge; a contoured neck heel; neck screws with
+countersunk washers, each recessed to its own depth below the contour.
+
+**Not built:** neck screws tilted to the heel's slope, a contoured heel on the neck itself, a purfling channel on the back, rounding a corner to a radius, tracing anything but the body from a photo, correcting a lens's bending; drafting curves in the 3D volute view and the truss rod view, a side view drawn over a U ridge; the Neck Angle Calculator's own page
 and templates, other numbers of strings on a guitar, side dots on the guitar's drawing, the fretboard's radius in the 3D picture, a carved top's
 rise in the bridge height check, bass strings, necks and bridges, EverTune T and G,
 Bigsby, Mustang and Toronado bridges, a tremolo's claw screws, set necks and angled pockets, fanned frets, left-handed bodies,
@@ -387,8 +395,11 @@ the saddle heights; LuthierXpert itself was never run (its website was read); th
 cloud session, not by the owner), but no toolpath or G-code has been made from one.
 
 **Waiting on the owner:**
+- The back and the heel (26 December 2026): whether the starting heel looks like the ones he builds (12 mm deep, 60% rolled and
+  58 mm long to start, all assumed); which washers he uses (StewMac's 5/8 in recess to start) and his screw lengths; whether flat
+  recesses suit him or he tilts them to the contour; whether the new layer names on the back file suit him.
 - Bevel sections (26 December 2026): whether blended and separate cuts cover his cutaways; his usual width and depth there (26 mm,
-  14 mm and 30 mm run-in to start, assumed); whether he carves the back of the cutaways too; whether the guide layer suits him.
+  14 mm and 30 mm run-in to start, assumed); whether the guide layer suits him.
 - Snapping (26 December 2026): whether lining up should be on to start, and the grid off; the spacing he reaches for.
 - Room for the nut (26 December 2026): whether the bend, the volute under it and the first tuner sit right now that they are
   measured from where the headstock begins; the thickness of his nuts.

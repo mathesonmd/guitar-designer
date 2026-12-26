@@ -175,7 +175,7 @@ export function buildBevelParts(design, outline, tol = 0.02) {
     const byLine = line ? make(design, { width: 0, drop, roll: sec.roll, line, apart: true }, [], outline, tol) : null, good = byLine && !byLine.lost;
     const made = good ? byLine : make(design, { width: 0, drop: 0, roll: sec.roll, line: null, apart: true }, [st], outline, tol);
     if (good) made.views = [viewOf(made, { id: st.id, twin: st.twin }, made.outer.map((_, i) => made.widths[i] > 0))];
-    return { ...made, id: st.id, twin: st.twin, name: sec.name, drop: sec.drop, lost: !!st.line && !good };
+    return { ...made, id: st.id, twin: st.twin, name: sec.name, heel: !!sec.heel, drop: sec.drop, lost: !!st.line && !good };
   });
 }
 // A section as it lies on the drawing: the stretch of edge it covers, its inner line there, its ends, and its middle.
@@ -188,8 +188,17 @@ function viewOf(made, who, on) {
   return { ...who, line, edge, mid: { line: line[m], edge: edge[m] } };
 }
 
-// The surface itself: see the top of this file.
+// A bevel is worked out once for the same body, numbers and fineness, and kept for the next few changes: with bevels,
+// sections and a heel on both faces, working all of them out again at every step of a drag made the drawing lag.
+const KEPT = new Map(), KEEP = 60;
 function make(design, eb, sections, outline, tol) {
+  const sum = outline.reduce((v, p, i) => v + p.x * (1 + (i % 7)) + p.y * (1 + (i % 11)), 0);
+  const key = JSON.stringify([design.outline, design.body.thickness, eb, sections, tol, outline.length, sum]), had = KEPT.get(key), made = had || surface(design, eb, sections, outline, tol);
+  KEPT.delete(key); KEPT.set(key, made); if (KEPT.size > KEEP) KEPT.delete(KEPT.keys().next().value);
+  return { ...made };
+}
+// The surface itself: see the top of this file.
+function surface(design, eb, sections, outline, tol) {
   const T = design.body.thickness;
   // drawn as a line of its own (bevelline.js), or set by widths
   const drawn = eb.line ? fromLine(design, eb, outline, tol, sections) : null, lost = !!eb.line && !drawn;
@@ -259,6 +268,7 @@ function make(design, eb, sections, outline, tol) {
   const handles = drawn ? [] : outer.map((p, j) => ({ i: p.from, outer: { x: p.x, y: p.y }, inner: { x: inner[j].x, y: inner[j].y }, normal: normals[j], width: widths[j], asked: asked[j], depth: depths[j], askedDepth: askedDepth[j] })).filter((h) => h.i >= 0);
   const deepest = Math.max(0, ...depths);
   const out = {
+    cached: new Map(), // (its shapes at even depths, kept by bevelDepthAt in backside.js)
     width: eb.width, drop: eb.drop, roll: eb.roll, rolled, strips, outer, inner, sections: levels, widths, depths, asked, askedDepth,
     shapeAt, innerPoly, crosses, handles, deepest, drawn: !!drawn, lost, samples, starts,
     lowest: Math.min(T, ...height[strips]), // the lowest the surface gets, out at the last section

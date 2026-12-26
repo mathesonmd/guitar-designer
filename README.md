@@ -184,6 +184,22 @@ Body contours, the same in both solids:
 - **Bevels in the CAD solid are cut first and one at a time**, each compared with what it takes off the sliced solid. When the
   engine returns a wrong one (often the body handed back uncut, with no error), that one cut is tried again: with a little give,
   in pieces, then in flat strips. If none is right the save is refused and the section is named.
+- **The back edge** (`src/model/backside.js`, `body.backBevel`, sections with `side: 'back'`; asked for 26 December 2026: "let's
+  add the same options for the back"). `asBack` hands the top's own bevel code a design whose top is this body's back, so a bevel
+  there is the same shape by construction; `solid.js` and `step.js` then turn it over. In the design it is `backBevel`, worked out
+  it is `g.backEdge` and `g.backParts`. `g.backAt(x, y)` is how much wood is gone from the back at a place (bevels, heel, belly cut).
+  On the drawing everything on the back is dashed, and the neck fades while a line on the back is in hand. Guide layers in the back
+  vector file: `BACK_EDGE_BEVEL_INNER_LINE_UP_TO_<depth>`, `BACK_BEVEL_SECTION_<n>_AREA_UP_TO_<depth>_DEEP_AT_THE_BODY_EDGE`.
+- **Neck heel contour** (`src/model/heel.js`, `src/ui/HeelPanel.jsx`; asked for the same day). A back section marked `heel: true`,
+  always a cut of its own with a drawn line, which starts in the treble cutaway, goes round the heel's corner and ends at the bass
+  side of the body's end. Its starting depth, roll and reach (`HEEL_START`) are assumed. Guide layer
+  `BACK_NECK_HEEL_CONTOUR_AREA_UP_TO_<depth>`. It shapes the body only: the neck keeps its square heel in the pocket.
+- **Neck screws with washers** (`src/data/washers.js`, `design.neck.washers`). A countersunk washer under each screw in place of a
+  neck plate. Each recess is a flat floor one washer deep below the lowest wood round its rim, so no part of a washer stands
+  proud of the contour, and its depth is measured from the flat back face. Screws can be moved off the plate's pattern. Checks:
+  a washer off the neck or near the body's edge, thin wood under one, two that overlap, and a screw that reaches the fretboard or
+  hardly reaches the neck (once its length is typed). Holes `BACK_NECK_SCREW_WASHER_RECESS_<d>_HOLE_<depth>_DEEP`. The screws run
+  square to the back, not to the contour.
 - **Purfling channel.** A groove along the edge bevel's inner line. It is in the 3D picture and the CNC
   vectors only: cut along the bevel's crease, the CAD engine fails on some outlines, so it is left out of
   the STEP and STL and the save dialog says so.
@@ -584,7 +600,7 @@ to open the measurements, which hold the rest: heel width, nut to heel, pocket d
 The Neck Angle Calculator's own page and its printed templates, other numbers of strings on a guitar (they are under
 "Fretboard only"), side dots on the guitar's drawing, the fretboard's radius in the 3D picture, cutting an angled
 pocket (the angle is worked out and reported only), a carved top's rise in the bridge height check,
-bevel sections on the back of the body, rounding a drawn corner to a radius,
+neck screws or washers tilted to follow the heel's slope, a contoured heel on the neck itself, a purfling channel on the back, rounding a drawn corner to a radius,
 bass strings, necks and bridges (bass pickups are in), a bridge for anything but six strings, EverTune's T and G models,
 Bigsby vibratos and the bridges of the Mustang and Toronado (no hole drawing found that could be read), a tremolo's claw
 screws and its arm, a locking nut, set necks and angled pockets, fanned frets, left-handed bodies, carved tops,

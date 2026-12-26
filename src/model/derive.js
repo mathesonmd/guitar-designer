@@ -7,6 +7,7 @@ import { fretDistance, fretAt } from '../core/fret.js';
 import { BRIDGES, holeDepthGroup } from '../data/bridges.js';
 import { bindingChannel, purflingChannel } from './design.js';
 import { buildEdgeBevel, buildBevelParts } from './edgebevel.js';
+import { asBack, backSurface } from './backside.js';
 import { buildNeck } from './neck.js';
 import { buildTruss, buildNut } from './truss.js';
 import { buildFretboard } from './fretboard.js';
@@ -79,9 +80,10 @@ export function derive(design, { tol = 0.02 } = {}) {
   const holes = [];
   cuts.push({ id: 'pocket', kind: 'pocket', label: 'Neck pocket', side: 'top', poly: pocket, depth: nk.pocketDepth, open: true });
   const sa = nk.screwAcross / 2, s0 = heelY + nk.screwFromHeelEnd;
-  [[-sa, s0], [sa, s0], [-sa, s0 + nk.screwAlong], [sa, s0 + nk.screwAlong]].forEach(([x, y], i) => holes.push({
-    id: 'neckscrew' + i, kind: 'neckscrew', label: 'Neck screw', side: 'through', x, y, d: nk.screwBodyHole,
-  }));
+  // (screws with washers of their own can be moved off the neck plate's pattern)
+  const wash = nk.washers && nk.washers.on ? nk.washers : null;
+  const screws = [[-sa, s0], [sa, s0], [-sa, s0 + nk.screwAlong], [sa, s0 + nk.screwAlong]].map(([x, y], i) => ({ x: x + (wash ? wash.spots[i].x : 0), y: y + (wash ? wash.spots[i].y : 0) }));
+  screws.forEach((p, i) => holes.push({ id: 'neckscrew' + i, kind: 'neckscrew', label: 'Neck screw', side: 'through', ...p, d: nk.screwBodyHole }));
 
   // bridge holes carry the builder's own depth for their group, or null while none has been entered
   const depths = design.bridge.depths || {};
@@ -153,7 +155,18 @@ export function derive(design, { tol = 0.02 } = {}) {
   // bevel around the top edge, and the purfling channel that can follow its inner line
   const bevelEdge = buildEdgeBevel(design, outline, tol);
   // the bevel sections that are cuts of their own, and the part of the top each one takes
-  const bevelParts = buildBevelParts(design, outline, tol).map((p) => ({ ...p, area: difference(toRegion([outline]), toRegion([p.innerPoly])).filter((e) => Math.abs(signedArea(e.outer)) > 1).map((e) => e.outer) }));
+  const partsOf = (ds) => buildBevelParts(ds, outline, tol).map((p) => ({ ...p, area: difference(toRegion([outline]), toRegion([p.innerPoly])).filter((e) => Math.abs(signedArea(e.outer)) > 1).map((e) => e.outer) }));
+  const bevelParts = partsOf(design);
+  // the same around the back edge, and the contour of the neck heel (backside.js: worked out as if the back were the top)
+  const over = asBack(design), backEdge = buildEdgeBevel(over, outline, tol), backParts = partsOf(over), backAt = backSurface(design, [backEdge, ...backParts]);
+  // each washer's recess goes in from the back until its whole rim is at least the washer's depth under the wood there
+  const washers = !wash ? [] : screws.map((p, i) => {
+    const r = wash.d / 2, rim = Array.from({ length: 12 }, (_, k) => backAt(p.x + r * Math.cos((k * Math.PI) / 6), p.y + r * Math.sin((k * Math.PI) / 6))), low = Math.max(backAt(p.x, p.y), ...rim), high = Math.min(...rim);
+    const floor = Math.min(design.body.thickness, low + wash.depth + wash.spots[i].extra), head = floor - wash.depth; // (head: where the washer's outer face and the screw's head sit)
+    const wood = design.body.thickness - nk.pocketDepth - floor, grip = design.body.thickness - nk.pocketDepth - head;
+    return { i, ...p, d: wash.d, floor, low, high, head, wood, grip, into: wash.len > 0 ? wash.len - grip : null };
+  });
+  washers.forEach((w) => holes.push({ id: 'washer' + w.i, kind: 'washer', label: 'Neck screw washer recess', side: 'back', x: w.x, y: w.y, d: w.d, depth: w.floor }));
   const purf = bevelEdge ? purflingChannel(design) : null;
   // the channel lies between the bevel's inner line and that line moved in by the channel's width
   const purfling = purf ? { ...purf, outer: [bevelEdge.innerPoly], inner: offset([bevelEdge.innerPoly], -purf.width, tol / 2).map((e) => e.outer) } : null;
@@ -163,7 +176,7 @@ export function derive(design, { tol = 0.02 } = {}) {
     outline, bbox: ob, area, centroid: centroid(outline),
     scale, nutY, heelY, boardEndY, neckHalf, pocketHalf, pocketMouthWidth: 2 * neckHalf(heelY + nk.pocketLength),
     pocket, pocketTo, mouthY, fretboard, frets, board, strings, stringXAt, saddleSpread,
-    bridge, bridgeDef: bdef, pickups, cavities, cuts, holes, binding, bevelEdge, bevelParts, purfling,
+    bridge, bridgeDef: bdef, pickups, cavities, cuts, holes, binding, bevelEdge, bevelParts, backEdge, backParts, backAt, washers, purfling,
     join: { treble: joinFret(1), bass: joinFret(-1) },
     heelToScale: heelY,
   };

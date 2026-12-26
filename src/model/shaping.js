@@ -3,9 +3,10 @@
 import { buildCurves, followCurve } from './curves.js';
 import { pushLine, REACH } from './push.js';
 import { drawnLine } from './bevelline.js';
+import { asBack, bevelKeys } from './backside.js';
 
 const lines = new WeakMap();
-function lineOf(design, g) { const b = g.bevelEdge; if (!b) return null; if (!lines.has(b)) lines.set(b, drawnLine(design, b)); return lines.get(b); }
+function lineOf(design, g, back) { const b = g[bevelKeys(back).made]; if (!b) return null; if (!lines.has(b)) lines.set(b, drawnLine(back ? asBack(design) : design, b)); return lines.get(b); }
 
 // Every outline a drafting curve can shape: the body, the headstock, and any drawn plate or rout.
 export function outlinesOf(design, g) {
@@ -14,8 +15,10 @@ export function outlinesOf(design, g) {
   const h = design.neck.head;
   if (h && h.on) list.push({ key: 'head', of: 'head', label: 'The headstock', word: 'headstock', nodes: h.outline.nodes, dx: 0, dy: g.neck ? g.neck.headY : g.nutY, closed: false, open: true, put: (d, nodes) => ({ ...d, neck: { ...d.neck, head: { ...d.neck.head, outline: { ...d.neck.head.outline, nodes } } } }) });
   // (the bevel's line is drawn as its widths give it until something first changes it)
-  const eb = design.body.edgeBevel, bl = eb && eb.on && (eb.line || lineOf(design, g));
-  if (bl) list.push({ key: 'bevel', of: 'bevel', label: 'The bevel’s inner line', word: 'bevel', nodes: bl.nodes, dx: 0, dy: 0, half: bl.symmetric, closed: !bl.symmetric, open: false, put: (d, nodes) => ({ ...d, body: { ...d.body, edgeBevel: { ...d.body.edgeBevel, line: { ...(d.body.edgeBevel.line || bl), nodes } } } }) });
+  for (const back of [false, true]) {
+  const at = bevelKeys(back).store, eb = design.body[at], bl = eb && eb.on && (eb.line || lineOf(design, g, back));
+  if (bl) list.push({ key: back ? 'back' : 'bevel', ...(back ? { id: 'back' } : {}), of: 'bevel', label: back ? 'The back bevel’s inner line' : 'The bevel’s inner line', word: 'bevel', nodes: bl.nodes, dx: 0, dy: 0, half: bl.symmetric, closed: !bl.symmetric, open: false, put: (d, nodes) => ({ ...d, body: { ...d.body, [at]: { ...d.body[at], line: { ...(d.body[at].line || bl), nodes } } } }) });
+  }
   // a bevel section whose own line is drawn: an open line, its ends on the body's edge
   for (const s of design.body.bevelSections || []) if (s.on !== false && s.line && s.join === 'own') list.push({ key: s.id, id: s.id, of: 'bsec', label: s.name, word: 'bevel section', nodes: s.line.nodes, dx: 0, dy: 0, closed: false, open: true, put: (d, nodes) => ({ ...d, body: { ...d.body, bevelSections: d.body.bevelSections.map((q) => (q.id === s.id ? { ...q, line: { nodes } } : q)) } }) });
   for (const [lk, of, word] of [['plates', 'plate', 'plate'], ['cavities', 'cavity', 'rout']]) for (const q of design[lk]) if (q.shape === 'free' && q.outline) list.push({ key: q.id, id: q.id, of, label: q.name || `The drawn ${word}`, word, nodes: q.outline.nodes, dx: q.x, dy: q.y, closed: true, open: false,
