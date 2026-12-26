@@ -318,7 +318,7 @@ test('edge bevel: flat from the inner line down to its depth at the body edge', 
   assert.ok(Math.abs(lowest(T - 4) - (low.outer.y + 10)) < 0.05);
   assert.ok(Math.abs(lowest(T - 8) - low.outer.y) < 0.05 && Math.abs(lowest(T) - low.inner.y) < 0.05);
   // the slices carry it between T - drop and T
-  const s = buildLayers(d, g), band = s.layers.filter((L) => L.tag.edge);
+  const s = buildLayers(d, g), band = s.layers.filter((L) => L.tag.edges);
   assert.ok(band.length >= 12 && Math.abs(band[0].z0 - (T - 8)) < 1e-6 && Math.abs(band[band.length - 1].z1 - T) < 1e-6);
   assert.ok(band.every((L, i) => i === 0 || L.area < band[i - 1].area), 'the body narrows steadily toward the top');
 });
@@ -442,14 +442,13 @@ test('purfling channel: a groove of its width and depth along the inner line, in
 });
 
 test('the saved model is checked against the sliced solid: a wrong solid is never returned', () => {
-  // the J-style outline with a wide, fully rolled bevel: the engine cuts the smooth surface wrongly and reports no error
+  // the J-style outline with a wide, fully rolled bevel: the engine cut this one wrongly, with no error, when the whole bevel
+  // went in with the other cuts. Each bevel is now cut by itself and measured, so the smooth surface comes out right.
   const d = bare(); d.outline = JSON.parse(JSON.stringify(STARTERS.jstyle.outline)); d.body.edgeBevel = { ...d.body.edgeBevel, on: true, roll: 1, width: 30 };
   const g = derive(d, { tol: 0.005 }), expectVolume = buildLayers(d, g).volume;
-  const unchecked = buildBodySolid(rc, oc, d, g);
-  assert.ok(pct(unchecked.volume, expectVolume) > 1, 'without the check, the engine hands back a solid that is the wrong size');
   const checked = buildBodySolid(rc, oc, d, g, { expectVolume });
-  assert.equal(checked.bevelStrips, true, 'with it, the bevel is rebuilt from flat strips');
-  assert.ok(pct(checked.volume, expectVolume) < 0.05, `and matches within ${pct(checked.volume, expectVolume).toFixed(4)}%`);
+  assert.ok(pct(checked.volume, expectVolume) < 0.05, `matches within ${pct(checked.volume, expectVolume).toFixed(4)}%`);
+  assert.equal(checked.bevelStrips, undefined, 'with the smooth surface, not flat strips');
   // a body the engine handles is returned as it is, with a smooth bevel
   const easy = bare(); easy.body.edgeBevel = { ...easy.body.edgeBevel, on: true, roll: 1 };
   const ge = derive(easy, { tol: 0.005 });

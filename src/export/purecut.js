@@ -20,7 +20,7 @@
 
 const IN = 25.4;
 const FORMAT = '3.3';
-const GUIDE_LAYER = /^(GUIDE_|TOP_EDGE_BEVEL_|TOP_PURFLING_|TOP_BINDING_)/;
+const GUIDE_LAYER = /^(GUIDE_|TOP_EDGE_BEVEL_|TOP_BEVEL_SECTION_|TOP_PURFLING_|TOP_BINDING_)/;
 const THROUGH_LAYER = /^THROUGH_|_THROUGH$/;
 const r6 = (v) => Math.round(v * 1e6) / 1e6 || 0;
 const pad = (n) => String(n).padStart(4, '0');

@@ -4,6 +4,7 @@ import { BINDING_MATERIALS } from '../data/binding.js';
 import React, { useRef } from 'react';
 import { Group, Tip, TipArea, Facts, AddMenu, MenuGroup } from './panelkit.jsx';
 import ControlsPanel from './ControlsPanel.jsx';
+import BevelSections from './BevelSections.jsx';
 import CurvesPanel from './CurvesPanel.jsx';
 import BoardPanel from './BoardPanel.jsx';
 import { changeNeck, pickNeckStandard, mmPer } from '../fretboard/board.js';
@@ -17,6 +18,7 @@ import { TRUSS_START, NUT_START, cleanNut } from '../model/truss.js';
 import { makeBridge, makePickup, neckBasis, makeNeckBack, makeHeadstock, makeSideLine, makeTongueLine, makeRidge, seatOnPocket, saddleRange } from '../model/design.js';
 import { setRidgePoint, addRidgePoint, removeRidgePoint, ridgeApart, ridgePoints, ridgePointName, RIDGE_LIMITS } from './ridgeEdit.js';
 import { tunersAligned, changeTuners, pickShape, untouchedShape } from '../model/tuners.js';
+import { unmirrored } from '../model/bevelsections.js';
 import { HEADSTOCK_SHAPES } from '../data/headstocks.js';
 import { INLAY_WORDS } from '../model/fretboard.js';
 import { SETUP_LABELS, SETUP_BASIS, SADDLE_BASIS } from '../data/setup.js';
@@ -175,7 +177,7 @@ export default function Panels({ step, tab, go, onSaveCnc, design, g, sel, setSe
         <Group id="shape-start" title="Shape" defaultOpen>
           <button className="btn block" onClick={onStarter}>Choose a starting shape…</button>
         <Row label="">
-          <Check id="sym" checked={design.outline.symmetric} onChange={(v) => change((d) => { const e = d.body.edgeBevel; return { ...d, outline: setSymmetric(d.outline, v), ...(e.line ? { body: { ...d.body, edgeBevel: { ...e, line: setSymmetric(e.line, v) } } } : {}) }; })}>Mirror left and right</Check>
+          <Check id="sym" checked={design.outline.symmetric} onChange={(v) => change((d) => { const e = d.body.edgeBevel; return { ...d, outline: setSymmetric(d.outline, v), body: { ...d.body, bevelSections: unmirrored(d, v), edgeBevel: { ...e, line: e.line ? setSymmetric(e.line, v) : null } } }; })}>Mirror left and right</Check>
         </Row>
           <Tip>Click the outline on the drawing to show its points. Drag a point or its handles to reshape it, and double-click the line to add a point.</Tip>
           <Facts items={[['Length', fmtWithUnit(g.bbox.h, u)], ['Width', fmtWithUnit(g.bbox.w, u)]]} />
@@ -570,6 +572,7 @@ export default function Panels({ step, tab, go, onSaveCnc, design, g, sel, setSe
                   </Group>
                 );
               })()}
+              <BevelSections design={design} g={g} sel={sel} setSel={setSel} change={change} />
             </>
           );
         })()}

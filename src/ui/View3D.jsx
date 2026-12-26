@@ -1,5 +1,6 @@
 import { bindingColor } from '../data/binding.js';
 import { partFits, footprint } from '../model/controls.js';
+import { difference } from '../core/clip.js';
 import { circlePoly, nest, pointInPoly } from '../core/poly.js';
 import React, { useRef, useEffect, useState } from 'react';
 import * as THREE from 'three';
@@ -88,9 +89,10 @@ export default function View3D({ design, g, solid }) {
     const mat = new THREE.MeshStandardMaterial({ color: WOOD_COLOR[design.body.wood] || WOOD_COLOR.alder, roughness: 0.56, metalness: 0.02 }); // the mesh is closed and wound outward, so back faces are never needed
     st.body.add(new THREE.Mesh(geo, mat));
     if (g.binding) { // the binding itself, filling its channel around the top edge
-      const ring = new THREE.Shape(g.outline.map((q) => new THREE.Vector2(q.x, q.y)));
-      ring.holes = g.binding.inner.map((q) => new THREE.Path(q.map((r) => new THREE.Vector2(r.x, r.y))));
-      const strip = new THREE.Mesh(new THREE.ExtrudeGeometry(ring, { depth: g.binding.depth, bevelEnabled: false, curveSegments: 1 }), new THREE.MeshStandardMaterial({ color: bindingColor(design.body.binding.material), roughness: 0.45 }));
+      // (a bevel section cut by itself takes the edge there, and the binding with it)
+      const taken = (g.bevelParts || []).flatMap((p) => p.area), vec = (p) => p.map((q) => new THREE.Vector2(q.x, q.y));
+      const rings = (taken.length ? difference(difference([g.outline], g.binding.inner), taken) : [{ outer: g.outline, holes: g.binding.inner }]).map((e) => { const r = new THREE.Shape(vec(e.outer)); r.holes = e.holes.map((q) => new THREE.Path(vec(q))); return r; });
+      const strip = new THREE.Mesh(new THREE.ExtrudeGeometry(rings, { depth: g.binding.depth, bevelEnabled: false, curveSegments: 1 }), new THREE.MeshStandardMaterial({ color: bindingColor(design.body.binding.material), roughness: 0.45 }));
       strip.position.z = solid.T - g.binding.depth + 0.02; st.body.add(strip);
     }
     st.home = [0, (g.bbox.y0 + g.bbox.y1) / 2 + (parts ? 90 : 0), solid.T / 2]; st.nut = [0, (g.neck ? g.neck.headY : g.nutY) + 25, solid.T];

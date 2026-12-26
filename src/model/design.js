@@ -6,6 +6,7 @@ import { cleanRest } from './push.js';
 import { makePart, makePlate, makeChannel } from './controls.js';
 import { PART_TYPES, TYPE_FOR_KIND } from '../data/controls.js';
 import { NECK_PRESETS } from '../data/necks.js';
+import { cleanSections } from './bevelsections.js';
 import { BINDING_START, BELLY_BLEND_START, EDGE_BEVEL_START, PURFLING_START } from '../data/parts.js';
 import { NECK_PROFILES, NECK_SHAPE_START, HEADSTOCK_START, HEADSTOCK_OUTLINE_START, RIDGE_START } from '../data/neckprofiles.js';
 import { bellyParams } from './solid.js';
@@ -268,7 +269,7 @@ export function defaultDesign() {
     name: 'Untitled guitar',
     units: 'in',
     outline: seatOnPocket(JSON.parse(JSON.stringify(STARTERS.doublecut.outline)), applyNeckPreset({}, 'fender22')),
-    body: { thickness, roundTop: IN / 8, roundTopOn: true, roundBack: IN / 8, roundBackOn: true, binding: { on: false, ...BINDING_START }, edgeBevel: { on: false, ...EDGE_BEVEL_START, roll: 0, purfling: false, purflingWidth: PURFLING_START.width, purflingDepth: PURFLING_START.depth }, wood: 'alder', customDensity: 500 },
+    body: { thickness, roundTop: IN / 8, roundTopOn: true, roundBack: IN / 8, roundBackOn: true, binding: { on: false, ...BINDING_START }, edgeBevel: { on: false, ...EDGE_BEVEL_START, roll: 0, purfling: false, purflingWidth: PURFLING_START.width, purflingDepth: PURFLING_START.depth }, bevelSections: [], wood: 'alder', customDensity: 500 },
     neck: { ...applyNeckPreset({}, 'fender22'), back: makeNeckBack('standardThin'), head: makeHeadstock(), truss: { ...TRUSS_START }, nut: { ...NUT_START } },
     strings: { count: 6, nutSpread: 1.375 * IN },
     compensation: { treble: 0.03 * IN, bass: 0.09 * IN },
@@ -310,6 +311,7 @@ export function normalizeDesign(raw) {
   out.body = { ...d.body, ...(raw.body || {}) };
   out.body.binding = { ...d.body.binding, ...((raw.body || {}).binding || {}) };
   out.body.edgeBevel = { ...d.body.edgeBevel, ...((raw.body || {}).edgeBevel || {}) };
+  out.body.bevelSections = cleanSections((raw.body || {}).bevelSections); // see model/bevelsections.js
   out.neck = { ...d.neck, ...(raw.neck || {}) };
   out.neck.back = { ...d.neck.back, ...((raw.neck || {}).back || {}) };
   const rawHead = (raw.neck || {}).head;

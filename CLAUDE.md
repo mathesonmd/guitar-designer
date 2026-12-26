@@ -25,9 +25,9 @@ from what this app produces, so these rules carry more weight than speed.
 
 ## Before saying a change is done
 
-    npm test                  # 243 geometry and export tests (many of them build a CAD solid)
+    npm test                  # 266 geometry and export tests (many of them build a CAD solid)
     npm run build
-    node test/interact.mjs    # 56 click-through steps in headless Chromium
+    node test/interact.mjs    # 58 click-through steps in headless Chromium
     node test/viewer.mjs      # 25 checks of the claude.ai artifact build
 
 All must pass. Add a test for every new behavior and for every bug fixed. The two browser scripts need
@@ -237,6 +237,15 @@ confirmed. If the `gmsh` Python package is installed it also opens the STEP file
   "like a smooth deformation is occurring and would spring back if I pull it back" (`push.js`, `shaping.js`). README has each design.
   After a change to `push.js`, try hundreds of random pushes: look for lines that cross themselves, pinches, and jumps between
   one half millimeter of drag and the next.
+- Bevel sections (26 December 2026), in his words: the bevels around the edges work great, "but where we need some more flexibility is
+  around the cutaways. Oftentimes, those can be deeper than the bevels on other parts of the body. Or they need to be modeled just
+  completely separately. We need a solution for multiple sections of bevels, some going deeper, some going shallower, period."
+  So a section is blended in or a cut of its own: `src/model/bevelsections.js`; README "The 3D model". After any change to it, build a
+  few dozen random bodies with sections as CAD solids: the engine hands a body back uncut, with no error, about one time in ten.
+- Same message, on drawing a pickguard: "it was difficult to get straight horizontal or vertical lines, which normally we need around
+  the bridge and pickups ... a grid in the background that you can snap those points to, or just some way to be able to design more
+  cleanly ... I love the Bezier curves, but they need some way to also snap and clean them up": `src/model/snap.js`; README
+  "Drawing cleanly". A new editor of points uses it. Clicking a side of a line already being edited picks that side.
 - Look at the neck before sending him any change: the "Back of headstock" view in the app, and a shaded
   rendering of the saved STL itself (he judges the STL in a shiny viewer, where seams show that the app's
   picture hides). The first headstock was sent checked by numbers only.
@@ -345,7 +354,10 @@ of it, and tracing the black line.
 
 **Also built, 26 December 2026:** the headstock begins where the fretboard ends, past the nut, or farther on; the nut in the 3D picture.
 
-**Not built:** tracing anything but the body from a photo, correcting a lens's bending; drafting curves in the 3D volute view and the truss rod view, a side view drawn over a U ridge; the Neck Angle Calculator's own page
+**Also built, 26 December 2026 (second round):** bevel sections, blended or separate, with one-click starts for the cutaways; points
+that line up or settle on a grid, and sides made straight, level or upright.
+
+**Not built:** bevel sections on the back of the body, rounding a corner to a radius, tracing anything but the body from a photo, correcting a lens's bending; drafting curves in the 3D volute view and the truss rod view, a side view drawn over a U ridge; the Neck Angle Calculator's own page
 and templates, other numbers of strings on a guitar, side dots on the guitar's drawing, the fretboard's radius in the 3D picture, a carved top's
 rise in the bridge height check, bass strings, necks and bridges, EverTune T and G,
 Bigsby, Mustang and Toronado bridges, a tremolo's claw screws, set necks and angled pockets, fanned frets, left-handed bodies,
@@ -375,6 +387,9 @@ the saddle heights; LuthierXpert itself was never run (its website was read); th
 cloud session, not by the owner), but no toolpath or G-code has been made from one.
 
 **Waiting on the owner:**
+- Bevel sections (26 December 2026): whether blended and separate cuts cover his cutaways; his usual width and depth there (26 mm,
+  14 mm and 30 mm run-in to start, assumed); whether he carves the back of the cutaways too; whether the guide layer suits him.
+- Snapping (26 December 2026): whether lining up should be on to start, and the grid off; the spacing he reaches for.
 - Room for the nut (26 December 2026): whether the bend, the volute under it and the first tuner sit right now that they are
   measured from where the headstock begins; the thickness of his nuts.
 - His four changes (24 December 2026, second message): whether a pushed curve feels right and how far it should spread (60 mm to start,

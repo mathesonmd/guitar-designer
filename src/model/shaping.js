@@ -16,6 +16,8 @@ export function outlinesOf(design, g) {
   // (the bevel's line is drawn as its widths give it until something first changes it)
   const eb = design.body.edgeBevel, bl = eb && eb.on && (eb.line || lineOf(design, g));
   if (bl) list.push({ key: 'bevel', of: 'bevel', label: 'The bevel’s inner line', word: 'bevel', nodes: bl.nodes, dx: 0, dy: 0, half: bl.symmetric, closed: !bl.symmetric, open: false, put: (d, nodes) => ({ ...d, body: { ...d.body, edgeBevel: { ...d.body.edgeBevel, line: { ...(d.body.edgeBevel.line || bl), nodes } } } }) });
+  // a bevel section whose own line is drawn: an open line, its ends on the body's edge
+  for (const s of design.body.bevelSections || []) if (s.on !== false && s.line && s.join === 'own') list.push({ key: s.id, id: s.id, of: 'bsec', label: s.name, word: 'bevel section', nodes: s.line.nodes, dx: 0, dy: 0, closed: false, open: true, put: (d, nodes) => ({ ...d, body: { ...d.body, bevelSections: d.body.bevelSections.map((q) => (q.id === s.id ? { ...q, line: { nodes } } : q)) } }) });
   for (const [lk, of, word] of [['plates', 'plate', 'plate'], ['cavities', 'cavity', 'rout']]) for (const q of design[lk]) if (q.shape === 'free' && q.outline) list.push({ key: q.id, id: q.id, of, label: q.name || `The drawn ${word}`, word, nodes: q.outline.nodes, dx: q.x, dy: q.y, closed: true, open: false,
     put: (d, nodes) => ({ ...d, [lk]: d[lk].map((r) => (r.id === q.id ? { ...r, outline: { ...r.outline, nodes } } : r)) }) });
   return list;

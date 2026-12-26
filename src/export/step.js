@@ -8,9 +8,9 @@
 // the same code runs in the browser, where the engine is fetched on demand, and in the Node tests.
 import { expandOutline, segmentsOf } from '../core/path.js';
 import { fitArcs } from '../core/arcfit.js';
-import { signedArea, centroid } from '../core/poly.js';
+import { signedArea, centroid, bboxOfMany } from '../core/poly.js';
 import { EdgeIndex } from '../core/edgeindex.js';
-import { bevelPlane, bellyDish } from '../model/solid.js';
+import { bevelPlane, bellyDish, bevelsOf, buildLayers } from '../model/solid.js';
 import { edgeRounds } from '../model/design.js';
 import { HOLE_DEPTH_GROUPS } from '../data/bridges.js';
 
@@ -182,6 +182,56 @@ function clearOfEdge(poly, outline) {
   return out;
 }
 
+// What a bevel along the top edge takes away (`e`: from model/edgebevel.js): everything above its surface. The surface is
+// the bevel's own sections joined by straight lines; below the last one, which lies outside the body, it drops straight
+// down, and above the inner line it rises straight up.
+function edgeBevelTools(rc, oc, g, T, e, smoothBevel, pieces = 1) {
+  const b = g.bbox, m = 20, zLow = e.lowest - 2;
+  if (e.crosses) throw new Error(e.id ? `The inner line of the bevel section “${e.name}” crosses itself. Make it narrower, or reshape its line, then try again.` : 'The inner line of the bevel around the top edge crosses itself. Make the bevel narrower where the outline turns tightly, then try again.');
+  // a closed curve through the section's nodes, each at its own height (heights run evenly between nodes)
+  const wire = (nodes, zOf) => {
+    const edges = [], count = nodes.length;
+    for (let i = 0; i < count; i++) {
+      const p = nodes[i], q = nodes[(i + 1) % count], z0 = zOf(i), z1 = zOf((i + 1) % count);
+      if (Math.hypot(q.x - p.x, q.y - p.y) < EPS && Math.hypot(p.ox, p.oy) < EPS && Math.hypot(q.ix, q.iy) < EPS) continue;
+      edges.push(rc.makeBezierCurve([[p.x, p.y, z0], [p.x + p.ox, p.y + p.oy, z0 + (z1 - z0) / 3], [q.x + q.ix, q.y + q.iy, z0 + (2 * (z1 - z0)) / 3], [q.x, q.y, z1]]));
+    }
+    return rc.assembleWire(edges);
+  };
+  const last = e.sections[e.sections.length - 1], first = e.sections[0];
+  const foot = wire(last.nodes, () => zLow), rim = wire(last.nodes, (i) => last.z[i]), line = wire(first.nodes, (i) => first.z[i]), head = wire(first.nodes, () => T + 2 * PAST);
+  let keep;
+  try {
+    if (!e.rolled) keep = rc.loft([foot, rim, line, head], { ruled: true });
+    else if (!smoothBevel) {
+      // the fallback: straight lines from each section to the next, which the engine always manages
+      const all = [foot, rim];
+      for (let k = e.sections.length - 2; k >= 1; k--) all.push(wire(e.sections[k].nodes, (i) => e.sections[k].z[i]));
+      keep = rc.loft([...all, line, head], { ruled: true });
+    }
+    else {
+      // a rolled bevel is one smooth surface through all its sections; the walls below and above it are
+      // straight, and the whole skin is closed with a flat face at the bottom and at the top
+      const through = [rim];
+      for (let k = e.sections.length - 2; k >= 1; k--) through.push(wire(e.sections[k].nodes, (i) => e.sections[k].z[i]));
+      through.push(line);
+      keep = rc.makeSolid([rc.makeFace(foot), rc.loft([foot, rim], { ruled: true }, true), rc.loft(through, { ruled: false }, true), rc.loft([line, head], { ruled: true }, true), rc.makeFace(head)]);
+      // a skin sewn from separate faces can come out facing inward: turn it the right way out
+      oc.BRepLib.OrientClosedSolid(keep.wrapped);
+      if (!(rc.measureVolume(keep) > 0)) throw new Error('inside out');
+    }
+  } catch (err) {
+    throw new Error(e.id ? `The bevel section “${e.name}” could not be built. Make it narrower, or reshape its line, then try again.` : 'The bevel around the top edge could not be built. Make it narrower where the outline turns tightly, then try again.');
+  }
+  // (a section needs only the block round its own stretch of edge, which makes a much quicker cut)
+  const f = e.area && e.area.length ? bboxOfMany(e.area) : b, r = f === b ? m : 8, x0 = f.x0 - r, y0 = f.y0 - r, w = f.x1 - f.x0 + 2 * r, h = f.y1 - f.y0 + 2 * r;
+  // in `pieces`, the block is divided along its longer side, each piece reaching half a millimeter into the next
+  return Array.from({ length: pieces }, (_, k) => {
+    const [px, py, pw, ph] = w > h ? [x0 + (w * k) / pieces, y0, w / pieces + 0.5, h] : [x0, y0 + (h * k) / pieces, w, h / pieces + 0.5];
+    return prism(rc.drawRectangle(pw, ph).translate(px + pw / 2, py + ph / 2), zLow + 1, T + PAST).cut(keep);
+  });
+}
+
 // The body as a CAD solid. `expectVolume` is the volume the sliced solid gives for the same body: the
 // engine can return a wrong solid with no error at all, and comparing volumes is how that is caught.
 //   - If a rolled edge bevel is the cause, the bevel is rebuilt from flat strips (`bevelStrips` in the
@@ -193,10 +243,10 @@ export function buildBodySolid(rc, oc, design, g, opts = {}) {
   let first = null, why = null;
   try { first = buildOnce(rc, oc, design, g, opts); } catch (err) { why = err; }
   if (first && agrees(first)) return first;
+  if (why && why.final) throw why;
   // Another way of building it, tried only when the one before came out wrong: with a rolled bevel, in flat strips; and
-  // with the engine told that surfaces a ten-thousandth of a millimeter apart are touching (the bevel's cutter was
-  // sometimes left out altogether without it: a T-style with its bevel line drawn, December 2026).
-  const rolled = !!(g.bevelEdge && g.bevelEdge.rolled), others = [...(rolled ? [{ smoothBevel: false }] : []), ...(g.bevelEdge || first ? [{ fuzz: 1e-4 }, { fuzz: 1e-3 }] : []), ...(rolled ? [{ smoothBevel: false, fuzz: 1e-4 }] : [])];
+  // with the engine told that surfaces a ten-thousandth of a millimeter apart are touching.
+  const bevels = bevelsOf(g), rolled = bevels.some((e) => e.rolled), others = [...(rolled ? [{ smoothBevel: false }] : []), ...(bevels.length || first ? [{ fuzz: 1e-4 }, { fuzz: 1e-3 }] : []), ...(rolled ? [{ smoothBevel: false, fuzz: 1e-4 }] : [])];
   if (expectVolume > 0 || rolled) for (const way of others) {
     let next = null;
     try { next = buildOnce(rc, oc, design, g, { ...opts, ...way }); } catch (err) { if (!why) why = err; }
@@ -263,7 +313,38 @@ function buildOnce(rc, oc, design, g, { roundovers = true, pockets = true, smoot
   roll(rT, T);
   roll(rB, 0);
 
-  // Everything that is cut away, taken out in one pass (much quicker than one cut at a time).
+  // The bevels along the top edge first, one at a time, while the body is still a plain slab: the one all the way round,
+  // then each section that is a cut of its own. (Cut together they overlap, and outside the body their surfaces lie on
+  // each other; and with the pockets already in, the engine has handed the body back with a bevel missing and no error.)
+  // A section can be too small for the whole body's volume to show that it went wrong, so what each cut takes off is
+  // compared with what it takes off the sliced solid.
+  const bevels = bevelsOf(g);
+  let strips = !smoothBevel && bevels.some((e) => e.rolled);
+  if (bevels.length) {
+    const bare = { ...g, cuts: [], holes: [], purfling: null, binding: null, bevelEdge: null, bevelParts: [] }, flat = { ...design, contours: { arm: {}, belly: {} }, body: { ...design.body, roundTopOn: roundovers && design.body.roundTopOn, roundBackOn: false } };
+    const sliced = (k) => buildLayers(flat, { ...bare, bevelParts: bevels.slice(0, k) }).volume;
+    let before = sliced(0);
+    bevels.forEach((e, k) => {
+      const was = rc.measureVolume(body), after = sliced(k + 1), due = before - after;
+      let next = null, why = null;
+      // Cut plainly; then with surfaces a hair apart counted as touching (the cutter was sometimes left out altogether
+      // without it: a T-style with its bevel line drawn, December 2026); then a rolled one in flat strips.
+      for (const [f, smooth, pieces] of [[fuzz, smoothBevel, 1], [1e-4, smoothBevel, 1], [1e-3, smoothBevel, 1], [0, smoothBevel, 3], [0, smoothBevel, 14], [1e-4, smoothBevel, 14], ...(e.rolled && smoothBevel ? [[0, false, 1], [1e-4, false, 1], [0, false, 3]] : [])]) {
+        try {
+          const tried = edgeBevelTools(rc, oc, g, T, e, smooth, pieces).reduce((sofar, t) => {
+            const had = rc.measureVolume(sofar); // (a piece that comes out impossible is cut again with a little more give)
+            for (const give of pieces > 1 ? [f, f + 1e-4, f + 1e-3] : [f]) { const r = cutAll(rc, oc, sofar, [t], give), off = had - rc.measureVolume(r); if (pieces === 1 || (off > -1 && off < due + 60)) return r; }
+            throw new Error('piece');
+          }, body), gone = was - rc.measureVolume(tried);
+          if (Math.abs(gone - due) <= Math.max(60, 0.02 * due)) { next = tried; if (!smooth) strips = true; break; }
+        } catch (err) { if (err.message !== 'piece') why = err; if (e.crosses) break; }
+      }
+      if (!next) throw Object.assign(why || new Error(`${e.id ? `The bevel section “${e.name}”` : 'The bevel around the top edge'} did not come out right in the 3D model, so it was not saved. Make it a little narrower or shallower, or reshape its line, then try again.`), { final: true }); // (every way of cutting it has been tried)
+      body = next; before = after;
+    });
+  }
+
+  // Everything else that is cut away, taken out in one pass (much quicker than one cut at a time).
   const tools = [];
   const centroidXY = g.centroid || centroid(g.outline);
   const arm = bevelPlane(design.contours.arm, g.outline, centroidXY, T - 3);
@@ -271,49 +352,6 @@ function buildOnce(rc, oc, design, g, { roundovers = true, pockets = true, smoot
   const dish = bellyDish(design.contours.belly, T - 3);
   if (dish) tools.push(bellyCone(rc, oc, dish));
 
-  // bevel around the top edge: everything above its surface. The surface is the bevel's own sections
-  // (model/edgebevel.js) joined by straight lines; below the last section, which lies outside the body, it
-  // drops straight down, and above the inner line it rises straight up.
-  if (g.bevelEdge && g.bevelEdge.deepest > 0) {
-    const e = g.bevelEdge, b = g.bbox, m = 20, zLow = e.lowest - 2;
-    if (e.crosses) throw new Error('The inner line of the bevel around the top edge crosses itself. Make the bevel narrower where the outline turns tightly, then try again.');
-    // a closed curve through the section's nodes, each at its own height (heights run evenly between nodes)
-    const wire = (nodes, zOf) => {
-      const edges = [], count = nodes.length;
-      for (let i = 0; i < count; i++) {
-        const p = nodes[i], q = nodes[(i + 1) % count], z0 = zOf(i), z1 = zOf((i + 1) % count);
-        if (Math.hypot(q.x - p.x, q.y - p.y) < EPS && Math.hypot(p.ox, p.oy) < EPS && Math.hypot(q.ix, q.iy) < EPS) continue;
-        edges.push(rc.makeBezierCurve([[p.x, p.y, z0], [p.x + p.ox, p.y + p.oy, z0 + (z1 - z0) / 3], [q.x + q.ix, q.y + q.iy, z0 + (2 * (z1 - z0)) / 3], [q.x, q.y, z1]]));
-      }
-      return rc.assembleWire(edges);
-    };
-    const last = e.sections[e.sections.length - 1], first = e.sections[0];
-    const foot = wire(last.nodes, () => zLow), rim = wire(last.nodes, (i) => last.z[i]), line = wire(first.nodes, (i) => first.z[i]), head = wire(first.nodes, () => T + 2 * PAST);
-    let keep;
-    try {
-      if (!e.rolled) keep = rc.loft([foot, rim, line, head], { ruled: true });
-      else if (!smoothBevel) {
-        // the fallback: straight lines from each section to the next, which the engine always manages
-        const all = [foot, rim];
-        for (let k = e.sections.length - 2; k >= 1; k--) all.push(wire(e.sections[k].nodes, (i) => e.sections[k].z[i]));
-        keep = rc.loft([...all, line, head], { ruled: true });
-      }
-      else {
-        // a rolled bevel is one smooth surface through all its sections; the walls below and above it are
-        // straight, and the whole skin is closed with a flat face at the bottom and at the top
-        const through = [rim];
-        for (let k = e.sections.length - 2; k >= 1; k--) through.push(wire(e.sections[k].nodes, (i) => e.sections[k].z[i]));
-        through.push(line);
-        keep = rc.makeSolid([rc.makeFace(foot), rc.loft([foot, rim], { ruled: true }, true), rc.loft(through, { ruled: false }, true), rc.loft([line, head], { ruled: true }, true), rc.makeFace(head)]);
-        // a skin sewn from separate faces can come out facing inward: turn it the right way out
-        oc.BRepLib.OrientClosedSolid(keep.wrapped);
-        if (!(rc.measureVolume(keep) > 0)) throw new Error('inside out');
-      }
-    } catch (err) {
-      throw new Error('The bevel around the top edge could not be built. Make it narrower where the outline turns tightly, then try again.');
-    }
-    tools.push(prism(rc.drawRoundedRectangle(b.w + 2 * m, b.h + 2 * m).translate(b.x0 + b.w / 2, b.y0 + b.h / 2), zLow + 1, T + PAST).cut(keep));
-  }
   // binding channel: everything outside its inner edge, from the channel floor up
   if (g.binding && g.binding.inner.length) {
     const b = g.bbox, m = 20, zf = T - g.binding.depth;
@@ -351,7 +389,7 @@ function buildOnce(rc, oc, design, g, { roundovers = true, pockets = true, smoot
   const valid = checker.IsValid();
   checker.delete();
   if (!valid) throw new Error('The 3D model came out with a flaw the engine could not repair, so it was not saved. Try leaving the edge roundovers out of the model.');
-  return { shape: body, volume: rc.measureVolume(body), valid, leftOut: pockets ? holesLeftOut(g) : [], roundTop: rT, roundBack: rB, ...(squareEdges ? { squareEdges: true } : {}) };
+  return { shape: body, volume: rc.measureVolume(body), valid, leftOut: pockets ? holesLeftOut(g) : [], roundTop: rT, roundBack: rB, ...(squareEdges ? { squareEdges: true } : {}), ...(strips ? { bevelStrips: true } : {}) };
 }
 
 // The STEP file as text. Units are millimeters; z = 0 is the back face.

@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
+import { SNAP_START, GRID_STEPS } from '../model/snap.js';
 import { LOGO } from '../assets/logo.js';
 import { defaultDesign, normalizeDesign, STARTERS, newId, SCHEMA, seatOnPocket, checkedValue } from '../model/design.js';
 import { applyBoard, boardForNeck, boardLive, changeBoard, openBuildFile, removeBoard, toUnits, cleanBoard, mmPer, whyNotOnGuitar } from '../fretboard/board.js';
@@ -13,7 +14,7 @@ import { SHOP } from '../data/shop.js';
 import { NECK_PRESETS, NECK_LABELS } from '../data/necks.js';
 import { PICKUPS } from '../data/pickups.js';
 import { BRIDGES } from '../data/bridges.js';
-import { WOODS } from '../data/parts.js';
+import { WOODS, BEVEL_SECTION_START } from '../data/parts.js';
 import { SOURCES, BASIS_LABEL } from '../data/sources.js';
 import { SETUP_START, SADDLE_HEIGHTS } from '../data/setup.js';
 import { NUT_THICKNESS_START, TUNER_START, NECK_PROFILES, NECK_PROFILE_BASIS } from '../data/neckprofiles.js';
@@ -63,6 +64,9 @@ export default function App({ keep, setMode, onAlone }) {
   const [side, setSideNow] = useState(() => memory.get('bcs.gd.side', null));
   const setSide = (v) => { setSideNow(v); memory.set('bcs.gd.side', v); };
   const [show, setShow] = useState({ ghost: true, curves: true, neck: true, hardware: true, cavities: true, marks: true, grid: true });
+  // how points settle as they are dragged, on every line that can be drawn; remembered
+  const [snap, setSnapNow] = useState(() => ({ ...SNAP_START, ...memory.get('bcs.gd.snap', {}) }));
+  const setSnap = (patch) => { const v = { ...snap, ...patch }; setSnapNow(v); memory.set('bcs.gd.snap', v); };
   const [dialog, setDialog] = useState(null);
   const [toastMsg, setToast] = useState('');
   const [viewCmd, setViewCmd] = useState(null);
@@ -300,6 +304,14 @@ export default function App({ keep, setMode, onAlone }) {
         <Menu label="Show" keep>
           {LAYERS.map(([k, label]) => <Check key={k} checked={show[k]} onChange={(v) => setShow({ ...show, [k]: v })}>{label}</Check>)}
         </Menu>
+        <Menu label="Snap" keep>
+          <Check id="snap-line" checked={snap.line} onChange={(v) => setSnap({ line: v })}>Line up with points, pickups and bridge</Check>
+          <Check id="snap-grid" checked={snap.grid} onChange={(v) => setSnap({ grid: v })}>Snap to the grid</Check>
+          <div className="mgroup" role="group" aria-label="Grid spacing"><div className="mh" aria-hidden="true">Grid spacing</div>
+            <Seg label="Grid spacing" value={String(snap[design.units])} onChange={(v) => setSnap({ [design.units]: Number(v), grid: true })} options={GRID_STEPS[design.units].map(([v, label]) => ({ value: String(v), label: label.replace(/ (in|mm)$/, '') }))} />
+          </div>
+          <p className="mnote">Hold Alt as you drag to pass by. Hold Shift to keep a move level or upright. Click one side of a shape to make it straight, level or upright.</p>
+        </Menu>
         <Seg label="Units" value={design.units} onChange={(v) => edit((d) => ({ ...d, units: v }))} options={[{ value: 'in', label: 'in' }, { value: 'mm', label: 'mm' }]} />
         <button className="btn primary cta" data-k="export" onClick={() => setStage('routing')}>Export</button>
         <input ref={openRef} type="file" accept=".json,application/json" hidden onChange={(e) => { if (e.target.files[0]) openDesign(e.target.files[0]); e.target.value = ''; }} />
@@ -311,12 +323,12 @@ export default function App({ keep, setMode, onAlone }) {
         <main className="stage">
           <div className="stagebody">
           {/* (lineView: which drawn guide line of the neck is being reshaped in place of the drawing, if any) */}
-          {tab === 'design' && lineView === 'side' && <SideView design={design} g={g} setSel={setSel} edit={edit} begin={begin} commit={commit} />}
-          {tab === 'design' && lineView === 'tongue' && <TongueView design={design} g={g} setSel={setSel} edit={edit} begin={begin} commit={commit} />}
+          {tab === 'design' && lineView === 'side' && <SideView snap={snap} design={design} g={g} setSel={setSel} edit={edit} begin={begin} commit={commit} />}
+          {tab === 'design' && lineView === 'tongue' && <TongueView snap={snap} design={design} g={g} setSel={setSel} edit={edit} begin={begin} commit={commit} />}
           {tab === 'design' && trussView && <TrussView design={design} g={g} setSel={setSel} edit={edit} begin={begin} commit={commit} />}
           {tab === 'design' && voluteView && <VoluteView design={design} g={g} sel={sel} setSel={setSel} edit={edit} begin={begin} commit={commit} />}
           {boardView && <BoardView p={board} d={boardDrawing} set={setBoard} table={false} onClose={() => showBoard(false)} />}
-          {tab === 'design' && !boardView && !lineView && !trussView && !voluteView && <Canvas2D design={design} g={g} sel={sel} setSel={setSel} edit={edit} begin={begin} commit={commit} show={show} findings={stale ? [] : slow.findings} viewCmd={viewCmd} ghosts={ghosts} />}
+          {tab === 'design' && !boardView && !lineView && !trussView && !voluteView && <Canvas2D design={design} g={g} sel={sel} setSel={setSel} edit={edit} begin={begin} commit={commit} show={show} findings={stale ? [] : slow.findings} viewCmd={viewCmd} ghosts={ghosts} snap={snap} />}
           {tab === 'view3d' && slow.solid && <View3D design={slow.of || design} g={slow.g3} solid={slow.solid} />}
           {tab === 'templates' && <TemplatesView design={design} toast={toast} />}
           {toastMsg && <div className="toast" role="status" aria-live="polite">{toastMsg}</div>}
@@ -337,7 +349,7 @@ export default function App({ keep, setMode, onAlone }) {
               const xs = nodes.map((n) => n.x), ys = nodes.map((n) => n.y);
               const x0 = Math.min(...xs) - 12, x1 = Math.max(...xs) + 12, y0 = Math.min(...ys) - 12, y1 = Math.max(...ys) + 12;
               return (
-                <button key={key} className="starter" onClick={() => { change((d) => ({ ...d, outline: seatOnPocket(JSON.parse(JSON.stringify(s.outline)), d.neck), body: { ...d.body, edgeBevel: { ...d.body.edgeBevel, line: null } } })); setDialog(null); setSel({ kind: 'outline' }); setViewCmd({ type: 'fit', n: Date.now() }); }}>
+                <button key={key} className="starter" onClick={() => { change((d) => ({ ...d, outline: seatOnPocket(JSON.parse(JSON.stringify(s.outline)), d.neck), body: { ...d.body, bevelSections: [], edgeBevel: { ...d.body.edgeBevel, line: null } } })); setDialog(null); setSel({ kind: 'outline' }); setViewCmd({ type: 'fit', n: Date.now() }); }}>
                   <svg viewBox={`${x0} ${-y1} ${x1 - x0} ${y1 - y0}`} aria-hidden="true"><g transform="scale(1,-1)"><path d={nodesToSvgPath(nodes, true)} fill="var(--anvil)" stroke="var(--bone)" strokeWidth="2" vectorEffect="non-scaling-stroke" /></g></svg>
                   <b>{s.label}</b><span>{s.note}</span>
                 </button>
@@ -404,7 +416,7 @@ function SourcesDialog({ design, onClose }) {
       <p>{key('shop')} The Black Chapel templates use 1/4 in alignment pins, and rout the controls 1.5 in deep in a 1.75 in body: a new back cavity starts at the body’s thickness minus 1/4 in. A rounded fretboard end starts at the 1/4 in corner of the T-style neck template. {src('shop')}</p>
       <h4>Headstock, volute, contours and channels</h4>
       <p>{key('assumed')} Until the guitar has a fretboard, the nut is {fmtWithUnit(NUT_THICKNESS_START, u)} thick, the Black Chapel Fretboard Designer’s own starting value. The neck stays level under it. Measure your nut.</p>
-      <p>{key('assumed')} The headstock outlines and the starting pickguards are original shapes drawn for this app by eye, not copied from any maker. The headstock’s angle, thickness and transition, the volute, the fullness of the neck’s back, the blend into the heel, the body’s contours, and the binding and purfling channels all begin at starting values with no published source. No truss rod size is built in, because rods differ by maker.</p>
+      <p>{key('assumed')} The headstock outlines and the starting pickguards are original shapes drawn for this app by eye, not copied from any maker. A bevel section starts {fmtWithUnit(BEVEL_SECTION_START.width, u)} wide and {fmtWithUnit(BEVEL_SECTION_START.drop, u)} deep, coming in over {fmtWithUnit(BEVEL_SECTION_START.taper, u)} at each end. The headstock’s angle, thickness and transition, the volute, the fullness of the neck’s back, the blend into the heel, the body’s contours, and the binding and purfling channels all begin at starting values with no published source. No truss rod size is built in, because rods differ by maker.</p>
       <p>Guitar makers register many headstock outlines as trademarks. Fender and Telecaster are trademarks of their owner. This app is not connected with any of the makers it names.</p>
       <h4>Fretboard</h4>
       <p>{key('assumed')} The fretboard, its files and every starting value in it are the Black Chapel Fretboard Designer’s own: margins, slot width, inlay sizes, nut and thickness. Measure your fret wire, your binding and your inlays. {src('fretboardDesigner')}</p>

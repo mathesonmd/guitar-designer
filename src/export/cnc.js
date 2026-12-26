@@ -61,6 +61,11 @@ export function buildCncVectors(design, g, { units = 'mm' } = {}) {
       const name = `TOP_EDGE_BEVEL_INNER_LINE_UP_TO_${sized(g.bevelEdge.deepest, units)}_DEEP_AT_THE_BODY_EDGE`;
       poly(layer(name, 'Bevel around the top edge, inner line', g.bevelEdge.deepest, 'the bevel runs from this line, at the top, down to the body outline, where it is that deep at its deepest; a guide for 3D work, not a pocket'), g.bevelEdge.innerPoly);
     }
+    // a bevel section that is a cut of its own: the part of the top it takes, a guide like the line above
+    if (!flip) (g.bevelParts || []).filter((e) => e.deepest > 0 && e.area.length).forEach((e, i) => {
+      const name = `TOP_BEVEL_SECTION_${i + 1}_AREA_UP_TO_${sized(e.deepest, units)}_DEEP_AT_THE_BODY_EDGE`;
+      for (const p of e.area) poly(layer(name, `Bevel section, ${e.name}${e.twin ? ' (other side)' : ''}`, e.deepest, 'the part of the top this section covers, from its inner line out to the body outline, where it is that deep at its deepest; a guide for 3D work, not a pocket'), p);
+    });
     if (!flip && g.purfling) {
       const name = `TOP_PURFLING_CHANNEL_${sized(g.purfling.width, units)}_WIDE_${sized(g.purfling.depth, units)}_DEEP`;
       for (const p of [...g.purfling.outer, ...g.purfling.inner]) poly(layer(name, 'Purfling channel, both edges', g.purfling.depth, `the channel is the ${both(g.purfling.width)} between these two lines`), p);

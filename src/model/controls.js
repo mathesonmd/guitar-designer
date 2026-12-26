@@ -39,6 +39,9 @@ export function flatTop(design, g, tol = 0.02) {
   if (g.bevelEdge) { polys = g.purfling && g.purfling.inner.length ? g.purfling.inner : [g.bevelEdge.innerPoly]; edge = g.purfling ? 'the purfling line' : 'the edge bevel'; }
   else if (g.binding) { polys = g.binding.inner; edge = 'the binding'; }
   else if (r > 0) { polys = offset([g.outline], -r, tol / 2).map((e) => e.outer); edge = 'the roundover'; }
+  // (a bevel section cut by itself takes its own part of the top)
+  const taken = (g.bevelParts || []).flatMap((p) => p.area);
+  if (taken.length) { polys = difference(polys, taken).map((e) => e.outer); edge = edge ? `${edge} and the bevel sections` : 'the bevel sections'; }
   const c = design.contours && design.contours.arm, l = c && c.on && c.drop > 0 ? Math.hypot(c.x2 - c.x1, c.y2 - c.y1) : 0;
   if (l > 1e-6) { // everything beyond the arm bevel's line (between its ends when it is kept between them)
     const tx = (c.x2 - c.x1) / l, ty = (c.y2 - c.y1) / l, m = g.centroid; let nx = ty, ny = -tx;

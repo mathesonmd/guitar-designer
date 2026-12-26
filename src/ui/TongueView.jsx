@@ -1,4 +1,5 @@
 import React, { useRef, useState, useEffect } from 'react';
+import { snapSpot, snapHandle, gridStep } from '../model/snap.js';
 import { useSize } from './widgets.jsx';
 import PointBar from './PointBar.jsx';
 import { fmtWithUnit } from '../core/units.js';
@@ -8,7 +9,7 @@ import { dragHandle, setPointKind, autoHandles, stored } from './lineEdit.js';
 // left, the headstock to the right, the centerline runs across the middle. The points are on the upper
 // edge; the lower edge mirrors them. Each point says how far along from the nut it is and half the
 // tongue's width there (model/neck.js, tongueOutline). The first point is the tip.
-export default function TongueView({ design, g, setSel, edit, begin, commit }) {
+export default function TongueView({ design, g, setSel, edit, begin, commit, snap }) {
   const wrap = useRef(null), svg = useRef(null);
   const size = useSize(wrap);
   const [pick, setPick] = useState(null);
@@ -56,11 +57,13 @@ export default function TongueView({ design, g, setSel, edit, begin, commit }) {
   const move = (e) => {
     const dr = drag.current; if (!dr) return;
     const w = world(e), i = dr.i;
-    if (dr.which) { store(dragHandle(pts, line.used, i, dr.which, [dr.h[0] + (w.s - dr.at.s), dr.h[1] + (w.w - dr.at.w)])); return; }
+    if (dr.which) { let h = { x: dr.h[0] + (w.s - dr.at.s), y: dr.h[1] + (w.w - dr.at.w) }; if (!e.altKey && (!snap || snap.line)) h = snapHandle(h); store(dragHandle(pts, line.used, i, dr.which, [h.x, h.y])); return; }
     const list = pts.map((p) => ({ ...p }));
     const lo = i === 0 ? -150 : pts[i - 1].s + 2, hi = i === last ? (i === 0 ? -2 : hd.reach - 2) : pts[i + 1].s - 2;
     list[i].s = Math.max(lo, Math.min(i === 0 ? Math.min(hi, -2) : hi, dr.p.s + (w.s - dr.at.s)));
     if (i > 0) list[i].w = Math.max(1, Math.min(60, dr.p.w + (w.w - dr.at.w)));
+    // (it settles as far out as another point, or on the grid; hold Alt to pass by)
+    if (!e.altKey) { const gs = gridStep(snap, design.units), q = snapSpot({ x: list[i].s, y: list[i].w }, { marks: !snap || snap.line ? pts.filter((p, j) => j > 0 && j !== i).map((p) => ({ y: p.w })) : [], step: gs, reach: 5 / k }); if (i > 0) list[i].w = Math.max(1, Math.min(60, q.y)); list[i].s = Math.max(lo, Math.min(i === 0 ? Math.min(hi, -2) : hi, q.x)); }
     store(list);
   };
   const up = () => { if (drag.current) { drag.current = null; commit(); } };

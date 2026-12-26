@@ -133,7 +133,7 @@ await step('a corner of the body dragged near the neck pocket snaps onto the fre
   near(c1.y, c.y + 7, 0.8, 'the corner went up with the pointer');
   near(c1.x, -half(c1.y), 1e-6, 'and sat on the pocket edge at that height');
   assert(Math.abs(c1.x - (c.x - 1.6)) > 0.5, 'it did not stay where the pointer left it');
-  await dragWorld(c1, { x: c1.x - 12, y: c1.y });
+  await dragWorld(c1, { x: c1.x - 12, y: c1.y }, { alt: true }); // (Alt: no lining up with another point on the way)
   const d2 = await state();
   near(d2.outline.nodes[0].x, c1.x - 12, 0.8, 'well away from the pocket it is left where it was put');
   const warned = await page.evaluate(() => document.body.innerText.includes('corner at the neck pocket'));
@@ -1033,7 +1033,7 @@ await step('controls are real parts on plates: a T-style plate, a loaded SVG and
   await page.click('[data-k="plate-reshape"]'); await settle(300);
   assert(await page.locator('.stage [data-k="node"]').count() === d.plates[0].outline.nodes.length, 'its points are on the drawing');
   const p1 = d.plates[0], n1 = p1.outline.nodes[2], at = { x: p1.x + n1.x, y: p1.y + n1.y };
-  await dragWorld(at, { x: at.x + 5, y: at.y - 4 }); d = await state();
+  await dragWorld(at, { x: at.x + 5, y: at.y - 4 }, { alt: true }); d = await state();
   near(d.plates[0].outline.nodes[2].x, n1.x + 5, 0.8, 'point x'); near(d.plates[0].outline.nodes[2].y, n1.y - 4, 0.8, 'point y');
   assert(JSON.stringify(d.outline) === JSON.stringify(mark.outline), 'the body did not change');
   await page.locator(`${C} .card[data-card="cavity"] .head`).first().click();
@@ -1629,6 +1629,71 @@ for (const [w, h, label] of [[400, 860, 'phone'], [820, 1180, 'tablet']]) {
 
 /* ------------------------------------------------------------------ the information bubbles */
 ({ page, browser, errors } = await open({ width: 1440, height: 900 }));
+await step('bevel sections: a cutaway deeper than the rest, its ends and width dragged, blended in or a cut of its own with a line to reshape', async () => {
+  await tab('Drawing'); await settle(300); await openSec('body');
+  const S = async () => (await state()).body.bevelSections, sw = page.locator('section[data-sec="body"] label.check:has-text("Bevel around the top edge") input');
+  if (!(await sw.isChecked())) await sw.check();
+  await page.click('.zoomctl .z'); await settle(300);
+  const had = (await S()).length;
+  await addFrom('cont-sections', '[data-k="bsec-treble"]'); let s = (await S()).at(-1);
+  assert((await S()).length === had + 1 && s.name === 'Treble cutaway' && s.join === 'blend' && s.a.x > 0 && s.b.x > 0, 'a section in the treble cutaway');
+  assert(await page.locator('.stage [data-k="section"]').count() === 1 && await page.locator('.stage [data-k="bsec"][data-p="a"]').count() === 1, 'drawn, with its ends');
+  await setField(`#bs-d-${s.id}`, '18 mm'); await setField(`#bs-w-${s.id}`, '24 mm'); s = (await S()).at(-1); near(s.drop, 18, 1e-6, 'its own depth');
+  const pull = async (loc, dx, dy) => { const c = await loc.boundingBox(), x = c.x + c.width / 2, y = c.y + c.height / 2; await page.mouse.move(x, y); await page.mouse.down(); for (let k = 1; k <= 6; k++) await page.mouse.move(x + (dx * k) / 6, y + (dy * k) / 6); await page.mouse.up(); await settle(300); };
+  // an end slides along the edge; the diamond sets the width
+  const b0 = s.b, a0 = s.a, O = flattenNodes((await state()).outline.nodes, true, 0.05);
+  await pull(page.locator('.stage [data-k="bsec"][data-p="a"]'), -5, 34); s = (await S()).at(-1);
+  assert(Math.hypot(s.a.x - a0.x, s.a.y - a0.y) > 1.5 && s.b.x === b0.x && distToPoly(s.a, O).d < 0.1, `one end moved, still on the edge, the other did not: ${JSON.stringify([a0, s.a, b0, s.b, distToPoly(s.a, O).d])}`);
+  await pull(page.locator('.stage [data-k="bsec"][data-p="w"]'), -4, 14); const w1 = (await S()).at(-1).width; assert(w1 > 25 && w1 < 60, `the diamond widened it: ${w1}`);
+  await page.screenshot({ path: path.join(out, 'section-blend.png') });
+  // a cut of its own, with a line to shape
+  assert(await page.locator('[data-k="bsec-reshape"]').count() === 0, 'a blended one has no line of its own');
+  await page.click('.card.sel .seg[aria-label="Beside the main bevel"] button:text-is("Separate cut")'); await settle(300);
+  await page.click('[data-k="bsec-reshape"]'); await settle(300); s = (await S()).at(-1);
+  assert(s.join === 'own' && s.line.nodes.length >= 4 && await page.locator('.stage [data-k="node"]').count() === s.line.nodes.length, 'its points are on the drawing');
+  const k = 2, n0 = s.line.nodes[k]; await dragWorld(n0, { x: n0.x + 6, y: n0.y - 9 }, { alt: true }); let n1 = (await S()).at(-1).line.nodes[k]; near(n1.x, n0.x + 6, 0.8, 'point x'); near(n1.y, n0.y - 9, 0.8, 'point y');
+  await setField(`#bs-pd-${s.id}`, '22 mm'); assert((await S()).at(-1).line.nodes[k].bd === 22, 'and its own depth');
+  await page.screenshot({ path: path.join(out, 'section-own.png') });
+  // a second one, shallow, at the tail
+  await addFrom('cont-sections', '[data-k="bsec-any"]'); const t = (await S()).at(-1); await setField(`#bs-d-${t.id}`, '2 mm'); assert((await S()).length === had + 2, 'two of them');
+  await tab('3D'); await settle(1800); await page.locator('.viewopts label.check input').first().uncheck().catch(() => {}); await settle(500); await page.screenshot({ path: path.join(out, 'section-3d.png') });
+  await openCnc(); const dlg = page.locator('.dialog[aria-label="Files for CNC and 3D models"]'), words = await dlg.evaluate((e) => e.textContent);
+  assert(/Treble cutaway: a bevel cut of its own/.test(words) && /Bevel section: the bevel changes to/.test(words), 'the save dialog names both');
+  await page.keyboard.press('Escape'); await tab('Drawing');
+});
+
+await step('drawing cleanly: points settle on the grid, line up with each other, and one side is made level, upright or straight', async () => {
+  await tab('Drawing'); await settle(300); await openSec('controls');
+  for (let i = 0; i < 6 && (await state()).plates.length; i++) await page.locator('.card[data-card="plate"] .x').first().click();
+  await addFrom('ctl-plates', '[data-k="plate-around"]'); await page.click('[data-k="plate-reshape"]'); await settle(300);
+  const P = async () => { const p = (await state()).plates[0]; return p.outline.nodes.map((n) => ({ ...n, x: n.x + p.x, y: n.y + p.y })); };
+  let n = await P(); const i = 2, up = async () => { n = await P(); return n; };
+  // the grid, from the Snap menu
+  await page.click('.top .menuwrap > button:text-is("Snap")'); await page.locator('#snap-line').uncheck(); await page.locator('#snap-grid').check(); await page.click('.menu .seg[aria-label="Grid spacing"] button:last-child');
+  const units = (await state()).units, step = units === 'mm' ? 10 : 12.7; await page.keyboard.press('Escape'); await page.mouse.click(5, 500); await settle(200);
+  if (!(await page.locator('.stage [data-k="node"]').count())) { await page.click('[data-k="plate-reshape"]'); await settle(200); }
+  await dragWorld(n[i], { x: n[i].x + 8, y: n[i].y + 7 }); await up();
+  for (const v of [n[i].x, n[i].y]) assert(Math.abs(v / step - Math.round(v / step)) < 1e-3, `on the grid: ${v}`);
+  await dragWorld(n[i], { x: n[i].x + 3, y: n[i].y + 2 }, { alt: true }); await up(); assert(Math.abs(n[i].x / step - Math.round(n[i].x / step)) > 0.01, 'Alt passes the grid by');
+  await page.screenshot({ path: path.join(out, 'snap-grid.png') });
+  // lining up, with the grid off
+  await page.click('.top .menuwrap > button:text-is("Snap")'); await page.locator('#snap-grid').uncheck(); await page.locator('#snap-line').check(); await page.mouse.click(5, 500); await settle(200);
+  const j = i + 1, a = await toScreen(n[j].x, n[j].y), v = await view(), goal = await toScreen(n[j].x + 11, n[i].y + 2 / v.s);
+  await page.mouse.move(a.x, a.y); await page.mouse.down(); for (let q = 1; q <= 5; q++) await page.mouse.move(a.x + ((goal.x - a.x) * q) / 5, a.y + ((goal.y - a.y) * q) / 5);
+  assert(await page.locator('.stage [data-k="guide"]').count() >= 1, 'a guide line shows what it lines up with'); await page.screenshot({ path: path.join(out, 'snap-guide.png') }); await page.mouse.up(); await up();
+  near(n[j].y, n[i].y, 1e-3, 'level with the point before it');
+  // one side, picked by a click on it
+  const pick = async (seg) => { const A = n[seg], B = n[(seg + 1) % n.length], at = (t) => { const m = 1 - t; return ['x', 'y'].map((c) => m * m * m * A[c] + 3 * m * m * t * (A[c] + A['o' + c]) + 3 * m * t * t * (B[c] + B['i' + c]) + t * t * t * B[c]); }, [x, y] = at(0.5), s = await toScreen(x, y); await page.mouse.click(s.x, s.y); await settle(300); };
+  const long = n.map((p, q) => [Math.hypot(n[(q + 1) % n.length].x - p.x, n[(q + 1) % n.length].y - p.y), q]).sort((p, q) => q[0] - p[0])[0][1];
+  await pick(long); assert(await page.locator('.stage [data-k="span"]').count() === 1, 'the side is marked');
+  const flat = Math.abs(n[(long + 1) % n.length].x - n[long].x) > Math.abs(n[(long + 1) % n.length].y - n[long].y);
+  await page.click(`[data-k="side-${flat ? 'level' : 'upright'}"]`); await up(); const c = flat ? 'y' : 'x', A = n[long], B = n[(long + 1) % n.length];
+  near(A[c], B[c], 1e-6, 'its two ends agree'); assert(!A.ox && !A.oy && !B.ix && !B.iy, 'and it is a straight line'); await page.screenshot({ path: path.join(out, 'snap-side.png') });
+  const bar = await page.locator('[data-k="pointbar"]').boundingBox(); assert(bar && bar.width > 100, 'its buttons are on the drawing');
+  await page.click('[data-k="side-curved"]'); await up(); assert(Math.abs(n[long].ox) + Math.abs(n[long].oy) > 1, 'its handles come back');
+  await page.click('[data-k="side-add"]'); const m = await P(); assert(m.length === n.length + 1, 'and a point can be added to it');
+});
+
 await step('every bubble says what to do: no sources, none empty, none long', async () => {
   page.setDefaultTimeout(15000);
   const seen = new Map(), stage = async (k) => { await page.click(`.stages [data-stage="${k}"]`); await settle(250); };

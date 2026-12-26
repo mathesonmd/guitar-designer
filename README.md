@@ -8,7 +8,7 @@ for cutting pockets and holes on a CNC router, and a 3D model of the body (STEP 
 
     npm install
     npm run build          # writes dist/index.html and dist/artifact.html
-    npm test               # 238 geometry and export tests (Node, no browser)
+    npm test               # 266 geometry and export tests (Node, no browser)
     npm run test:browser   # builds, then clicks through the page in headless Chromium
     python3 tools/check_exports.py   # re-reads the files the click-through saved, with its own parsers
 
@@ -173,6 +173,17 @@ Body contours, the same in both solids:
   points makes it a line of its own, with the same tools as the body's outline: corners, handles, points added and
   removed. A point dropped on the body's edge is seated there and the bevel runs out to nothing. A line that crosses itself
   is named and not built.
+- **Bevel sections** (`src/model/bevelsections.js`, `design.body.bevelSections`; asked for 26 December 2026). A stretch of the
+  edge with its own width, depth and roll, from `a` to `b` counterclockwise, coming in over `taper` at each end. `join: 'blend'`
+  changes the main bevel's own numbers along that stretch, so it stays one surface with no crease. `join: 'own'` is a second
+  bevel, built by the same code with nothing outside its stretch, cut after the first: the deeper of the two is left. Its line can
+  be drawn (`line`, an open line with its ends on the body's edge); `closedLine` runs it back round the body's edge to make the
+  closed line the code expects. With the main bevel off, every section is a cut of its own (`g.bevelParts`). `cutaways` finds
+  where the cutaways are for the Add menu. In the CNC vectors a separate section is a guide layer,
+  `TOP_BEVEL_SECTION_<n>_AREA_UP_TO_<depth>_DEEP_AT_THE_BODY_EDGE`; a pickguard keeps off its area.
+- **Bevels in the CAD solid are cut first and one at a time**, each compared with what it takes off the sliced solid. When the
+  engine returns a wrong one (often the body handed back uncut, with no error), that one cut is tried again: with a little give,
+  in pieces, then in flat strips. If none is right the save is refused and the section is named.
 - **Purfling channel.** A groove along the edge bevel's inner line. It is in the 3D picture and the CNC
   vectors only: cut along the bevel's crease, the CAD engine fails on some outlines, so it is left out of
   the STEP and STL and the save dialog says so.
@@ -419,6 +430,20 @@ line left as it last was, when the push would cross itself, bend tighter than 1.
 back the very same points. Moving one of the line's own points makes that shape the new start. "Only a guide" is the older way:
 lay a curve across and press the button.
 
+## Drawing cleanly
+
+Asked for 26 December 2026, on drawing a pickguard. `src/model/snap.js`, used by every editor of points; the Snap menu holds the switches.
+
+- **Lining up** (on to start). Within 5 screen pixels, a dragged point takes the x or y of another point of the line, the
+  centerline, or the edge or middle of a pickup or the bridge, and a dashed guide shows which. A handle within 5 degrees of level
+  or upright, or 3 of straight at the next point, goes there.
+- **The grid** (off to start): 1, 2, 5 or 10 mm, or 1/16 to 1/2 in, measured from the centerline and the scale line. A mark
+  nearer than the grid line wins.
+- **One side** of an outline, picked by a click on it when the outline is already being edited (`sel.kind === 'span'`): Curved, Straight,
+  Level, Upright, Add a point. A straight side has no handles; a smooth point at its end keeps its curve running on from the
+  side, also when the side moves (`keepRunning`). An end that cannot move, or that belongs to a level (upright) neighbor, stays.
+- Alt passes all of it by. Shift keeps a move level or upright, and a handle to eighths of a turn.
+
 ## Drawing on paper: the grid sheet, the photo and the trace
 
 Asked for on 24 December 2026: a sheet to "print out, tape together and draw their design on paper, then photograph and upload",
@@ -559,6 +584,7 @@ to open the measurements, which hold the rest: heel width, nut to heel, pocket d
 The Neck Angle Calculator's own page and its printed templates, other numbers of strings on a guitar (they are under
 "Fretboard only"), side dots on the guitar's drawing, the fretboard's radius in the 3D picture, cutting an angled
 pocket (the angle is worked out and reported only), a carved top's rise in the bridge height check,
+bevel sections on the back of the body, rounding a drawn corner to a radius,
 bass strings, necks and bridges (bass pickups are in), a bridge for anything but six strings, EverTune's T and G models,
 Bigsby vibratos and the bridges of the Mustang and Toronado (no hole drawing found that could be read), a tremolo's claw
 screws and its arm, a locking nut, set necks and angled pockets, fanned frets, left-handed bodies, carved tops,

@@ -37,13 +37,13 @@ export function buildBodyMesh(solid, outline) {
           const na = blend(cu, pv), nb = blend(cu, nx);
           let A0, A1, B0, B1; // normals at a/b, bottom/top
           const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-          let done = false;
+          let done = false, on = null;
           if (tag.arm && Math.abs(arm.depth(a.x, a.y) - tag.arm.dz) < ON && Math.abs(arm.depth(b.x, b.y) - tag.arm.dz) < ON && Math.abs(arm.depth(mid.x, mid.y) - tag.arm.dz) < 0.05) {
             A0 = A1 = arm.normal(a.x, a.y); B0 = B1 = arm.normal(b.x, b.y); done = true;
           } else if (tag.dish && Math.abs(dish.depth(a.x, a.y) - tag.dish.z) < ON && Math.abs(dish.depth(b.x, b.y) - tag.dish.z) < ON) {
             A0 = A1 = dish.normal(a.x, a.y); B0 = B1 = dish.normal(b.x, b.y); done = true;
-          } else if (tag.edge && edgeNormal(a, tag.edge, 'low') && edgeNormal(b, tag.edge, 'low') && edgeNormal(a, tag.edge, 'high') && edgeNormal(b, tag.edge, 'high')) {
-            A0 = edgeNormal(a, tag.edge, 'low'); B0 = edgeNormal(b, tag.edge, 'low'); A1 = edgeNormal(a, tag.edge, 'high'); B1 = edgeNormal(b, tag.edge, 'high'); done = true;
+          } else if (tag.edges && (on = tag.edges.map((e) => [edgeNormal(a, e, 'low'), edgeNormal(b, e, 'low'), edgeNormal(a, e, 'high'), edgeNormal(b, e, 'high')]).find((v) => v.every(Boolean)))) {
+            [A0, B0, A1, B1] = on; done = true;
           } else if (tag.round && Math.abs(idx.nearest(mid.x, mid.y).d - tag.round.inset) < 0.06) {
             const r = tag.round;
             const c0 = Math.cos(r.th0), s0 = Math.sin(r.th0) * r.dir, c1 = Math.cos(r.th1), s1 = Math.sin(r.th1) * r.dir;
@@ -97,14 +97,16 @@ export function buildBodyMesh(solid, outline) {
     if (!e.index) e.index = new EdgeIndex(e.pts, 12);
     const q = e.index.nearest(p.x, p.y);
     if (q.i < 0) return null;
-    const run = e[side].run[q.i], o = e[side].out[q.i];
+    // between two of the bevel's points its lean runs evenly from one to the other
+    const j = (q.i + 1) % e.pts.length, m = e.pts[q.i], n = e.pts[j], L = (n.x - m.x) ** 2 + (n.y - m.y) ** 2, t = L > 1e-9 ? Math.max(0, Math.min(1, ((p.x - m.x) * (n.x - m.x) + (p.y - m.y) * (n.y - m.y)) / L)) : 0;
+    const u = e[side].out[q.i], v = e[side].out[j], o = { x: u.x + (v.x - u.x) * t, y: u.y + (v.y - u.y) * t }, run = Math.hypot(o.x, o.y);
     if (!(run > 1e-4) || q.d > reach + (reach > 0.05 ? run : 0)) return null;
     const l = Math.hypot(e.dz, run);
     return [(o.x / run) * (e.dz / l), (o.y / run) * (e.dz / l), run / l];
   }
 
   function capNormal(p, dir, ntag) {
-    if (dir > 0 && ntag.edge && !(ntag.arm && arm.depth(p.x, p.y) > ntag.arm.dz - ON)) { const n = edgeNormal(p, ntag.edge, 'low', 0.3); if (n) return n; }
+    if (dir > 0 && ntag.edges && !(ntag.arm && arm.depth(p.x, p.y) > ntag.arm.dz - ON)) for (const e of ntag.edges) { const n = edgeNormal(p, e, 'low', 0.3); if (n) return n; }
     if (dir > 0 && ntag.arm && arm.depth(p.x, p.y) > ntag.arm.dz - ON) return arm.normal(p.x, p.y);
     if (dir < 0 && ntag.dish && dish.depth(p.x, p.y) > ntag.dish.z - ON) return dish.normal(p.x, p.y);
     if (ntag.round && ntag.round.dir === dir) {

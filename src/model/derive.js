@@ -2,11 +2,11 @@
 // and every hole, all in body coordinates (mm).
 import { outlinePolygon } from '../core/path.js';
 import { bbox, filletPoly, place, roundRect, signedArea, centroid } from '../core/poly.js';
-import { offset, largestOuter } from '../core/clip.js';
+import { difference, offset, largestOuter, toRegion } from '../core/clip.js';
 import { fretDistance, fretAt } from '../core/fret.js';
 import { BRIDGES, holeDepthGroup } from '../data/bridges.js';
 import { bindingChannel, purflingChannel } from './design.js';
-import { buildEdgeBevel } from './edgebevel.js';
+import { buildEdgeBevel, buildBevelParts } from './edgebevel.js';
 import { buildNeck } from './neck.js';
 import { buildTruss, buildNut } from './truss.js';
 import { buildFretboard } from './fretboard.js';
@@ -152,6 +152,8 @@ export function derive(design, { tol = 0.02 } = {}) {
 
   // bevel around the top edge, and the purfling channel that can follow its inner line
   const bevelEdge = buildEdgeBevel(design, outline, tol);
+  // the bevel sections that are cuts of their own, and the part of the top each one takes
+  const bevelParts = buildBevelParts(design, outline, tol).map((p) => ({ ...p, area: difference(toRegion([outline]), toRegion([p.innerPoly])).filter((e) => Math.abs(signedArea(e.outer)) > 1).map((e) => e.outer) }));
   const purf = bevelEdge ? purflingChannel(design) : null;
   // the channel lies between the bevel's inner line and that line moved in by the channel's width
   const purfling = purf ? { ...purf, outer: [bevelEdge.innerPoly], inner: offset([bevelEdge.innerPoly], -purf.width, tol / 2).map((e) => e.outer) } : null;
@@ -161,7 +163,7 @@ export function derive(design, { tol = 0.02 } = {}) {
     outline, bbox: ob, area, centroid: centroid(outline),
     scale, nutY, heelY, boardEndY, neckHalf, pocketHalf, pocketMouthWidth: 2 * neckHalf(heelY + nk.pocketLength),
     pocket, pocketTo, mouthY, fretboard, frets, board, strings, stringXAt, saddleSpread,
-    bridge, bridgeDef: bdef, pickups, cavities, cuts, holes, binding, bevelEdge, purfling,
+    bridge, bridgeDef: bdef, pickups, cavities, cuts, holes, binding, bevelEdge, bevelParts, purfling,
     join: { treble: joinFret(1), bass: joinFret(-1) },
     heelToScale: heelY,
   };

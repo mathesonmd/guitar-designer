@@ -1,4 +1,5 @@
 import React, { useRef, useState, useEffect } from 'react';
+import { snapSpot, snapHandle, gridStep } from '../model/snap.js';
 import { useSize } from './widgets.jsx';
 import PointBar from './PointBar.jsx';
 import { fmtWithUnit } from '../core/units.js';
@@ -8,7 +9,7 @@ import { dragHandle, setPointKind, autoHandles, stored } from './lineEdit.js';
 // side: the heel is to the left, the headstock to the right, the fretboard face on top. Each point says
 // how far along from the nut it is and how far the back stands out there from the plain line of the back
 // (model/neck.js, sideLine). Both ends sit on the plain line; a tongue's first point is its tip and is free.
-export default function SideView({ design, g, setSel, edit, begin, commit }) {
+export default function SideView({ design, g, setSel, edit, begin, commit, snap }) {
   const wrap = useRef(null), svg = useRef(null);
   const size = useSize(wrap);
   const [pick, setPick] = useState(null);
@@ -75,12 +76,14 @@ export default function SideView({ design, g, setSel, edit, begin, commit }) {
   const move = (e) => {
     const dr = drag.current; if (!dr) return;
     const w = world(e), i = dr.i;
-    if (dr.which) { const ds = w.s - dr.at.s; store(dragHandle(pts, side.used, i, dr.which, [dr.h[0] + ds, dr.h[1] + slopeAt(pts[i].s) * ds - (w.z - dr.at.z)])); return; }
+    if (dr.which) { const ds = w.s - dr.at.s; let h = { x: dr.h[0] + ds, y: dr.h[1] + slopeAt(pts[i].s) * ds - (w.z - dr.at.z) }; if (!e.altKey && (!snap || snap.line)) h = snapHandle(h, { within: 0.05 }); store(dragHandle(pts, side.used, i, dr.which, [h.x, h.y])); return; }
     const list = pts.map((p) => ({ ...p }));
     const lo = i === 0 ? -150 : pts[i - 1].s + 2, hi = i === last ? hd.lineEnd : Math.min(pts[i + 1].s - 2, i === 0 && free ? -2 : Infinity);
     list[i].s = Math.max(lo, Math.min(hi, dr.p.s + (w.s - dr.at.s)));
     if (!fixedOut(i)) list[i].out = Math.max(-6, Math.min(15, dr.p.out - (w.z - dr.at.z)));
     dr.moved = true;
+    // (it settles at the same height as another point, or on the grid's spacing along the neck; hold Alt to pass by)
+    if (!e.altKey) { const q = snapSpot({ x: list[i].s, y: list[i].out }, { marks: !snap || snap.line ? pts.filter((p, j) => j !== i).map((p) => ({ y: p.out })) : [], step: 0, reach: 5 / kz }), gs = gridStep(snap, design.units); if (!fixedOut(i)) list[i].out = q.y; if (gs) list[i].s = Math.max(lo, Math.min(hi, Math.round(list[i].s / gs) * gs)); }
     store(list);
   };
   const up = () => { if (drag.current) { drag.current = null; commit(); } };

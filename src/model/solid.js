@@ -9,6 +9,7 @@ import { edgeRounds } from './design.js';
 const ROUND_STEPS = 8;
 const BEVEL_STEP = 1.0;
 const DISH_STEP = 0.75;
+const SHALLOW_STEPS = 12;
 const EDGE_STEPS = 32;
 
 // ---------------------------------------------------------------------------------------------
@@ -233,11 +234,14 @@ export function bellyDish(cIn, maxDrop = Infinity) {
   };
 }
 
+// Every bevel along the top edge: the one all the way round, and the sections that are cuts of their own.
+export const bevelsOf = (g) => [g.bevelEdge, ...(g.bevelParts || [])].filter((e) => e && e.deepest > 0);
+
 export function buildLayers(design, g) {
   const T = design.body.thickness;
   const { top: rT, back: rB } = edgeRounds(design);
   const bind = g.binding || null;
-  const edge = g.bevelEdge || null;
+  const edges = bevelsOf(g);
   const base = toRegion([g.outline]);
   const arm = bevelPlane(design.contours.arm, g.outline, g.centroid, T - 3);
   const dish = bellyDish(design.contours.belly, T - 3);
@@ -261,7 +265,9 @@ export function buildLayers(design, g) {
   const add = (z) => { if (z > 1e-6 && z < T - 1e-6) zs.add(Math.round(z * 1e4) / 1e4); };
   for (const r of removed) { add(r.z0); add(r.z1); }
   if (bind) add(T - bind.depth);
-  if (edge && edge.deepest > 0) for (let i = 0; i <= EDGE_STEPS; i++) add(T - edge.deepest + (edge.deepest * i) / EDGE_STEPS);
+  for (const edge of edges) for (let i = 0; i <= EDGE_STEPS; i++) add(T - edge.deepest + (edge.deepest * i) / EDGE_STEPS);
+  // (a section blended in much shallower than the rest gets steps of its own, or its slope would show as terraces)
+  if (g.bevelEdge) for (const v of g.bevelEdge.views) { const sec = design.body.bevelSections.find((q) => q.id === v.id); if (sec && sec.drop > 0.2 && sec.drop < 0.6 * g.bevelEdge.deepest) for (let i = 1; i < SHALLOW_STEPS; i++) add(T - (sec.drop * i) / SHALLOW_STEPS); }
   const purf = g.purfling || null;
   const purfRing = purf ? difference(toRegion(purf.outer), toRegion(purf.inner)) : null;
   if (purf) add(T - purf.depth);
@@ -300,8 +306,9 @@ export function buildLayers(design, g) {
     let region = insetRegion(inset);
     // bevel around the top edge: at this height the body is the shape partway from the outline to the inner line
     // (where the bevel is shallower than this height the shape lies outside the body, and the body is left whole)
-    if (edge && edge.deepest > 0 && zm > T - edge.deepest) {
-      const pts = edge.shapeAt(zm), h = (z1 - z0) / 2;
+    // (a section cut by itself is one more such surface: whichever is deeper at a place is what is left)
+    for (const edge of edges) if (zm > T - edge.deepest) {
+      const pts = edge.shapeAt(zm), h = edges.length > 1 || edge.views.length ? edge.deepest / EDGE_STEPS / 2 : (z1 - z0) / 2; // (with several bevels the slices are of all thicknesses)
       region = intersect(region, toRegion([pts]));
       // For shading: how steeply the bevel leans at the bottom of this slice and at its top, measured over
       // the same height each time, so neighboring slices agree where they meet and the shading runs smoothly.
@@ -309,7 +316,7 @@ export function buildLayers(design, g) {
         const lower = edge.shapeAt(z - h), upper = edge.shapeAt(z + h);
         return { run: pts.map((_, i) => Math.hypot(lower[i].x - upper[i].x, lower[i].y - upper[i].y)), out: pts.map((_, i) => ({ x: lower[i].x - upper[i].x, y: lower[i].y - upper[i].y })) };
       };
-      tag.edge = { pts, dz: 2 * h, low: lean(z0), high: lean(z1) };
+      (tag.edges = tag.edges || []).push({ pts, dz: 2 * h, low: lean(z0), high: lean(z1) });
     }
     // purfling channel: a narrow groove just inside the bevel's inner line
     if (purfRing && zm > T - purf.depth) region = difference(region, purfRing);

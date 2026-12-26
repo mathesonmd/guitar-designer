@@ -31,6 +31,9 @@ export const BINDING_START = { width: 1.5, depth: 6, material: 'cream' };
 
 // Bevel around the top edge: a starting width and depth only (basis: assumed). It is shaped by eye.
 export const EDGE_BEVEL_START = { width: 15, drop: 6 };
+// A section of bevel with its own size (a cutaway): starting sizes only (basis: assumed), wider and deeper than the
+// bevel above so the difference shows. `taper` is how far along the edge each end takes to come in.
+export const BEVEL_SECTION_START = { width: 26, drop: 14, taper: 30 };
 // Purfling channel along the bevel's inner line: a starting size only (basis: assumed). Set it to the strip in hand.
 export const PURFLING_START = { width: 1.5, depth: 2 };
 

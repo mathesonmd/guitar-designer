@@ -21,7 +21,7 @@ const LEAST = 0.3;    // the least two neighbors can be apart on either curve
 const flip = (nodes) => nodes.slice().reverse().map((n) => { const { ix, iy, ox, oy, ...rest } = n; return { ...rest, ix: ox, iy: oy, ox: ix, oy: iy }; });
 
 // Arc length along a closed chain, both ways: where a length falls (segment and t), and the point there.
-function ruler(nodes) {
+export function ruler(nodes) {
   const segs = segmentsOf(nodes, true), len = [0], pts = [];
   segs.forEach((s) => { for (let k = 0; k < PER; k++) pts.push(cubicAt(s.p0, s.p1, s.p2, s.p3, k / PER)); });
   const N = pts.length;
@@ -46,7 +46,7 @@ function rising(v) {
   return out.flatMap((b) => Array(b.n).fill(b.m));
 }
 // The chain with exactly these places on it as its points, in order from places[0]; every place of an existing point must be among them.
-function cutAt(nodes, places) {
+export function cutAt(nodes, places) {
   const bySeg = nodes.map(() => []);
   places.forEach((p, i) => { if (p.node === undefined) bySeg[p.seg].push({ t: p.t, i }); });
   let chain = nodes.map((n) => ({ ...n }));
@@ -150,15 +150,14 @@ export function pairLine(own, line, outline) {
   return { outer, inner, spread, widths: full.map((_, i) => (seat[i] ? 0 : Math.hypot(inner[i].x - outer[i].x, inner[i].y - outer[i].y))) };
 }
 
-// The line as points to drag, taken from a bevel worked out from widths (`made`: what buildEdgeBevel returns): one
-// point beside each point of the outline, each stretch between them one curve that keeps to the line it replaces.
-export function drawnLine(design, made) {
-  const { inner, outer, widths, askedDepth } = made, n = inner.length, own = outer.map((p, i) => (p.from >= 0 ? i : -1)).filter((i) => i >= 0), eb = design.body.edgeBevel;
-  own.sort((a, b) => outer[a].from - outer[b].from);
-  const unit = (x, y) => { const l = Math.hypot(x, y) || 1; return { x: x / l, y: y / l }; }, r = (v) => Math.round(v * 1000) / 1000;
+// A chain of points through the points `idx` of `inner` (in order), each stretch between two of them one curve that keeps
+// to the line it replaces. Open unless `closed`: its two ends then have no handles outward.
+export function fitLine(inner, idx, closed) {
+  const n = inner.length, unit = (x, y) => { const l = Math.hypot(x, y) || 1; return { x: x / l, y: y / l }; }, r = (v) => Math.round(v * 1000) / 1000;
   const segs = segmentsOf(inner, true);
-  const span = own.map((i, q) => { // the curve from this point to the next
-    const end = own[(q + 1) % own.length], P = [];
+  const span = idx.map((i, q) => { // the curve from this point to the next
+    if (!closed && q === idx.length - 1) return { ox: 0, oy: 0, ix: 0, iy: 0 };
+    const end = idx[(q + 1) % idx.length], P = [];
     for (let j = i; j !== end; j = (j + 1) % n) { const s = segs[j]; for (let t = 0; t < 12; t++) P.push(cubicAt(s.p0, s.p1, s.p2, s.p3, t / 12)); }
     P.push({ x: inner[end].x, y: inner[end].y });
     const a = inner[i], b = inner[end], u = unit(a.ox, a.oy), v = unit(b.ix, b.iy), D = [0]; for (let k = 1; k < P.length; k++) D.push(D[k - 1] + Math.hypot(P[k].x - P[k - 1].x, P[k].y - P[k - 1].y));
@@ -174,7 +173,17 @@ export function drawnLine(design, made) {
     }
     return { ox: u.x * al, oy: u.y * al, ix: v.x * be, iy: v.y * be };
   });
-  let nodes = own.map((i, q) => { const back = span[(q - 1 + own.length) % own.length]; return { x: r(inner[i].x), y: r(inner[i].y), ix: r(back.ix), iy: r(back.iy), ox: r(span[q].ox), oy: r(span[q].oy), k: outer[i].k === 'c' ? 'c' : 's', ...(widths[i] < 0.05 ? { seat: true } : {}), ...(Math.abs(askedDepth[i] - eb.drop) > 1e-6 ? { bd: r(askedDepth[i]) } : {}) }; });
+  return idx.map((i, q) => { const back = closed || q ? span[(q - 1 + idx.length) % idx.length] : { ix: 0, iy: 0 }; return { x: r(inner[i].x), y: r(inner[i].y), ix: r(back.ix), iy: r(back.iy), ox: r(span[q].ox), oy: r(span[q].oy) }; });
+}
+
+// The line as points to drag, taken from a bevel worked out from widths (`made`: what buildEdgeBevel returns): one
+// point beside each point of the outline, each stretch between them one curve that keeps to the line it replaces.
+export function drawnLine(design, made) {
+  // (sections blended into the bevel are not part of its line: they are laid over it, whatever it is)
+  const { inner, outer, widths, askedDepth } = made.plain ? made.plain() : made, own = outer.map((p, i) => (p.from >= 0 ? i : -1)).filter((i) => i >= 0), eb = design.body.edgeBevel;
+  own.sort((a, b) => outer[a].from - outer[b].from);
+  const r = (v) => Math.round(v * 1000) / 1000;
+  let nodes = fitLine(inner, own, true).map((q, j) => { const i = own[j]; return { ...q, k: outer[i].k === 'c' ? 'c' : 's', ...(widths[i] < 0.05 ? { seat: true } : {}), ...(Math.abs(askedDepth[i] - eb.drop) > 1e-6 ? { bd: r(askedDepth[i]) } : {}) }; });
   if (!design.outline.symmetric) return { symmetric: false, nodes };
   nodes = nodes.slice(0, design.outline.nodes.length); // the stored half, its two ends on the centerline
   const e = nodes.length - 1; nodes[0].x = 0; nodes[e].x = 0;
