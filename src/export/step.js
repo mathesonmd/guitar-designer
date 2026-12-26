@@ -12,6 +12,7 @@ import { signedArea, centroid, bboxOfMany } from '../core/poly.js';
 import { EdgeIndex } from '../core/edgeindex.js';
 import { bevelPlane, bellyDish, bevelsOf, backBevelsOf, buildLayers } from '../model/solid.js';
 import { edgeRounds } from '../model/design.js';
+import { asBack } from '../model/backside.js';
 import { HOLE_DEPTH_GROUPS } from '../data/bridges.js';
 
 const PAST = 5; // how far a cutting shape runs past the face it enters, so no two faces coincide
@@ -189,31 +190,31 @@ function edgeBevelTools(rc, oc, g, T, e, smoothBevel, pieces = 1) {
   const b = g.bbox, m = 20, zLow = e.lowest - 2;
   if (e.crosses) throw new Error(e.id ? `The inner line of the bevel section “${e.name}” crosses itself. Make it narrower, or reshape its line, then try again.` : 'The inner line of the bevel around the top edge crosses itself. Make the bevel narrower where the outline turns tightly, then try again.');
   // a closed curve through the section's nodes, each at its own height (heights run evenly between nodes)
-  const wire = (nodes, zOf) => {
+  const wire = (nodes, zOf, bend) => {
     const edges = [], count = nodes.length;
     for (let i = 0; i < count; i++) {
       const p = nodes[i], q = nodes[(i + 1) % count], z0 = zOf(i), z1 = zOf((i + 1) % count);
       if (Math.hypot(q.x - p.x, q.y - p.y) < EPS && Math.hypot(p.ox, p.oy) < EPS && Math.hypot(q.ix, q.iy) < EPS) continue;
-      edges.push(rc.makeBezierCurve([[p.x, p.y, z0], [p.x + p.ox, p.y + p.oy, z0 + (z1 - z0) / 3], [q.x + q.ix, q.y + q.iy, z0 + (2 * (z1 - z0)) / 3], [q.x, q.y, z1]]));
+      edges.push(rc.makeBezierCurve([[p.x, p.y, z0], [p.x + p.ox, p.y + p.oy, bend ? bend[i][0] : z0 + (z1 - z0) / 3], [q.x + q.ix, q.y + q.iy, bend ? bend[i][1] : z0 + (2 * (z1 - z0)) / 3], [q.x, q.y, z1]]));
     }
     return rc.assembleWire(edges);
   };
   const last = e.sections[e.sections.length - 1], first = e.sections[0];
-  const foot = wire(last.nodes, () => zLow), rim = wire(last.nodes, (i) => last.z[i]), line = wire(first.nodes, (i) => first.z[i]), head = wire(first.nodes, () => T + 2 * PAST);
+  const foot = wire(last.nodes, () => zLow), rim = wire(last.nodes, (i) => last.z[i], last.bend), line = wire(first.nodes, (i) => first.z[i], first.bend), head = wire(first.nodes, () => T + 2 * PAST);
   let keep;
   try {
     if (!e.rolled) keep = rc.loft([foot, rim, line, head], { ruled: true });
     else if (!smoothBevel) {
       // the fallback: straight lines from each section to the next, which the engine always manages
       const all = [foot, rim];
-      for (let k = e.sections.length - 2; k >= 1; k--) all.push(wire(e.sections[k].nodes, (i) => e.sections[k].z[i]));
+      for (let k = e.sections.length - 2; k >= 1; k--) all.push(wire(e.sections[k].nodes, (i) => e.sections[k].z[i], e.sections[k].bend));
       keep = rc.loft([...all, line, head], { ruled: true });
     }
     else {
       // a rolled bevel is one smooth surface through all its sections; the walls below and above it are
       // straight, and the whole skin is closed with a flat face at the bottom and at the top
       const through = [rim];
-      for (let k = e.sections.length - 2; k >= 1; k--) through.push(wire(e.sections[k].nodes, (i) => e.sections[k].z[i]));
+      for (let k = e.sections.length - 2; k >= 1; k--) through.push(wire(e.sections[k].nodes, (i) => e.sections[k].z[i], e.sections[k].bend));
       through.push(line);
       keep = rc.makeSolid([rc.makeFace(foot), rc.loft([foot, rim], { ruled: true }, true), rc.loft(through, { ruled: false }, true), rc.loft([line, head], { ruled: true }, true), rc.makeFace(head)]);
       // a skin sewn from separate faces can come out facing inward: turn it the right way out
@@ -230,6 +231,16 @@ function edgeBevelTools(rc, oc, g, T, e, smoothBevel, pieces = 1) {
     const [px, py, pw, ph] = w > h ? [x0 + (w * k) / pieces, y0, w / pieces + 0.5, h] : [x0, y0 + (h * k) / pieces, w, h / pieces + 0.5];
     return prism(rc.drawRectangle(pw, ph).translate(px + pw / 2, py + ph / 2), zLow + 1, T + PAST).cut(keep);
   });
+}
+
+// Two slabs of the body, one standing on the other, joined into one solid. `due`: the volume it should have.
+function twoSlabs(rc, lower, upper, due) {
+  let why = null;
+  for (const simplify of [true, false]) try {
+    const both = lower.fuse(upper, { simplify }), v = rc.measureVolume(both);
+    if (Math.abs(v / due - 1) < 0.002) return both;
+  } catch (err) { why = err; }
+  throw Object.assign(new Error('The end of the neck heel could not be built in the 3D model. Move the ends of its line a little along the body’s edge, then try again.'), { cause: why });
 }
 
 // The body as a CAD solid. `expectVolume` is the volume the sliced solid gives for the same body: the
@@ -276,36 +287,39 @@ function buildOnce(rc, oc, design, g, { roundovers = true, pockets = true, smoot
   const rounds = edgeRounds(design);
   const rT = roundovers ? rounds.top : 0, rB = roundovers ? rounds.back : 0;
 
-  let body = prism(drawOutline(rc, design.outline), 0, T);
+  // With the heel's end shaped the body is two slabs: the back's own outline up to the ledge, and the body's from there up.
+  const low = g.ledge > 0 ? asBack(design).outline : null;
+  let body = low ? twoSlabs(rc, prism(drawOutline(rc, low), 0, g.ledge), prism(drawOutline(rc, design.outline), g.ledge, T), Math.abs(signedArea(g.outline)) * (T - g.ledge) + Math.abs(signedArea(g.backOutline)) * g.ledge) : prism(drawOutline(rc, design.outline), 0, T);
   // The outline's straight edges that end in a sharp corner at both ends (the body's edge across the neck
   // pocket is the usual one) are left square, and the rest is rolled. The engine cannot be trusted to roll
   // a roundover along such an edge: on some outlines it returned a flawed face there, on others a face it
   // called valid that could not be meshed and left a hole in the STL, depending on fractions of a
   // millimeter in where the corners sat. The result says so (`squareEdges`) and the save dialog repeats it.
-  const segs = segmentsOf(expandOutline(design.outline), true).filter((s) => Math.hypot(s.p3.x - s.p0.x, s.p3.y - s.p0.y) > EPS
+  const segsOf = (outline) => segmentsOf(expandOutline(outline), true).filter((s) => Math.hypot(s.p3.x - s.p0.x, s.p3.y - s.p0.y) > EPS
     || Math.hypot(s.p1.x - s.p0.x, s.p1.y - s.p0.y) > EPS || Math.hypot(s.p2.x - s.p3.x, s.p2.y - s.p3.y) > EPS);
   const isLine = (s) => Math.hypot(s.p1.x - s.p0.x, s.p1.y - s.p0.y) < EPS && Math.hypot(s.p2.x - s.p3.x, s.p2.y - s.p3.y) < EPS;
   const unit = (x, y) => { const l = Math.hypot(x, y) || 1; return [x / l, y / l]; };
   const leaves = (s) => (isLine(s) ? unit(s.p3.x - s.p0.x, s.p3.y - s.p0.y) : Math.hypot(s.p1.x - s.p0.x, s.p1.y - s.p0.y) > EPS ? unit(s.p1.x - s.p0.x, s.p1.y - s.p0.y) : unit(s.p2.x - s.p0.x, s.p2.y - s.p0.y));
   const arrives = (s) => (isLine(s) ? unit(s.p3.x - s.p0.x, s.p3.y - s.p0.y) : Math.hypot(s.p3.x - s.p2.x, s.p3.y - s.p2.y) > EPS ? unit(s.p3.x - s.p2.x, s.p3.y - s.p2.y) : unit(s.p3.x - s.p1.x, s.p3.y - s.p1.y));
   const turns = (a, b) => Math.abs(a[0] * b[1] - a[1] * b[0]) > 0.02 || a[0] * b[0] + a[1] * b[1] < 0;
-  const flats = segs.filter((s, i) => isLine(s) && turns(arrives(segs[(i + segs.length - 1) % segs.length]), leaves(s)) && turns(arrives(s), leaves(segs[(i + 1) % segs.length])));
+  const flats = [design.outline, ...(low ? [low] : [])].map(segsOf).flatMap((segs) => segs.filter((s, i) => isLine(s) && turns(arrives(segs[(i + segs.length - 1) % segs.length]), leaves(s)) && turns(arrives(s), leaves(segs[(i + 1) % segs.length]))));
   const at = (p, q) => Math.hypot(p.x - q.x, p.y - q.y) < 1e-3;
   const onFlat = (e) => flats.some((s) => (at(e.startPoint, s.p0) && at(e.endPoint, s.p3)) || (at(e.startPoint, s.p3) && at(e.endPoint, s.p0)));
-  let squareEdges = false;
+  let squareEdges = false, squareHeel = false;
+  // (the drawn line of the heel's end can turn tighter than the engine can roll round: then its edge alone is left square, and said so)
+  const lobe = low ? design.body.heelEnd.line.nodes : [], onLobe = (e) => lobe.some((n) => [e.startPoint, e.endPoint].some((q) => Math.hypot(q.x - n.x, q.y - n.y) < 0.02));
   // Roll one loop of the slab's edges at a time: all the level edges at height z.
   const roll = (r, z) => {
     if (r <= 0.05) return;
-    const radius = (e) => {
+    const radius = (skip) => (e) => {
       const z0 = e.startPoint.z, z1 = e.endPoint.z;
       if (!(Math.abs(z0 - z) < 1e-4 && Math.abs(z1 - z) < 1e-4)) return null;
       if (onFlat(e)) { squareEdges = true; return null; }
-      return r;
+      return skip && onLobe(e) ? null : r;
     };
+    const rolled = (skip) => { const next = body.fillet(radius(skip)); if (!(rc.measureVolume(next) > 0)) throw new Error('empty'); return next; };
     try {
-      const next = body.fillet(radius);
-      if (!(rc.measureVolume(next) > 0)) throw new Error('empty');
-      body = next;
+      try { body = rolled(false); } catch (err) { if (z > 0 || !low) throw err; body = rolled(true); squareHeel = true; }
     } catch (err) {
       throw new Error(`The ${z > 0 ? 'top' : 'back'} edge roundover is too large to roll around the tightest outside curve of this outline. Leave the edge roundovers out of the model, or make that roundover smaller.`);
     }
@@ -389,7 +403,7 @@ function buildOnce(rc, oc, design, g, { roundovers = true, pockets = true, smoot
   const valid = checker.IsValid();
   checker.delete();
   if (!valid) throw new Error('The 3D model came out with a flaw the engine could not repair, so it was not saved. Try leaving the edge roundovers out of the model.');
-  return { shape: body, volume: rc.measureVolume(body), valid, leftOut: pockets ? holesLeftOut(g) : [], roundTop: rT, roundBack: rB, ...(squareEdges ? { squareEdges: true } : {}), ...(strips ? { bevelStrips: true } : {}) };
+  return { shape: body, volume: rc.measureVolume(body), valid, leftOut: pockets ? holesLeftOut(g) : [], roundTop: rT, roundBack: rB, ...(squareEdges ? { squareEdges: true } : {}), ...(squareHeel ? { squareHeel: true } : {}), ...(strips ? { bevelStrips: true } : {}) };
 }
 
 // The STEP file as text. Units are millimeters; z = 0 is the back face.

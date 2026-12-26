@@ -25,10 +25,14 @@ import { EdgeIndex } from '../core/edgeindex.js';
 import { pointInPoly, signedArea } from '../core/poly.js';
 import { toRegion } from '../core/clip.js';
 import { edgeBevel } from './design.js';
+import { cutShape, rollAsCut, safeCut } from './profile.js';
 import { pairLine } from './bevelline.js';
 import { sectionsOf, placeStretches, closedLine } from './bevelsections.js';
 
 export const ROLL_SECTIONS = 8;
+const CUT_SECTIONS = 14; // the same for a bevel whose cross-section is drawn (profile.js)
+// The deepest a bevel can go: 3 mm short of right through, or as far as a ledge in the wood leaves room (heelend.js).
+export const mostDeep = (design) => Math.min(design.body.thickness - 3, design.body.hold || Infinity);
 const FINE_STEPS = 48;
 // A bevel rolled 100% leaves the top at this fraction of the flat bevel's slope, not dead level. Dead level,
 // the bevel would only touch the top along its inner line, and the CAD engine cannot cut along a touching line.
@@ -80,7 +84,7 @@ function forward(outer, widths) {
 }
 // What the sections ask for at each point of the outline: each one's width, depth and roll in place of what was there,
 // as far as it applies at that point (all of it in the middle of the section, less and less over its taper).
-function stretched(nodes, placed, sections, T) {
+function stretched(nodes, placed, sections, most) {
   const n = nodes.length, mix = (a, b, w) => a + (b - a) * w;
   // (points added where a section begins, ends and comes in take what the points on either side of them had)
   const filled = nodes.map((p, i) => {
@@ -89,17 +93,17 @@ function stretched(nodes, placed, sections, T) {
     const S = placed.total, d = (x, y) => (((x - y) % S) + S) % S, f = d(placed.at[i], placed.at[a]) / Math.max(1e-6, d(placed.at[b], placed.at[a]));
     return { ...p, from: -1, want: mix(nodes[a].want, nodes[b].want, f), deep: mix(nodes[a].deep, nodes[b].deep, f), roll: mix(nodes[a].roll, nodes[b].roll, f), turn: 0 };
   });
-  return filled.map((p, i) => sections.reduce((q, { sec }, k) => { const w = placed.weights[k][i]; return w > 0 ? { ...q, want: mix(q.want, sec.width, w), deep: mix(q.deep, Math.min(sec.drop, T - 3), w), turn: Math.max(q.turn, w), roll: mix(q.roll, sec.roll, w) } : q; }, p));
+  return filled.map((p, i) => sections.reduce((q, { sec }, k) => { const w = placed.weights[k][i]; return w > 0 ? { ...q, want: mix(q.want, sec.width, w), deep: mix(q.deep, Math.min(sec.drop, most), w), turn: Math.max(q.turn, w), roll: mix(q.roll, sec.roll, w) } : q; }, p));
 }
 
 // Where the bevel runs when it is set by a width at each of the outline's points.
 function fromWidths(design, eb, outline, tol, sections) {
-  const T = design.body.thickness;
+  const most = mostDeep(design);
   // The outline with extra points added along each long segment (the curve itself is unchanged), so the
   // inner line follows it closely. `from` remembers which of the outline's own points each one is.
   const own = expandOutline(design.outline);
   const ownWidth = own.map((p) => Math.max(0, p.bw !== undefined ? p.bw : eb.width));
-  const ownDepth = own.map((p) => Math.max(0, Math.min(p.bd !== undefined ? p.bd : eb.drop, T - 3)));
+  const ownDepth = own.map((p) => Math.max(0, Math.min(p.bd !== undefined ? p.bd : eb.drop, most)));
   // Between the outline's own points the width and depth run in a smooth curve that never overshoots:
   // level at a high or low point, so a width of 0 is touched gently and nothing goes below it.
   const m0 = own.length;
@@ -124,7 +128,7 @@ function fromWidths(design, eb, outline, tol, sections) {
     }
   }
   const placed = sections.length ? placeStretches(outer, null, sections) : null;
-  if (placed) outer = stretched(placed.outer, placed, sections, T);
+  if (placed) outer = stretched(placed.outer, placed, sections, most);
   const n = outer.length, normals = inwardNormals(outer), room = roomIn(outer, normals, outline, tol);
   const asked = outer.map((p) => p.want);
   const widths = asked.map((w, i) => Math.min(w, 0.8 * room[i]));
@@ -134,15 +138,22 @@ function fromWidths(design, eb, outline, tol, sections) {
   const depths = askedDepth.map((d, i) => Math.min(d, STEEPEST * widths[i]));
   return { outer, normals, inner: insetNodes(outer, widths), widths, depths, asked, askedDepth, placed };
 }
+// The cross-section at every pair, when the line's points carry their own (profile.js): each of its four numbers runs
+// smoothly from point to point round the line. Null when none does: the bevel is then rolled the way it always was.
+function cutsFor(eb, r) {
+  if (!eb.cut && !expandOutline(eb.line).some((n) => n.cut)) return null;
+  const plain = eb.cut || rollAsCut(eb.roll), of = [0, 1, 2, 3].map((q) => r.spread((n) => (n.cut || (n.seat ? null : plain) || plain)[q]));
+  return r.outer.map((_, i) => safeCut(of.map((v) => v[i])));
+}
 // Where it runs when its inner line has been drawn. Null when that line folds back on itself.
 function fromLine(design, eb, outline, tol, sections) {
-  const T = design.body.thickness, r = pairLine(expandOutline(design.outline), eb.line, outline);
+  const most = mostDeep(design), r = pairLine(expandOutline(design.outline), eb.line, outline);
   if (!r) return null;
-  const askedDepth = r.spread((n) => Math.max(0, Math.min(n.bd !== undefined ? n.bd : eb.drop, T - 3))).map((v) => Math.max(0, v));
-  if (!sections.length) return { outer: r.outer, normals: null, inner: r.inner, widths: r.widths, asked: r.widths, askedDepth, depths: askedDepth.map((d, i) => Math.min(d, STEEPEST * r.widths[i])), placed: null };
+  const askedDepth = r.spread((n) => Math.max(0, Math.min(n.bd !== undefined ? n.bd : eb.drop, most))).map((v) => Math.max(0, v));
+  if (!sections.length) return { outer: r.outer, normals: null, inner: r.inner, widths: r.widths, asked: r.widths, askedDepth, depths: askedDepth.map((d, i) => Math.min(d, STEEPEST * r.widths[i])), placed: null, line: r.line, cuts: cutsFor(eb, r) };
   // The sections laid over the drawn line: along each one the line moves to the section's width from the edge and back.
   const placed = placeStretches(r.outer.map((p, i) => ({ ...p, want: r.widths[i], deep: askedDepth[i], roll: eb.roll })), r.inner, sections);
-  const outer = stretched(placed.outer, placed, sections, T), n = outer.length, normals = inwardNormals(outer), room = roomIn(outer, normals, outline, tol);
+  const outer = stretched(placed.outer, placed, sections, most), n = outer.length, normals = inwardNormals(outer), room = roomIn(outer, normals, outline, tol);
   const nearest = placed.inner.map((p, i) => Math.hypot(p.x - outer[i].x, p.y - outer[i].y));
   const reach = outer.map((p, i) => (p.turn > 0 ? Math.min(p.want, 0.8 * room[i]) : nearest[i])); forward(outer, reach);
   const at = placed.inner.map((p, i) => { const o = outer[i], w = o.turn; if (!(w > 0)) return p; const m = normals[i], k = reach[i], own = nearest[i] > 1e-6 ? { x: ((p.x - o.x) / nearest[i]) * k, y: ((p.y - o.y) / nearest[i]) * k } : { x: m.x * k, y: m.y * k }; return { ...p, x: o.x + own.x + (m.x * k - own.x) * w, y: o.y + own.y + (m.y * k - own.y) * w }; });
@@ -169,10 +180,10 @@ export function buildEdgeBevel(design, outline, tol = 0.02) {
 // The sections that are cuts of their own, each built as a bevel that is nothing outside its own stretch of edge. A
 // mirrored section comes as two, `twin` marking the second.
 export function buildBevelParts(design, outline, tol = 0.02) {
-  const T = design.body.thickness;
+  const most = mostDeep(design);
   return sectionsOf(design).own.map((st) => {
-    const { sec } = st, drop = Math.max(0, Math.min(sec.drop, T - 3)), line = st.line ? closedLine(expandOutline(design.outline), st.line) : null;
-    const byLine = line ? make(design, { width: 0, drop, roll: sec.roll, line, apart: true }, [], outline, tol) : null, good = byLine && !byLine.lost;
+    const { sec } = st, drop = Math.max(0, Math.min(sec.drop, most)), line = st.line ? closedLine(expandOutline(design.outline), st.line) : null;
+    const byLine = line ? make(design, { width: 0, drop, roll: sec.roll, ...(sec.cut ? { cut: sec.cut } : {}), line, apart: true }, [], outline, tol) : null, good = byLine && !byLine.lost;
     const made = good ? byLine : make(design, { width: 0, drop: 0, roll: sec.roll, line: null, apart: true }, [st], outline, tol);
     if (good) made.views = [viewOf(made, { id: st.id, twin: st.twin }, made.outer.map((_, i) => made.widths[i] > 0))];
     return { ...made, id: st.id, twin: st.twin, name: sec.name, heel: !!sec.heel, drop: sec.drop, lost: !!st.line && !good };
@@ -193,16 +204,16 @@ function viewOf(made, who, on) {
 const KEPT = new Map(), KEEP = 60;
 function make(design, eb, sections, outline, tol) {
   const sum = outline.reduce((v, p, i) => v + p.x * (1 + (i % 7)) + p.y * (1 + (i % 11)), 0);
-  const key = JSON.stringify([design.outline, design.body.thickness, eb, sections, tol, outline.length, sum]), had = KEPT.get(key), made = had || surface(design, eb, sections, outline, tol);
+  const key = JSON.stringify([design.outline, design.body.thickness, design.body.hold, eb, sections, tol, outline.length, sum]), had = KEPT.get(key), made = had || surface(design, eb, sections, outline, tol);
   KEPT.delete(key); KEPT.set(key, made); if (KEPT.size > KEEP) KEPT.delete(KEPT.keys().next().value);
   return { ...made };
 }
 // The surface itself: see the top of this file.
 function surface(design, eb, sections, outline, tol) {
-  const T = design.body.thickness;
+  const T = design.body.thickness, limit = design.body.hold ? design.body.hold + 0.2 : Infinity; // (past the edge it stays clear of the ledge too)
   // drawn as a line of its own (bevelline.js), or set by widths
   const drawn = eb.line ? fromLine(design, eb, outline, tol, sections) : null, lost = !!eb.line && !drawn;
-  const { outer, normals, inner: line, widths, depths, asked, askedDepth, placed } = drawn || fromWidths(design, eb, outline, tol, sections), n = outer.length;
+  const { outer, normals, inner: line, widths, depths, asked, askedDepth, placed } = drawn || fromWidths(design, eb, outline, tol, sections), n = outer.length, cuts = drawn && drawn.cuts;
   const rolls = outer.map((p) => (p.roll === undefined ? eb.roll : p.roll) * (1 - LEAST_SLOPE)); // how much of the curve is used: see LEAST_SLOPE
 
   // The last section, outside the body. Beside an inside corner of the outline, points of a drawn line can sit so close
@@ -221,7 +232,7 @@ function surface(design, eb, sections, outline, tol) {
     const o = outer[i], q = beyond[i], f = 1 / past[i] > 0.5 ? 0.5 : 1 / past[i], r = { ...p }; for (const k of ['x', 'y', 'ix', 'iy', 'ox', 'oy']) r[k] = o[k] + (q[k] - o[k]) * f; return r;
   }) : line;
   // sections: fraction lam of the way from the inner line (0) to the last section (1)
-  const rolled = rolls.some((v, i) => v > 1e-6 && depths[i] > 1e-6), strips = rolled ? ROLL_SECTIONS : 1;
+  const rolled = !!cuts || rolls.some((v, i) => v > 1e-6 && depths[i] > 1e-6), strips = cuts ? CUT_SECTIONS : rolled ? ROLL_SECTIONS : 1;
   const lams = Array.from({ length: strips + 1 }, (_, k) => k / strips);
   // the sliced solid reads the curve more finely than the CAD solid's sections
   const fine = rolled ? FINE_STEPS : 1, fineLams = Array.from({ length: fine + 1 }, (_, k) => k / fine);
@@ -229,26 +240,36 @@ function surface(design, eb, sections, outline, tol) {
   const heightAt = (i, lam) => {
     const w = widths[i];
     if (!(w > 1e-6) || !(depths[i] > 1e-9)) return T; // no bevel here: the surface stays at the top
-    return T - depths[i] * bevelShape((lam * (w + past[i])) / w, rolls[i]);
+    const u = (lam * (w + past[i])) / w, d = depths[i] * (cuts ? cutShape(u, cuts[i]) : bevelShape(u, rolls[i]));
+    return T - (u > 1 ? Math.max(depths[i], Math.min(limit, d)) : d);
   };
   const height = lams.map((lam) => outer.map((_, i) => heightAt(i, lam))); // height[k][i]
   const fineHeight = fineLams.map((lam) => outer.map((_, i) => heightAt(i, lam)));
+  // Between two points a bevel's height runs in a straight line. With a drawn cross-section it runs in a smooth curve
+  // instead, so no crease shows where one point's cross-section turns into the next one's: `bend` is that curve's two
+  // middle heights from each point to the next, never higher or lower than the points themselves.
+  const gap = outer.map((p, i) => { const q = outer[(i + 1) % n]; return Math.max(1e-6, Math.hypot(q.x - p.x, q.y - p.y)); });
+  const bend = (h) => {
+    const d = h.map((v, i) => (h[(i + 1) % n] - v) / gap[i]), slope = h.map((_, i) => { const a = d[(i - 1 + n) % n], b = d[i]; return !cuts || a * b <= 0 ? 0 : (2 * a * b) / (a + b); });
+    return h.map((v, i) => { const j = (i + 1) % n; return cuts ? [v + (slope[i] * gap[i]) / 3, h[j] - (slope[j] * gap[i]) / 3] : [v + (h[j] - v) / 3, v + (2 * (h[j] - v)) / 3]; });
+  };
+  const fineBend = fineHeight.map(bend), rise = (k, i, t) => { const h = fineHeight[k], j = (i + 1) % n, m = 1 - t; if (!cuts) return h[i] + (h[j] - h[i]) * t; const [a, b] = fineBend[k][i]; return m * m * m * h[i] + 3 * m * m * t * a + 3 * m * t * t * b + t * t * t * h[j]; };
   // each section as a chain of nodes (x, y and handles), and its height at each node
   const mix = (k) => inner.map((p, i) => {
     const q = beyond[i], f = lams[k];
     return { x: p.x + (q.x - p.x) * f, y: p.y + (q.y - p.y) * f, ix: p.ix + (q.ix - p.ix) * f, iy: p.iy + (q.iy - p.iy) * f, ox: p.ox + (q.ox - p.ox) * f, oy: p.oy + (q.oy - p.oy) * f, k: p.k };
   });
-  const levels = lams.map((_, k) => ({ nodes: k === 0 ? inner : k === strips ? beyond : mix(k), z: height[k] }));
+  const levels = lams.map((_, k) => ({ nodes: k === 0 ? inner : k === strips ? beyond : mix(k), z: height[k], bend: bend(height[k]) }));
 
   // Sample points along every segment, the same for every section: [{ a: inner xy, b: last-section xy, z: [height at each section] }]
   const si = segmentsOf(inner, true), sb = segmentsOf(beyond, true), so = segmentsOf(outer, true);
   const samples = [], starts = [];
   so.forEach((seg, i) => {
-    const j = (i + 1) % n, N = Math.max(6, Math.min(60, Math.ceil(Math.hypot(seg.p3.x - seg.p0.x, seg.p3.y - seg.p0.y) / 2.5)));
+    const N = Math.max(6, Math.min(60, Math.ceil(Math.hypot(seg.p3.x - seg.p0.x, seg.p3.y - seg.p0.y) / 2.5)));
     starts.push(samples.length);
     for (let m = 0; m < N; m++) {
       const t = m / N;
-      samples.push({ o: cubicAt(seg.p0, seg.p1, seg.p2, seg.p3, t), a: cubicAt(si[i].p0, si[i].p1, si[i].p2, si[i].p3, t), b: cubicAt(sb[i].p0, sb[i].p1, sb[i].p2, sb[i].p3, t), z: fineHeight.map((h) => h[i] + (h[j] - h[i]) * t) });
+      samples.push({ o: cubicAt(seg.p0, seg.p1, seg.p2, seg.p3, t), a: cubicAt(si[i].p0, si[i].p1, si[i].p2, si[i].p3, t), b: cubicAt(sb[i].p0, sb[i].p1, sb[i].p2, sb[i].p3, t), z: fineHeight.map((_, k) => rise(k, i, t)) });
     }
   });
   // The outline of the bevelled body at height z: for each sample, where the surface is at that height.
@@ -272,7 +293,7 @@ function surface(design, eb, sections, outline, tol) {
     width: eb.width, drop: eb.drop, roll: eb.roll, rolled, strips, outer, inner, sections: levels, widths, depths, asked, askedDepth,
     shapeAt, innerPoly, crosses, handles, deepest, drawn: !!drawn, lost, samples, starts,
     lowest: Math.min(T, ...height[strips]), // the lowest the surface gets, out at the last section
-    views: [], held: [],
+    views: [], held: [], cuts, fineLams, past, lines: drawn && drawn.line ? drawn.line : null,
   };
   if (placed) {
     Object.assign(out, { weights: placed.weights, spans: placed.spans, at: placed.at, total: placed.total });

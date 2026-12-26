@@ -16,17 +16,28 @@ import { HEEL_START } from '../data/washers.js';
 
 export const heelOf = (design) => (design.body.bevelSections || []).find((s) => s.heel) || null;
 
+// Where the body's edge meets each side of the neck: its edge as points, counterclockwise, and which of them is the treble
+// corner (t) and which the bass one (b). Null when it does not reach the neck on both sides.
+export function neckSides(own, half, heelY) {
+  const pts = []; segmentsOf(own, true).forEach((s) => { for (let k = 0; k < 40; k++) pts.push(cubicAt(s.p0, s.p1, s.p2, s.p3, k / 40)); });
+  if (signedArea(own) < 0) pts.reverse();
+  const corner = (side) => { let best = -1, far = 25; pts.forEach((p, i) => { const d = Math.abs(p.x - side * half(p.y)); if (p.y > heelY + 15 && (d < far - 1e-6)) { far = d; best = i; } }); return best; };
+  const t = corner(1), b = corner(-1); return t < 0 || b < 0 ? null : { pts, t, b };
+}
+// The point `len` along that edge from one of its points: `way` 1 counterclockwise, -1 clockwise.
+export function along(pts, from, way, len) {
+  const n = pts.length; let i = from, sum = 0;
+  while (sum < len) { const j = (i + way + n) % n; sum += Math.hypot(pts[j].x - pts[i].x, pts[j].y - pts[i].y); i = j; }
+  return pts[i];
+}
+
 // A contour to start from, or null when the body does not reach the neck on both sides. `own`: the outline's nodes all
 // the way round; `half(y)`: half the neck's width at a place along it.
 export function heelStart(own, half, heelY, id = 'heel') {
-  const pts = []; segmentsOf(own, true).forEach((s) => { for (let k = 0; k < 40; k++) pts.push(cubicAt(s.p0, s.p1, s.p2, s.p3, k / 40)); });
-  if (signedArea(own) < 0) pts.reverse();
-  // where the body's edge meets each side of the neck pocket
-  const corner = (side) => { let best = null, far = 25; for (const p of pts) { const d = Math.abs(p.x - side * half(p.y)); if (p.y > heelY + 15 && (d < far - 1e-6)) { far = d; best = p; } } return best; };
-  const T = corner(1), B = corner(-1); if (!T || !B) return null;
-  const n = pts.length, t = pts.indexOf(T), b = pts.indexOf(B), cut = cutaways(own, half(heelY + 38), heelY).treble;
+  const at = neckSides(own, half, heelY); if (!at) return null;
+  const { pts, t, b } = at, T = pts[t], B = pts[b], n = pts.length, cut = cutaways(own, half(heelY + 38), heelY).treble;
   // away from the neck on the treble side is clockwise: along the cutaway toward the horn, or down the side of the body
-  const back = (from, len) => { let i = from, sum = 0; while (sum < len) { const q = pts[(i - 1 + n) % n]; sum += Math.hypot(q.x - pts[i].x, q.y - pts[i].y); i = (i - 1 + n) % n; } return pts[i]; };
+  const back = (from, len) => along(pts, from, -1, len);
   let far = 90; if (cut) { let i = t, sum = 0, near = Infinity, at = 90; for (let k = 0; k < n / 2; k++) { const q = pts[(i - 1 + n) % n], d = Math.hypot(q.x - cut.a.x, q.y - cut.a.y); sum += Math.hypot(q.x - pts[i].x, q.y - pts[i].y); i = (i - 1 + n) % n; if (d < near) { near = d; at = sum; } } far = at * 0.72; }
   const A = back(t, far), end = Math.min(T.y, B.y), r = (v) => Math.round(v * 100) / 100;
   let low = Infinity; for (let i = 0; i < n; i++) { const p = pts[(t - i + n) % n]; low = Math.min(low, p.y); if (p === A) break; }

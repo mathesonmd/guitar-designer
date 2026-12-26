@@ -35,12 +35,20 @@ export const makeSection = (id, name, a, b, patch = {}) => ({ id, name, on: true
 // The sections as saved, with anything missing filled in and anything unusable left out.
 export function cleanSections(raw) {
   const spot = (p) => p && Number.isFinite(p.x) && Number.isFinite(p.y), num = (v, d) => (Number.isFinite(v) && v >= 0 ? v : d), S = BEVEL_SECTION_START;
-  return (Array.isArray(raw) ? raw : []).filter((s) => s && spot(s.a) && spot(s.b)).map((s, i) => ({
+  return (Array.isArray(raw) ? raw : []).filter((s) => s && spot(s.a) && spot(s.b)).map(({ cut, ...s }, i) => ({
     ...makeSection(s.id || `bs${i}`, String(s.name || 'Bevel section'), s.a, s.b), ...s,
     width: num(s.width, S.width), drop: num(s.drop, S.drop), taper: num(s.taper, S.taper), roll: Math.min(1, num(s.roll, 0)), join: s.join === 'own' ? 'own' : 'blend', side: s.side === 'back' ? 'back' : 'top',
-    line: s.line && Array.isArray(s.line.nodes) && s.line.nodes.length > 1 && s.line.nodes.every(spot) ? { nodes: s.line.nodes } : null,
+    line: s.line && Array.isArray(s.line.nodes) && s.line.nodes.length > 1 && s.line.nodes.every(spot) ? { nodes: s.line.nodes.map(({ cut, ...n }) => (goodCut(cut) ? { ...n, cut } : n)) } : null,
+    ...(goodCut(cut) ? { cut } : {}),
   }));
 }
+
+// The heel's end as saved (heelend.js), or null when there is none that can be used.
+export function cleanHeelEnd(raw) {
+  const ns = raw && raw.line && raw.line.nodes, all = Array.isArray(ns) && ns.length > 1 && ns.every((n) => n && ['x', 'y', 'ix', 'iy', 'ox', 'oy'].every((k) => Number.isFinite(n[k])));
+  return all ? { on: raw.on !== false, depth: raw.depth > 0 ? raw.depth : 0, line: { nodes: ns } } : null;
+}
+const goodCut = (c) => Array.isArray(c) && c.length === 4 && c.every(Number.isFinite);
 
 // The sections as they are cut, each { id, sec, twin, a, b, line }: a mirrored body cuts one on both sides when asked to.
 // `blended`: the ones that change the bevel around the top edge; the others are cuts of their own.
@@ -48,7 +56,7 @@ export function sectionsOf(design) {
   const all = (design.body.bevelSections || []).filter((s) => s.on !== false && s.side !== 'back'), main = !!(design.body.edgeBevel && design.body.edgeBevel.on);
   const each = all.flatMap((s) => {
     const nodes = s.line && s.join === 'own' ? s.line.nodes : null, one = { id: s.id, sec: s, twin: false, a: nodes ? nodes[0] : s.a, b: nodes ? nodes[nodes.length - 1] : s.b, line: nodes };
-    return design.outline.symmetric && s.both ? [one, { ...one, twin: true, a: flip(one.b), b: flip(one.a), line: nodes ? turned(nodes.map(flip)) : null }] : [one];
+    return (design.outline.symmetric || design.outline.mirrored) && s.both ? [one, { ...one, twin: true, a: flip(one.b), b: flip(one.a), line: nodes ? turned(nodes.map(flip)) : null }] : [one];
   });
   return { blended: each.filter((s) => main && s.sec.join === 'blend'), own: each.filter((s) => !main || s.sec.join === 'own') };
 }

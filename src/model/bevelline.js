@@ -147,7 +147,8 @@ export function pairLine(own, line, outline) {
     const slope = Y.map((_, i) => { const a = d[(i - 1 + m) % m], b = d[i]; return a * b <= 0 ? 0 : (2 * a * b) / (a + b); });
     return full.map((p) => { let i = m - 1; while (i > 0 && X[i] > p.a + 1e-9) i--; const f = Math.max(0, Math.min(1, (p.a - X[i]) / Math.max(1e-6, h[i]))), j = (i + 1) % m, f2 = f * f, f3 = f2 * f; return (2 * f3 - 3 * f2 + 1) * Y[i] + (f3 - 2 * f2 + f) * h[i] * slope[i] + (-2 * f3 + 3 * f2) * Y[j] + (f3 - f2) * h[i] * slope[j]; });
   };
-  return { outer, inner, spread, widths: full.map((_, i) => (seat[i] ? 0 : Math.hypot(inner[i].x - outer[i].x, inner[i].y - outer[i].y))) };
+  // (line: which of the line's own points each pair is, or -1)
+  return { outer, inner, spread, line: full.map((p) => (p.line === undefined ? -1 : p.line)), widths: full.map((_, i) => (seat[i] ? 0 : Math.hypot(inner[i].x - outer[i].x, inner[i].y - outer[i].y))) };
 }
 
 // A chain of points through the points `idx` of `inner` (in order), each stretch between two of them one curve that keeps

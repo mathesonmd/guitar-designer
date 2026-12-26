@@ -15,7 +15,7 @@ import { NECK_PRESETS, NECK_LABELS } from '../data/necks.js';
 import { PICKUPS } from '../data/pickups.js';
 import { BRIDGES } from '../data/bridges.js';
 import { WOODS, BEVEL_SECTION_START } from '../data/parts.js';
-import { WASHERS, HEEL_START } from '../data/washers.js';
+import { WASHERS, HEEL_START, HEEL_END_START } from '../data/washers.js';
 import { SOURCES, BASIS_LABEL } from '../data/sources.js';
 import { SETUP_START, SADDLE_HEIGHTS } from '../data/setup.js';
 import { NUT_THICKNESS_START, TUNER_START, NECK_PROFILES, NECK_PROFILE_BASIS } from '../data/neckprofiles.js';
@@ -31,6 +31,8 @@ import CheckStrip from './CheckStrip.jsx';
 import FitBar from './FitBar.jsx';
 import View3D from './View3D.jsx';
 import VoluteView from './VoluteView.jsx';
+import HeelView from './HeelView.jsx';
+import { partNodes } from './heelEdit.js';
 import SideView from './SideView.jsx';
 import { plateFromLines, joinLines } from '../model/controls.js';
 import TongueView from './TongueView.jsx';
@@ -48,6 +50,18 @@ const LAYERS = [['ghost', 'Reference outlines'], ['curves', 'Drafting curves'], 
 const unflat = (a) => { const p = []; for (let i = 0; i < a.length; i += 2) p.push({ x: a[i], y: a[i + 1] }); return p; };
 const BUILTIN_GHOSTS = { tStyle: { name: 'T-style (shop template)' }, jStyle: { name: 'J-style (shop template)' } };
 const readTab = () => { const h = (typeof location !== 'undefined' ? location.hash : '').replace('#', ''); return TABS.some((t) => t.value === h) ? h : 'design'; };
+
+// The side of the body something picked belongs to, or null when it is on both.
+function faceOf(sel, design) {
+  if (!sel) return null;
+  const sec = sel.kind === 'bsec' || sel.of === 'bsec' ? (design.body.bevelSections || []).find((s) => s.id === sel.id) : null, list = { cavity: 'cavities', channel: 'channels' }[sel.of || sel.kind], cut = list && design[list].find((c) => c.id === sel.id);
+  if (sec) return sec.side === 'back' ? 'back' : 'front';
+  if (cut) return cut.side === 'back' ? 'back' : 'front';
+  if (sel.of === 'bevel') return sel.id === 'back' ? 'back' : 'front';
+  if (sel.kind === 'bevel') return sel.id === 'belly' ? 'back' : 'front';
+  if (sel.kind === 'nscrew' || sel.kind === 'heel' || sel.of === 'heelend') return 'back';
+  return ['pickup', 'plate', 'control'].includes(sel.of || sel.kind) ? 'front' : null;
+}
 
 export default function App({ keep, setMode, onAlone }) {
   const [design, setDesign] = useState(() => {
@@ -84,9 +98,11 @@ export default function App({ keep, setMode, onAlone }) {
   const apply = useCallback((n) => { ref.current = n; setDesign(n); }, []);
   const edit = useCallback((fn) => apply(fn(ref.current)), [apply]);
   const change = useCallback((fn) => { begin(); apply(fn(ref.current)); hist.current.open = null; bump((n) => n + 1); }, [begin, apply]);
+  // (a step back while shaping the heel in 3D stays in that view)
+  const stay = (s) => (s && s.kind === 'heel' ? s : null);
   // undo and redo step through the design; the unit choice is a display setting and stays as it is
-  const undo = useCallback(() => { const h = hist.current; if (!h.past.length) return; h.future.push(ref.current); apply({ ...h.past.pop(), units: ref.current.units }); setSel(null); }, [apply]);
-  const redo = useCallback(() => { const h = hist.current; if (!h.future.length) return; h.past.push(ref.current); apply({ ...h.future.pop(), units: ref.current.units }); setSel(null); }, [apply]);
+  const undo = useCallback(() => { const h = hist.current; if (!h.past.length) return; h.future.push(ref.current); apply({ ...h.past.pop(), units: ref.current.units }); setSel(stay); }, [apply]);
+  const redo = useCallback(() => { const h = hist.current; if (!h.future.length) return; h.past.push(ref.current); apply({ ...h.future.pop(), units: ref.current.units }); setSel(stay); }, [apply]);
 
   useEffect(() => {
     const onKey = (e) => {
@@ -110,14 +126,28 @@ export default function App({ keep, setMode, onAlone }) {
   // The preview of the templates belongs to the Export stage: opening either brings the other along.
   const go = (t) => { setTab(t); if (t === 'templates') setStageNow('routing'); try { history.replaceState(null, '', '#' + t); } catch (e) { /* hash not available */ } };
 
+  // Which side of the body the drawing shows. Picking something turns the body over to the side it is on, and turning it
+  // over by hand puts down whatever is only on the other side.
+  const [back, setBackNow] = useState(false);
+  const setBack = (v) => { setBackNow(v); const on = faceOf(sel, design); if (on && on !== (v ? 'back' : 'front')) setSel(null); };
+  // (never under the pointer: something of the other side taken hold of is moved first, and the drawing turns when it is let go)
+  const held = useRef(false);
+  useEffect(() => { const down = (e) => { held.current = !!(e.target.closest && e.target.closest('.stage svg.draw')); }, up = () => { held.current = false; }; window.addEventListener('pointerdown', down, true); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up); return () => { window.removeEventListener('pointerdown', down, true); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); }; }, []);
+  useEffect(() => {
+    const on = faceOf(sel, design); if (!on) return undefined;
+    if (!held.current) { setBackNow(on === 'back'); return undefined; }
+    const turn = () => setBackNow(on === 'back'); window.addEventListener('pointerup', turn, { once: true }); return () => window.removeEventListener('pointerup', turn);
+  }, [sel]); // eslint-disable-line
+
   const setStage = (k) => {
+    if (['bridge', 'pickups', 'controls'].includes(k)) setBackNow(false);
     // The drawing moves to the part being worked on: the headstock, the whole neck, or the body.
     const part = (q) => (q === 'head' && design.neck.head && design.neck.head.on ? 'head' : q === 'neck' ? 'neck' : 'body');
     if (part(k) !== part(stage)) setViewCmd({ type: part(k), n: Date.now() });
     setStageNow(k); memory.set('bcs.gd.stage', k);
     if (k === 'routing') go('templates'); else if (tab === 'templates') go('design');
     // a close-up of the neck belongs to its own stage
-    if (sel && ['side', 'tongue', 'volute', 'truss'].includes(sel.kind) && stageOf(sel) !== k) setSel(null);
+    if (sel && ['side', 'tongue', 'volute', 'truss', 'heel'].includes(sel.kind) && stageOf(sel) !== k) setSel(null);
   };
   // Picking something on the drawing opens the stage that holds its settings.
   useEffect(() => { const k = stageOf(sel, stage); if (k && k !== stage) { setStageNow(k); memory.set('bcs.gd.stage', k); } }, [sel]); // eslint-disable-line
@@ -283,7 +313,8 @@ export default function App({ keep, setMode, onAlone }) {
   const lineView = !sel || !nh ? null : sel.kind === 'side' && nh.side ? 'side' : sel.kind === 'tongue' && nh.tongue && nh.tongue.line ? 'tongue' : null;
   const voluteView = !!sel && sel.kind === 'volute' && !!nh;
   const trussView = !!sel && sel.kind === 'truss' && !!g.neck && !!g.truss && g.truss.ready;
-  const boardView = tab === 'design' && stage === 'neck' && part === 'board' && live && !lineView && !trussView && !voluteView;
+  const heelView = !!sel && sel.kind === 'heel' && !!(partNodes(design, 'line') || partNodes(design, 'end'));
+  const boardView = tab === 'design' && stage === 'neck' && part === 'board' && live && !lineView && !trussView && !voluteView && !heelView;
   return (
     <div className="app">
       <header className="top">
@@ -320,7 +351,7 @@ export default function App({ keep, setMode, onAlone }) {
       </header>
 
       <div className={'main' + (side ? ' withrail' : '')}>
-        <Stages stage={stage} setStage={setStage} tab={tab} go={go} onSaveCnc={() => setDialog('model3d')} design={design} g={g} sel={sel} setSel={setSel} change={change} solid={stale ? null : slow.solid}
+        <Stages stage={stage} setStage={setStage} tab={tab} go={go} onSaveCnc={() => setDialog('model3d')} design={design} g={g} sel={sel} setSel={setSel} change={change} edit={edit} begin={begin} commit={commit} solid={stale ? null : slow.solid}
           onStarter={() => setDialog('starter')} onAddGhost={addGhost} onPrintSheet={() => setDialog('sheet')} onSheetPhoto={addSheetPhoto} onTraceGhost={traceGhost} onImportFretboard={importFretboard} onImportPlate={importPlate} fretboard={fretboard} />
         <main className="stage">
           <div className="stagebody">
@@ -329,9 +360,10 @@ export default function App({ keep, setMode, onAlone }) {
           {tab === 'design' && lineView === 'tongue' && <TongueView snap={snap} design={design} g={g} setSel={setSel} edit={edit} begin={begin} commit={commit} />}
           {tab === 'design' && trussView && <TrussView design={design} g={g} setSel={setSel} edit={edit} begin={begin} commit={commit} />}
           {tab === 'design' && voluteView && <VoluteView design={design} g={g} sel={sel} setSel={setSel} edit={edit} begin={begin} commit={commit} />}
+          {tab === 'design' && heelView && <HeelView design={design} g={g} slow={slow} sel={sel} setSel={setSel} edit={edit} begin={begin} commit={commit} />}
           {boardView && <BoardView p={board} d={boardDrawing} set={setBoard} table={false} onClose={() => showBoard(false)} />}
-          {tab === 'design' && !boardView && !lineView && !trussView && !voluteView && <Canvas2D design={design} g={g} sel={sel} setSel={setSel} edit={edit} begin={begin} commit={commit} show={show} findings={stale ? [] : slow.findings} viewCmd={viewCmd} ghosts={ghosts} snap={snap} />}
-          {tab === 'view3d' && slow.solid && <View3D design={slow.of || design} g={slow.g3} solid={slow.solid} />}
+          {tab === 'design' && !boardView && !lineView && !trussView && !voluteView && !heelView && <Canvas2D design={design} g={g} sel={sel} setSel={setSel} edit={edit} begin={begin} commit={commit} show={show} findings={stale ? [] : slow.findings} viewCmd={viewCmd} ghosts={ghosts} snap={snap} back={back} setBack={setBack} />}
+          {tab === 'view3d' && slow.solid && <View3D back={back} design={slow.of || design} g={slow.g3} solid={slow.solid} />}
           {tab === 'templates' && <TemplatesView design={design} toast={toast} />}
           {toastMsg && <div className="toast" role="status" aria-live="polite">{toastMsg}</div>}
           </div>
@@ -351,7 +383,7 @@ export default function App({ keep, setMode, onAlone }) {
               const xs = nodes.map((n) => n.x), ys = nodes.map((n) => n.y);
               const x0 = Math.min(...xs) - 12, x1 = Math.max(...xs) + 12, y0 = Math.min(...ys) - 12, y1 = Math.max(...ys) + 12;
               return (
-                <button key={key} className="starter" onClick={() => { change((d) => ({ ...d, outline: seatOnPocket(JSON.parse(JSON.stringify(s.outline)), d.neck), body: { ...d.body, bevelSections: [], edgeBevel: { ...d.body.edgeBevel, line: null }, backBevel: { ...d.body.backBevel, line: null } } })); setDialog(null); setSel({ kind: 'outline' }); setViewCmd({ type: 'fit', n: Date.now() }); }}>
+                <button key={key} className="starter" onClick={() => { change((d) => ({ ...d, outline: seatOnPocket(JSON.parse(JSON.stringify(s.outline)), d.neck), body: { ...d.body, bevelSections: [], heelEnd: null, edgeBevel: { ...d.body.edgeBevel, line: null }, backBevel: { ...d.body.backBevel, line: null } } })); setDialog(null); setSel({ kind: 'outline' }); setViewCmd({ type: 'fit', n: Date.now() }); }}>
                   <svg viewBox={`${x0} ${-y1} ${x1 - x0} ${y1 - y0}`} aria-hidden="true"><g transform="scale(1,-1)"><path d={nodesToSvgPath(nodes, true)} fill="var(--anvil)" stroke="var(--bone)" strokeWidth="2" vectorEffect="non-scaling-stroke" /></g></svg>
                   <b>{s.label}</b><span>{s.note}</span>
                 </button>
@@ -420,7 +452,7 @@ function SourcesDialog({ design, onClose }) {
       <p>{key('assumed')} Until the guitar has a fretboard, the nut is {fmtWithUnit(NUT_THICKNESS_START, u)} thick, the Black Chapel Fretboard Designer’s own starting value. The neck stays level under it. Measure your nut.</p>
       <p>{key('assumed')} The headstock outlines and the starting pickguards are original shapes drawn for this app by eye, not copied from any maker. A bevel section starts {fmtWithUnit(BEVEL_SECTION_START.width, u)} wide and {fmtWithUnit(BEVEL_SECTION_START.drop, u)} deep, coming in over {fmtWithUnit(BEVEL_SECTION_START.taper, u)} at each end. The headstock’s angle, thickness and transition, the volute, the fullness of the neck’s back, the blend into the heel, the body’s contours, and the binding and purfling channels all begin at starting values with no published source. No truss rod size is built in, because rods differ by maker.</p>
       <p>The recesses for neck screw washers: {Object.values(WASHERS).map((w) => <React.Fragment key={w.label}>{key(w.basis)} {w.label}: {fmtWithUnit(w.d, u)} across, {fmtWithUnit(w.depth, u)} deep. {w.note} {w.source && src(w.source)} </React.Fragment>)}</p>
-      <p>{key('assumed')} The neck heel’s contour starts {fmtWithUnit(HEEL_START.drop, u)} deep at the edge and reaches about {fmtWithUnit(HEEL_START.reach, u)} in from the end of the body, shaped by eye. How far a screw may go into the neck is the pocket’s depth plus the heel’s height above the body.</p>
+      <p>{key('assumed')} The neck heel’s contour starts {fmtWithUnit(HEEL_START.drop, u)} deep at the edge and reaches about {fmtWithUnit(HEEL_START.reach, u)} in from the end of the body, shaped by eye. The other heel shapes, the rounded end ({fmtWithUnit(HEEL_END_START.wider, u)} wider than the neck on each side, reaching {fmtWithUnit(HEEL_END_START.past, u)} past the front screws) and the depths and cross-sections of their carves were set by eye from photos of built guitars, not measured. How far a screw may go into the neck is the pocket’s depth plus the heel’s height above the body.</p>
       <p>Guitar makers register many headstock outlines as trademarks. Fender and Telecaster are trademarks of their owner. This app is not connected with any of the makers it names.</p>
       <h4>Fretboard</h4>
       <p>{key('assumed')} The fretboard, its files and every starting value in it are the Black Chapel Fretboard Designer’s own: margins, slot width, inlay sizes, nut and thickness. Measure your fret wire, your binding and your inlays. {src('fretboardDesigner')}</p>

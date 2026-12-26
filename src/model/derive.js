@@ -2,12 +2,13 @@
 // and every hole, all in body coordinates (mm).
 import { outlinePolygon } from '../core/path.js';
 import { bbox, filletPoly, place, roundRect, signedArea, centroid } from '../core/poly.js';
-import { difference, offset, largestOuter, toRegion } from '../core/clip.js';
+import { difference, offset, largestOuter, toRegion, union } from '../core/clip.js';
 import { fretDistance, fretAt } from '../core/fret.js';
 import { BRIDGES, holeDepthGroup } from '../data/bridges.js';
 import { bindingChannel, purflingChannel } from './design.js';
 import { buildEdgeBevel, buildBevelParts } from './edgebevel.js';
 import { asBack, backSurface } from './backside.js';
+import { heelEnd } from './heelend.js';
 import { buildNeck } from './neck.js';
 import { buildTruss, buildNut } from './truss.js';
 import { buildFretboard } from './fretboard.js';
@@ -17,7 +18,10 @@ import { flatTop, buildPlates, cavityShape, cavityDepth, channelPoly, openings, 
 
 export function derive(design, { tol = 0.02 } = {}) {
   const outline = outlinePolygon(design.outline, tol);
-  const ob = bbox(outline);
+  // the back has an outline of its own when the heel's end is shaped (heelend.js), and the blank is cut to both together
+  const ending = heelEnd(design), shaped = !!ending && !ending.why, over = asBack(design), backOutline = shaped ? outlinePolygon(over.outline, tol) : outline;
+  const blank = shaped ? largestOuter(union([outline, backOutline])) || outline : outline;
+  const ob = bbox(blank);
   const nk = design.neck;
   const scale = nk.scale;
   const nutY = scale;
@@ -155,10 +159,12 @@ export function derive(design, { tol = 0.02 } = {}) {
   // bevel around the top edge, and the purfling channel that can follow its inner line
   const bevelEdge = buildEdgeBevel(design, outline, tol);
   // the bevel sections that are cuts of their own, and the part of the top each one takes
-  const partsOf = (ds) => buildBevelParts(ds, outline, tol).map((p) => ({ ...p, area: difference(toRegion([outline]), toRegion([p.innerPoly])).filter((e) => Math.abs(signedArea(e.outer)) > 1).map((e) => e.outer) }));
+  const partsOf = (ds, edge = outline) => buildBevelParts(ds, edge, tol).map((p) => ({ ...p, area: difference(toRegion([edge]), toRegion([p.innerPoly])).filter((e) => Math.abs(signedArea(e.outer)) > 1).map((e) => e.outer) }));
   const bevelParts = partsOf(design);
   // the same around the back edge, and the contour of the neck heel (backside.js: worked out as if the back were the top)
-  const over = asBack(design), backEdge = buildEdgeBevel(over, outline, tol), backParts = partsOf(over), backAt = backSurface(design, [backEdge, ...backParts]);
+  const only = (a, b) => (shaped ? difference(toRegion([a]), toRegion([b])).filter((e) => Math.abs(signedArea(e.outer)) > 1).map((e) => e.outer) : []);
+  const wings = only(outline, backOutline), lobe = only(backOutline, outline); // where only the front, and only the back, has wood
+  const backEdge = buildEdgeBevel(over, backOutline, tol), backParts = partsOf(over, backOutline), backAt = backSurface(design, [backEdge, ...backParts]);
   // each washer's recess goes in from the back until its whole rim is at least the washer's depth under the wood there
   const washers = !wash ? [] : screws.map((p, i) => {
     const r = wash.d / 2, rim = Array.from({ length: 12 }, (_, k) => backAt(p.x + r * Math.cos((k * Math.PI) / 6), p.y + r * Math.sin((k * Math.PI) / 6))), low = Math.max(backAt(p.x, p.y), ...rim), high = Math.min(...rim);
@@ -176,7 +182,7 @@ export function derive(design, { tol = 0.02 } = {}) {
     outline, bbox: ob, area, centroid: centroid(outline),
     scale, nutY, heelY, boardEndY, neckHalf, pocketHalf, pocketMouthWidth: 2 * neckHalf(heelY + nk.pocketLength),
     pocket, pocketTo, mouthY, fretboard, frets, board, strings, stringXAt, saddleSpread,
-    bridge, bridgeDef: bdef, pickups, cavities, cuts, holes, binding, bevelEdge, bevelParts, backEdge, backParts, backAt, washers, purfling,
+    bridge, bridgeDef: bdef, pickups, cavities, cuts, holes, binding, bevelEdge, bevelParts, backEdge, backParts, backAt, washers, backOutline, blank, wings, lobe, ledge: shaped ? ending.ledge : null, heelEndWhy: ending ? ending.why || null : null, purfling,
     join: { treble: joinFret(1), bass: joinFret(-1) },
     heelToScale: heelY,
   };

@@ -12,9 +12,9 @@ import { attachOrbit, clampPole } from './orbit.js';
 const WOOD_COLOR = { alder: 0xb68a5c, basswood: 0xd6bf97, poplar: 0xc4b98a, mahogany: 0x7c4a33, walnut: 0x5d4333, ash: 0xd8bd8c, maple: 0xe2c898, custom: 0xb68a5c };
 
 // Where the picture was last looked at from, kept while another view is on screen.
-let held = null;
+let held = null, side = false; // side: the drawing's back was the side last shown here
 
-export default function View3D({ design, g, solid }) {
+export default function View3D({ design, g, solid, back: fromBack = false }) {
   const wrap = useRef(null), canvas = useRef(null);
   const size = useSize(wrap);
   const three = useRef(null);
@@ -35,11 +35,13 @@ export default function View3D({ design, g, solid }) {
     scene.add(new THREE.HemisphereLight(0xfff4e6, 0x2a2622, 0.42));
     const key = new THREE.DirectionalLight(0xffeedd, 0.8); key.position.set(520, 460, 720); scene.add(key);
     const fill = new THREE.DirectionalLight(0xffeedd, 0.22); fill.position.set(-500, 200, 400); scene.add(fill);
-    const rim = new THREE.DirectionalLight(0xe2b98a, 0.5); rim.position.set(-420, 380, -600); scene.add(rim);
+    const rim = new THREE.DirectionalLight(0xffeedd, 0.3); rim.position.set(-420, 380, -600); scene.add(rim);
     // The back's own light, low and from one side, so a bevel, a heel's contour or a belly cut there reads against the flat.
-    const back = new THREE.DirectionalLight(0xffeedd, 0.5); back.position.set(700, -260, -240); scene.add(back);
+    const back = new THREE.DirectionalLight(0xffeedd, 0.95); back.position.set(700, -260, -240); scene.add(back);
     const body = new THREE.Group(), extras = new THREE.Group();
     scene.add(body, extras);
+    // (turned over on the drawing since the last look: this view follows)
+    if (fromBack !== side) { side = fromBack; held = { target: [0, 60, 20], r: 1150, ...held, az: side ? Math.PI - 0.5 : -0.5, pol: side ? 1.75 : 1.22 }; }
     const st = { renderer, scene, camera, body, extras, target: new THREE.Vector3(...(held ? held.target : [0, 60, 20])), r: held ? held.r : 1150, az: held ? held.az : -0.5, pol: held ? held.pol : 1.22, placed: !!held, raf: 0 };
     st.render = () => {
       if (st.raf) return;
@@ -84,7 +86,7 @@ export default function View3D({ design, g, solid }) {
     const st = three.current;
     if (!st || !solid) return;
     clear(st.body);
-    const m = buildBodyMesh(solid, g.outline);
+    const m = buildBodyMesh(solid, g.outline, g.backOutline);
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(m.positions, 3));
     geo.setAttribute('normal', new THREE.BufferAttribute(m.normals, 3));

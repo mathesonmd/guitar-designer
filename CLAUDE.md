@@ -25,9 +25,9 @@ from what this app produces, so these rules carry more weight than speed.
 
 ## Before saying a change is done
 
-    npm test                  # 278 geometry and export tests (many of them build a CAD solid)
+    npm test                  # 297 geometry and export tests (many of them build a CAD solid)
     npm run build
-    node test/interact.mjs    # 60 click-through steps in headless Chromium
+    node test/interact.mjs    # 62 click-through steps in headless Chromium
     node test/viewer.mjs      # 25 checks of the claude.ai artifact build
 
 All must pass. Add a test for every new behavior and for every bug fixed. The two browser scripts need
@@ -251,6 +251,12 @@ confirmed. If the `gmsh` Python package is installed it also opens the STEP file
   countersunk washers that may be at different heights to account for the contour and make a smooth transition. This makes reaching the
   highest frets more comfortable." The back runs through the top's own code (`backside.js`): fix a bevel once, in `edgebevel.js` or
   `bevelsections.js`, never in a copy. The heel is a back section with a drawn line (`heel.js`); washers in `data/washers.js`. README has each.
+- Heel shapes (26 December 2026), with six photos of built guitars: "this is a good start on the back, but we need more organic shaping
+  options, kind of like the volute, and we need to be able to see a back view, uncluttered with the pickups and pickguard, etc. There are
+  so many variations, we need a clever way to do this. In a full CAD program this is a complex shaping relying on multiple lines
+  drawn along intersecting planes and then joined together in a solid." Built as three kinds of line (README "Heel shapes"), five starting
+  shapes and a back side of the drawing. After any change, build every shape on all four starting bodies (`test/heelsolid.test.mjs`) and a
+  few dozen randomly dragged ones, and look at the "Along the neck" view beside his photos.
 - Look at the neck before sending him any change: the "Back of headstock" view in the app, and a shaded
   rendering of the saved STL itself (he judges the STL in a shiny viewer, where seams show that the app's
   picture hides). The first headstock was sent checked by numbers only.
@@ -365,6 +371,9 @@ that line up or settle on a grid, and sides made straight, level or upright.
 **Also built, 26 December 2026 (third round):** the bevel and its sections on the back edge; a contoured neck heel; neck screws with
 countersunk washers, each recessed to its own depth below the contour.
 
+**Also built, 26 December 2026 (fourth round):** a back side of the drawing; heel shapes from lines, cross-sections and a rounded end,
+shaped by hand in 3D.
+
 **Not built:** neck screws tilted to the heel's slope, a contoured heel on the neck itself, a purfling channel on the back, rounding a corner to a radius, tracing anything but the body from a photo, correcting a lens's bending; drafting curves in the 3D volute view and the truss rod view, a side view drawn over a U ridge; the Neck Angle Calculator's own page
 and templates, other numbers of strings on a guitar, side dots on the guitar's drawing, the fretboard's radius in the 3D picture, a carved top's
 rise in the bridge height check, bass strings, necks and bridges, EverTune T and G,
@@ -372,8 +381,7 @@ Bigsby, Mustang and Toronado bridges, a tremolo's claw screws, set necks and ang
 carved tops, dragging tuner holes on the drawing, string paths to the tuners, a truss rod channel with a curved
 bottom for a one-way rod, the truss rod channel in the neck's 3D model (STEP and STL), solder lugs and wires as
 shapes, drilled wiring holes and jack bores in any file, a pickguard's beveled edge, the neck's
-heel screw holes, a sculpted
-heel on the body, a roundover in the STEP and STL along a straight edge between two sharp corners (the
+heel screw holes, a roundover in the STEP and STL along a straight edge between two sharp corners (the
 body's edge behind the heel: left square, said in the save dialog), STEP roundovers larger than the outline's
 tightest outside curve, the purfling channel in the STEP and STL (it is in the 3D picture and the CNC
 vectors only), the binding channel on the routing templates, whole-guitar balance, ordering cut templates; in the PureCut
@@ -395,6 +403,9 @@ the saddle heights; LuthierXpert itself was never run (its website was read); th
 cloud session, not by the owner), but no toolpath or G-code has been made from one.
 
 **Waiting on the owner:**
+- Heel shapes (26 December 2026): whether the five starting shapes cover the heels he builds and which is missing; whether the 3D handles
+  give him the control he wants; whether the thin wing beside the rounded end should stay (it is as thick as the pocket is deep); the
+  layer names `BACK_NECK_HEEL_END_..._DEEP` and `TOP_NECK_HEEL_END_..._DEEP`, and `BODY_OUTLINE` now holding the lobe too.
 - The back and the heel (26 December 2026): whether the starting heel looks like the ones he builds (12 mm deep, 60% rolled and
   58 mm long to start, all assumed); which washers he uses (StewMac's 5/8 in recess to start) and his screw lengths; whether flat
   recesses suit him or he tilts them to the contour; whether the new layer names on the back file suit him.

@@ -9,15 +9,17 @@
 // from the front, like everything else on the drawing.
 import { pointInPoly, distToPoly } from '../core/poly.js';
 import { bellyDish } from './solid.js';
+import { heelEnd, LEDGE_ROOM } from './heelend.js';
 
 export const isBack = (s) => !!s && s.side === 'back';
 
 export function asBack(design) {
-  const { outline, body } = design, own = outline.nodes.some((n) => n.bw !== undefined || n.bd !== undefined);
+  const { outline, body } = design, own = outline.nodes.some((n) => n.bw !== undefined || n.bd !== undefined), end = heelEnd(design), shaped = !!end && !end.why;
   return {
     ...design,
-    outline: own ? { ...outline, nodes: outline.nodes.map(({ bw, bd, ...n }) => n) } : outline, // (those are the top bevel's)
-    body: { ...body, edgeBevel: { ...body.backBevel, purfling: false }, bevelSections: (body.bevelSections || []).filter(isBack).map(({ side, ...s }) => s) },
+    // (with the heel's end shaped the back has an outline of its own, and nothing on the back may reach the ledge above it)
+    outline: shaped ? { symmetric: false, mirrored: outline.symmetric, nodes: end.nodes } : own ? { ...outline, nodes: outline.nodes.map(({ bw, bd, ...n }) => n) } : outline, // (those are the top bevel's)
+    body: { ...body, ...(shaped ? { hold: end.ledge - LEDGE_ROOM } : {}), edgeBevel: { ...body.backBevel, purfling: false }, bevelSections: (body.bevelSections || []).filter(isBack).map(({ side, ...s }) => s) },
   };
 }
 // Where each side keeps its bevel, in the design and in what is worked out from it.

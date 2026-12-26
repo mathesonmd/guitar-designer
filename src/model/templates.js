@@ -39,7 +39,7 @@ export function buildTemplates(design, g) {
   if (tool.cavity.mode === 'bushing' && oCav <= 0) problems.push('Cavities: the guide bushing must be larger than the bit.');
 
   // the outside edge of the top and back sheets
-  const edgeRegion = oOut > 0 ? offset(g.outline, -oOut, 0.004) : [{ outer: g.outline, holes: [] }];
+  const edgeRegion = oOut > 0 ? offset(g.blank, -oOut, 0.004) : [{ outer: g.blank, holes: [] }];
   const edge = largestOuter(edgeRegion);
   if (!edge) problems.push('The body outline is too small for this bushing setup.');
   else if (edgeRegion.length > 1) problems.push('Body outline: part of the body is too narrow for this bushing and bit, so the template would lose it. Use a smaller bushing, or a bearing-guided bit.');
@@ -177,6 +177,8 @@ export function buildTemplates(design, g) {
   const heel = g.backParts.find((e) => e.heel && e.deepest > 0 && !e.crosses);
   if (heel) { dishMark.push(...heel.views.map((v) => v.line)); dishNote.push(`Neck heel: carve from the engraved line to ${lenLabel(heel.deepest, u)} deep at the edge. Drill the washer recesses first`); }
 
+  if (g.wings.length) { dishMark.push(...g.wings.map((p) => [...p, p[0]])); dishNote.push(`Neck heel end: cut the back away inside the engraved shape, ${lenLabel(g.ledge, u)} deep`); }
+
   const ownPocket = tool.pocketSheet === 'own';
   const topCuts = g.cuts.filter((c) => c.side === 'top' && c.kind !== 'partslot' && c.kind !== 'pickupPart' && c.kind !== 'bridgePart' && !(ownPocket && c.kind === 'pocket'));
   const backCuts = g.cuts.filter((c) => c.side === 'back' && c.kind !== 'cover' && c.kind !== 'bridgePart');
@@ -197,7 +199,7 @@ export function buildTemplates(design, g) {
     const top = mouth + P.runout;
     const half = Math.max(g.pocketHalf(g.heelY), g.pocketHalf(top)) + oCav + P.side;
     const tab = [{ x: -half, y: mouth - 15 }, { x: half, y: mouth - 15 }, { x: half, y: top + oCav + P.rim }, { x: -half, y: top + oCav + P.rim }];
-    const outer = largestOuter(closing(union([g.outline, tab]), 8, 0.01));
+    const outer = largestOuter(closing(union([g.blank, tab]), 8, 0.01));
     // the body edge, engraved where the tab covers it, to line the template up without pins
     const under = [];
     let run = [];
@@ -212,7 +214,7 @@ export function buildTemplates(design, g) {
       }));
     }
   }
-  if (backCuts.length || backHoles.length || dish || heel) sheets.push(makeSheet({ id: 'back', name: 'Back template', tag: 'BACK (MIRRORED)', side: 'back', cuts: backCuts, holes: backHoles, marks: dishMark, notes: dishNote }));
+  if (backCuts.length || backHoles.length || dish || heel || g.wings.length) sheets.push(makeSheet({ id: 'back', name: 'Back template', tag: 'BACK (MIRRORED)', side: 'back', cuts: backCuts, holes: backHoles, marks: dishMark, notes: dishNote }));
   if (coverCuts.length) sheets.push(makeSheet({ id: 'cover', name: 'Cover recess template', tag: 'COVER RECESS, BACK (MIRRORED)', side: 'back', cuts: coverCuts, holes: [], toolLines: cavityOnly }));
 
   // a deeper step inside a bridge's rout has a template of its own, to go on after the first

@@ -44,9 +44,9 @@ const view = () => page.evaluate(() => {
   const svg = document.querySelector('.stage svg.draw');
   const m = svg.querySelector('g').getAttribute('transform').match(/translate\(([-\d.e]+) ([-\d.e]+)\) scale\(([-\d.e]+)/);
   const r = svg.getBoundingClientRect();
-  return { tx: +m[1], ty: +m[2], s: +m[3], left: r.left, top: r.top, w: r.width, h: r.height };
+  return { tx: +m[1], ty: +m[2], s: Math.abs(+m[3]), way: Math.sign(+m[3]), /* -1 when the drawing shows the back */ left: r.left, top: r.top, w: r.width, h: r.height };
 });
-const toScreen = async (x, y) => { const v = await view(); return { x: v.left + v.tx + x * v.s, y: v.top + v.ty - y * v.s, s: v.s }; };
+const toScreen = async (x, y) => { const v = await view(); return { x: v.left + v.tx + x * v.s * v.way, y: v.top + v.ty - y * v.s, s: v.s }; };
 const dragWorld = async (from, to, opts = {}) => {
   const a = await toScreen(from.x, from.y), b = await toScreen(to.x, to.y);
   await page.mouse.move(a.x, a.y);
@@ -454,7 +454,8 @@ await step('body thickness, bevels and wood change the weight; the 3D view draws
   await settle(900);
   const w1 = await page.locator('section[data-sec="body"] .note:has-text("Estimated body weight")').innerText();
   assert(w0 !== w1, 'weight changed with bevels');
-  assert(await page.locator('.stage [data-k="bevel"]').count() === 5, 'two squares for the arm bevel and three for the belly cut');
+  assert(await page.locator('.stage [data-k="bevel"]').count() === 3, 'three squares for the belly cut, on the back'); await page.click('.facepick button:text-is("Front")'); await settle(200);
+  assert(await page.locator('.stage [data-k="bevel"]').count() === 2, 'two for the arm bevel, on the front');
   await openSec('shape');
   await page.selectOption('#b-wood', 'mahogany');
   await settle(900);
@@ -612,13 +613,14 @@ await step('the belly cut is sized with three squares, and the arm bevel can be 
   assert(b0.on && b0.angle === 0, 'belly cut is on and parallel to the centerline');
   const handle = async (i) => { const bb = await page.locator(`.stage [data-k="bevel"][data-id="belly"][data-i="${i}"]`).boundingBox(); return { x: bb.x + bb.width / 2, y: bb.y + bb.height / 2 }; };
   const drag = async (i, dx, dy) => { const p = await handle(i); await page.mouse.move(p.x, p.y); await page.mouse.down(); for (let k = 1; k <= 6; k++) await page.mouse.move(p.x + (dx * k) / 6, p.y + (dy * k) / 6); await page.mouse.up(); };
+  assert(await page.locator('.stage [data-id="belly"]').count() === 0, 'it is not on the drawing’s front'); await page.click('.facepick button:text-is("Back")'); await settle(300);
   const v = await view();
   // the end square, pulled straight up the screen (toward the neck): longer, still parallel to the centerline
   await drag('l', 0, -20 * v.s);
   const b1 = (await state()).contours.belly;
   near(b1.len, b0.len + 40, 1.5, 'length grew by twice the drag'); assert(b1.angle === 0 && Math.abs(b1.reach - b0.reach) < 1e-9, 'it stayed parallel and its reach did not change');
   // the side square, pulled toward the centerline: wider, same length
-  const toward = b1.x < 0 ? 1 : -1;
+  const toward = (b1.x < 0 ? 1 : -1) * v.way;
   await drag('w', toward * 15 * v.s, 0);
   const b2 = (await state()).contours.belly;
   near(b2.reach, b1.reach + 15, 1, 'reach grew by the drag'); assert(Math.abs(b2.len - b1.len) < 1e-9 && b2.angle === 0, 'length and angle did not change');
@@ -1663,19 +1665,19 @@ await step('bevel sections: a cutaway deeper than the rest, its ends and width d
   await page.keyboard.press('Escape'); await tab('Drawing');
 });
 
-await step('the back edge: a bevel of its own with its own line, and a section on the back, drawn dashed', async () => {
+await step('the back edge: a bevel of its own with its own line, and a section on the back, on the drawing’s back', async () => {
   await tab('Drawing'); await openSec('body'); const S = async () => (await state()).body.bevelSections || [], before = (await state()).body.edgeBevel, had = (await S()).length;
   await page.locator('[data-grp="cont-backbevel"] input[type="checkbox"]').first().check(); await setField('#bb-width', '13 mm'); await setField('#bb-drop', '5 mm');
   let b = (await state()).body; near(b.backBevel.width, 13, 1e-6, 'width on the back'); near(b.backBevel.drop, 5, 1e-6, 'depth on the back'); assert(JSON.stringify(b.edgeBevel) === JSON.stringify(before), 'the top keeps its own');
   assert(await page.locator('.stage [data-k="backline"]').count() >= 1, 'its line is drawn, dashed');
   if (!(await page.locator('.stage [data-k="node"]').count())) await page.click('[data-k="backbevel-line"]'); await settle(300); const dots = page.locator('.stage [data-k="node"]'), boxes = await dots.evaluateAll((all) => all.map((e) => { const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }));
   assert(boxes.length > 6, 'its points show'); const low = boxes.reduce((a, q) => (q.y > a.y ? q : a)), v = await view();
-  assert(await page.locator('.stage [data-k="overneck"]').count() === 1, 'its line shows over the neck');
+  assert((await view()).way === -1, 'and the drawing turned to the back for it');
   await page.keyboard.down('Alt'); await page.mouse.move(low.x, low.y); await page.mouse.down(); for (let k = 1; k <= 5; k++) await page.mouse.move(low.x, low.y - (6 * v.s * k) / 5); await page.mouse.up(); await page.keyboard.up('Alt'); await settle(300);
   b = (await state()).body; assert(b.backBevel.line && !b.edgeBevel.line, 'a point of the back line was dragged, and only the back has a drawn line');
   await page.screenshot({ path: path.join(out, 'back-line.png') });
   await addFrom('cont-sections', '[data-k="bsec-back-bass"]'); const s = (await S()).at(-1); assert((await S()).length === had + 1 && s.side === 'back', 'a section on the back');
-  assert(await page.locator('.stage [data-side="back"]').count() >= 1, 'and it is drawn');
+  assert(await page.locator('.stage [data-side="back"]').count() >= 1, 'and it is drawn'); await page.click('.facepick button:text-is("Front")'); await settle(200); assert(await page.locator('.stage [data-side="back"]').count() === 0, 'but not on the front');
   await tab('3D'); await settle(1500); await page.click('.viewopts button:has-text("Back")'); await settle(600); await page.screenshot({ path: path.join(out, 'back-3d.png') });
   await openCnc(); const words = await page.locator('.dialog[aria-label="Files for CNC and 3D models"]').evaluate((e) => e.textContent); assert(/back edge/i.test(words), 'the save dialog names the back bevel');
   await page.keyboard.press('Escape'); await tab('Drawing');
@@ -1683,7 +1685,7 @@ await step('the back edge: a bevel of its own with its own line, and a section o
 
 await step('the neck heel: carved into the back, its line reshaped, and the screws’ washers at their own heights', async () => {
   await tab('Drawing'); await openSec('body'); const heel = async () => (await state()).body.bevelSections.find((s) => s.heel);
-  await page.locator('[data-grp="cont-heel"] input[type="checkbox"]').first().check(); await setField('#heel-d', '10 mm'); near((await heel()).drop, 10, 1e-6, 'its depth');
+  await page.click('[data-k="heel-slant"]'); await settle(400); assert(await heel(), 'a shape is picked'); await setField('#heel-d', '10 mm'); near((await heel()).drop, 10, 1e-6, 'its depth');
   if (!(await page.locator('.stage [data-k="node"]').count())) await page.click('[data-k="heel-reshape"]'); await settle(300);
   let h = await heel(); const i = 1, was = { ...h.line.nodes[i] }; await page.screenshot({ path: path.join(out, 'heel-line.png') });
   await dragWorld(was, { x: was.x + 4, y: was.y - 7 }, { alt: true }); h = await heel(); near(h.line.nodes[i].y, was.y - 7, 0.6, 'a point of the heel’s line was dragged');
@@ -1691,7 +1693,7 @@ await step('the neck heel: carved into the back, its line reshaped, and the scre
   assert(await page.locator('[data-card="washer"]').count() === 4 && await page.locator('.stage [data-k="nscrew"]').count() === 4, 'four washers');
   const depths = await page.locator('[data-card="washer"] .head .s').allTextContents(); assert(new Set(depths).size > 1, `at different heights: ${depths}`);
   const c = await page.locator('.stage [data-k="nscrew"]').nth(1).boundingBox(), x = c.x + c.width / 2, y = c.y + c.height / 2, v = await view();
-  await page.keyboard.down('Alt'); await page.mouse.move(x, y); await page.mouse.down(); for (let k = 1; k <= 5; k++) await page.mouse.move(x - (4 * v.s * k) / 5, y); await page.mouse.up(); await page.keyboard.up('Alt'); await settle(300);
+  await page.keyboard.down('Alt'); await page.mouse.move(x, y); await page.mouse.down(); for (let k = 1; k <= 5; k++) await page.mouse.move(x - (4 * v.way * v.s * k) / 5, y); await page.mouse.up(); await page.keyboard.up('Alt'); await settle(300);
   near((await state()).neck.washers.spots[1].x, -4, 0.8, 'a washer dragged 4 mm toward the centerline'); assert(await page.locator('#ws-x').count() === 1, 'and its card opened');
   await setField('#ws-len', '60 mm'); await settle(400); near((await state()).neck.washers.len, 60, 1e-6, 'the screw’s length');
   await page.screenshot({ path: path.join(out, 'heel-washers.png') });
@@ -1700,6 +1702,37 @@ await step('the neck heel: carved into the back, its line reshaped, and the scre
   await tab('3D'); await settle(1500); await page.click('.viewopts button:has-text("Back")'); await settle(600); await page.screenshot({ path: path.join(out, 'heel-3d.png') });
   await openCnc(); const words = await page.locator('.dialog[aria-label="Files for CNC and 3D models"]').evaluate((e) => e.textContent); assert(/heel/i.test(words) && /washer/i.test(words), 'the save dialog names the heel and the recesses');
   await page.keyboard.press('Escape'); await tab('Drawing');
+});
+
+await step('the back of the drawing: uncluttered, turned over like the guitar, and shown when something on it is picked', async () => {
+  await tab('Drawing'); await page.click('.stages [data-stage="pickups"]'); await settle(300); assert((await view()).way === 1, 'pickups are on the front');
+  const things = () => page.locator('.stage').evaluate((e) => ['pickup', 'plate', 'control', 'bridge'].filter((k) => e.querySelector(`[data-kind="${k}"], [data-k="${k}"]`))), nodes = () => page.locator('.stage svg.draw *').count(), front = await nodes();
+  await page.click('.facepick button:text-is("Back")'); await settle(300); const v = await view(); assert(v.way === -1, 'mirrored'); assert((await nodes()) < front * 0.75, `much less is drawn: ${await nodes()} of ${front}`); assert(!(await things()).length, `none of ${await things()}`);
+  await page.screenshot({ path: path.join(out, 'back-drawing.png') });
+  await page.click('.stages [data-stage="bridge"]'); await settle(300); assert((await view()).way === 1, 'the bridge stage turns it to the front again');
+  // a rout in the back, taken hold of on the front: it goes with the pointer, and the drawing turns only when it is let go
+  const rear = async () => (await state()).cavities.find((c) => c.side === 'back'), c0 = await rear(); assert(c0, 'there is a rear cavity'); const w = await view(), at = await toScreen(c0.x, c0.y), hold = await page.evaluate(([id, x, y]) => { for (let r = 4; r < 160; r += 6) for (let a = 0; a < 24; a++) { const p = { x: x + r * Math.cos(a / 3.82), y: y + r * Math.sin(a / 3.82) }, e = document.elementFromPoint(p.x, p.y); if (e && e.dataset.id === id) return p; } return null; }, [c0.id, at.x, at.y]); assert(hold, 'it can be taken hold of');
+  const to = { x: c0.x - 6, y: c0.y + 5 }; await page.keyboard.down('Alt'); await page.mouse.move(hold.x, hold.y); await page.mouse.down(); for (let k = 1; k <= 5; k++) await page.mouse.move(hold.x - (6 * w.s * k) / 5, hold.y - (5 * w.s * k) / 5); await page.mouse.up(); await page.keyboard.up('Alt'); const c1 = await rear(); near(c1.x, to.x, 1, 'the rear rout moved with the pointer across'); near(c1.y, to.y, 1, 'and along'); assert((await view()).way === -1, 'then the drawing turned to the back'); await page.keyboard.press('Control+z');
+});
+
+await step('heel shapes: each one picked, and a point, a cross-section, a depth and the rounded end dragged in 3D', async () => {
+  await tab('Drawing'); await openSec('body'); const B = async () => (await state()).body, heel = async () => (await B()).bevelSections.find((s) => s.heel);
+  for (const [k, end, carve] of [['slant', 0, 1], ['scoop', 0, 1], ['round', 1, 0], ['deep', 1, 1], ['both', 1, 1]]) { await page.click(`[data-k="heel-${k}"]`); await settle(300); const b = await B(); assert(!!(b.heelEnd && b.heelEnd.on) === !!end && !!b.bevelSections.find((s) => s.heel) === !!carve, `${k}: its lines`); assert((await view()).way === -1, 'seen from the back'); }
+  await page.click('[data-k="heel-3d"]'); await page.waitForSelector('[data-k="heelview"]'); await settle(1200); await page.screenshot({ path: path.join(out, 'heel-shape-3d.png') });
+  const mid = async (sel) => { const b = await page.locator(sel).first().boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
+  const tap = async (sel) => { const a = await mid(sel); await page.mouse.click(a.x, a.y); await settle(300); };
+  const pull = async (sel, dx, dy, follows = true) => { const a = await mid(sel); await page.mouse.move(a.x, a.y); await page.mouse.down(); for (let k = 1; k <= 4; k++) await page.mouse.move(a.x + (dx * k) / 4, a.y + (dy * k) / 4); await page.mouse.up(); await settle(500); const b = await mid(sel); if (follows) assert(Math.hypot(b.x - a.x - dx, b.y - a.y - dy) < 2.5, `${sel} follows the pointer: ${b.x - a.x}, ${b.y - a.y}`); return b; };
+  let h = await heel(); const p1 = '[data-k="heelpoint"][data-part="line"][data-i="1"]'; await tap(p1); await pull(p1, 12, 14); let g = await heel(); assert(g.line.nodes[1].x !== h.line.nodes[1].x && JSON.stringify(g.line.nodes[2]) === JSON.stringify(h.line.nodes[2]), 'only that point');
+  h = g; await pull('[data-k="ribbend"][data-h="0"]', 0, -12); g = await heel(); assert(JSON.stringify(g.line.nodes[1].cut) !== JSON.stringify(h.line.nodes[1].cut) && JSON.stringify(g.line.nodes[3].cut) === JSON.stringify(h.line.nodes[3].cut), 'its own cross-section bends, the others stay');
+  await page.click('.viewopts button:text-is("Along the neck")'); await settle(400); h = g; await pull('[data-k="ribdepth"]', 0, 12, false); g = await heel(); assert(g.line.nodes[1].bd < h.line.nodes[1].bd - 0.5, `its depth: ${h.line.nodes[1].bd} to ${g.line.nodes[1].bd}`);
+  const e0 = (await B()).heelEnd.line.nodes[2], p2 = '[data-k="heelpoint"][data-part="end"][data-i="2"]'; await tap(p2); await pull(p2, 0, -10); const e1 = (await B()).heelEnd.line.nodes[2]; assert(e1.y > e0.y + 1, 'the rounded end reaches farther out');
+  const bar = await page.locator('[data-k="pointbar"]').boundingBox(); assert(bar && bar.width > 100, 'its buttons show'); const n = (await B()).heelEnd.line.nodes.length; await page.click('[data-k="heel-add"]'); assert((await B()).heelEnd.line.nodes.length === n + 1, 'a point added'); await page.keyboard.press('Control+z'); assert((await B()).heelEnd.line.nodes.length === n, 'and undone');
+  await page.screenshot({ path: path.join(out, 'heel-shaped-3d.png') });
+  // the cross-section in the panel, for every point at once
+  await page.click('[data-k="heel-done"]'); await settle(300); await page.locator('[data-k="cut-all"] button:text-is("Hollow")').click(); await settle(300); g = await heel(); assert(g.line.nodes.filter((q) => !q.seat).every((q) => !q.cut || q.cut[1] > 0.4) && (g.cut || g.line.nodes[1].cut), 'one picked for all of them');
+  await tab('3D'); await settle(2000); await page.screenshot({ path: path.join(out, 'heel-shape-guitar.png') }); await openCnc(); const words = await page.locator('.dialog[aria-label="Files for CNC and 3D models"]').evaluate((e) => e.textContent); assert(/rounded end of the neck heel/i.test(words), 'the save dialog names the rounded end');
+  await page.keyboard.press('Escape'); await tab('Drawing'); await openSec('body'); await page.click('[data-k="heel-none"]'); const b = await B(); assert(!(b.heelEnd && b.heelEnd.on) && !b.bevelSections.some((s) => s.heel), 'back to a plain heel');
+  await page.click('[data-k="heel-both"]');
 });
 
 await step('drawing cleanly: points settle on the grid, line up with each other, and one side is made level, upright or straight', async () => {

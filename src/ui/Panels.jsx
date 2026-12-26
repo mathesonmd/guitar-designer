@@ -33,7 +33,7 @@ import { bevelPlane, bellyDish } from '../model/solid.js';
 
 const DEG = 180 / Math.PI;
 
-export default function Panels({ step, tab, go, onSaveCnc, design, g, sel, setSel, change, onStarter, onAddGhost, onPrintSheet, onSheetPhoto, onTraceGhost, onImportFretboard, onImportPlate, solid, fretboard }) {
+export default function Panels({ step, tab, go, onSaveCnc, design, g, sel, setSel, change, edit, begin, commit, onStarter, onAddGhost, onPrintSheet, onSheetPhoto, onTraceGhost, onImportFretboard, onImportPlate, solid, fretboard }) {
   const u = design.units;
   const fileRef = useRef(null), sheetRef = useRef(null), fbRef = useRef(null);
   // change(fn) records one undo step
@@ -602,7 +602,7 @@ export default function Panels({ step, tab, go, onSaveCnc, design, g, sel, setSe
                 );
               })()}
               </Group>
-              <Group id="cont-belly" title="Belly cut on the back" check={{ checked: b.on, onChange: (v) => setC('belly', { on: v }) }}>
+              <Group id="cont-belly" title="Belly cut on the back" check={{ checked: b.on, onChange: (v) => { setC('belly', { on: v }); if (v) setSel({ kind: 'bevel', id: 'belly' }); } }}>
                 {!b.on && <Tip>Turn this on for a hollow in the back where the body sits against your ribs. Then drag its three blue squares on the drawing.</Tip>}
               {b.on && <Row label="Depth at its center" htmlFor="belly-drop"><Len id="belly-drop" units={u} value={b.drop} min={1} max={design.body.thickness - 3} onChange={(v) => setC('belly', { drop: v })} /></Row>}
               {b.on && <Row label="Length" htmlFor="belly-len"><Len id="belly-len" units={u} value={b.len} min={20} max={500} onChange={(v) => setC('belly', { len: v })} /></Row>}
@@ -614,7 +614,7 @@ export default function Panels({ step, tab, go, onSaveCnc, design, g, sel, setSe
                 return <Tip>Put the middle blue square on the body’s edge. Drag the end square to lengthen or turn the cut, and the side square to widen it.{made && (b.blend || 0) > made.blend + 1e-6 ? <> The blend is held to {fmtWithUnit(made.blend, u)}, the most this cut takes.</> : null}{made && made.blend > 0 ? ' Judge the rim by the saved 3D model: the 3D view shows it only closely.' : ''}</Tip>;
               })()}
               </Group>
-              <HeelPanel design={design} g={g} sel={sel} setSel={setSel} change={change} />
+              <HeelPanel design={design} g={g} sel={sel} setSel={setSel} change={change} edit={edit} begin={begin} commit={commit} />
               {(a.on || b.on) && <p className="note pad">Contours are carved by hand. The templates carry the guide lines and the depths to work to.</p>}
             </>
           );

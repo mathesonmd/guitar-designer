@@ -8,7 +8,7 @@ for cutting pockets and holes on a CNC router, and a 3D model of the body (STEP 
 
     npm install
     npm run build          # writes dist/index.html and dist/artifact.html
-    npm test               # 266 geometry and export tests (Node, no browser)
+    npm test               # 297 geometry and export tests (Node, no browser)
     npm run test:browser   # builds, then clicks through the page in headless Chromium
     python3 tools/check_exports.py   # re-reads the files the click-through saved, with its own parsers
 
@@ -188,12 +188,29 @@ Body contours, the same in both solids:
   add the same options for the back"). `asBack` hands the top's own bevel code a design whose top is this body's back, so a bevel
   there is the same shape by construction; `solid.js` and `step.js` then turn it over. In the design it is `backBevel`, worked out
   it is `g.backEdge` and `g.backParts`. `g.backAt(x, y)` is how much wood is gone from the back at a place (bevels, heel, belly cut).
-  On the drawing everything on the back is dashed, and the neck fades while a line on the back is in hand. Guide layers in the back
+  On the drawing it shows on the back only. Guide layers in the back
   vector file: `BACK_EDGE_BEVEL_INNER_LINE_UP_TO_<depth>`, `BACK_BEVEL_SECTION_<n>_AREA_UP_TO_<depth>_DEEP_AT_THE_BODY_EDGE`.
 - **Neck heel contour** (`src/model/heel.js`, `src/ui/HeelPanel.jsx`; asked for the same day). A back section marked `heel: true`,
-  always a cut of its own with a drawn line, which starts in the treble cutaway, goes round the heel's corner and ends at the bass
-  side of the body's end. Its starting depth, roll and reach (`HEEL_START`) are assumed. Guide layer
-  `BACK_NECK_HEEL_CONTOUR_AREA_UP_TO_<depth>`. It shapes the body only: the neck keeps its square heel in the pocket.
+  always a cut of its own with a drawn line. Guide layer `BACK_NECK_HEEL_CONTOUR_AREA_UP_TO_<depth>`. It shapes the body only: the
+  neck keeps its square heel in the pocket.
+- **Heel shapes** (26 December 2026, after his six photos: "we need more organic shaping options, kind of like the volute ... multiple
+  lines drawn along intersecting planes and then joined together in a solid"). Three kinds of line, joined as one skin:
+  1. the inner line, where the carve leaves the flat of the back (above), with a depth at each point (`bd`);
+  2. a cross-section at each point (`cut`, `src/model/profile.js`): a Bezier curve from the line to the body's edge, two handles,
+     held so that the cut only gets deeper on the way out. `edgebevel.js` blends one into the next. An older roll is exactly one of
+     these curves. `src/ui/CutEditor.jsx` draws one in the panel, for the picked point or for all;
+  3. the rounded end of the heel (`body.heelEnd`, `src/model/heelend.js`). The body then has two outlines: the front's down to a
+     ledge, and the back's (`g.backOutline`) from there to the back face. The ledge (`g.ledge`) is 0.25 mm past the pocket's floor
+     unless a shallower depth is typed, because a cut that only touches the floor is what the CAD engine gets wrong. `g.wings` is what is
+     cut away from the back beside the lobe, `g.lobe` what it reaches past the front, `g.blank` both outlines together.
+  `src/model/heelshapes.js` draws five starting shapes for the body on screen, from its own cutaways and screws, made shallower
+  until there is wood under the pocket and washers; two need a treble cutaway. Their sizes were set by eye from the photos (assumed).
+  `src/ui/HeelView.jsx` shows all the lines on the wood with handles (`heelpatch.js` is the quick surface while dragging).
+  In the vector files `BODY_OUTLINE` is the blank, with pockets `BACK_NECK_HEEL_END_<depth>_DEEP` and `TOP_NECK_HEEL_END_<depth>_DEEP`; the
+  templates cut the blank and engrave the rest. If the lobe's line is too tight for the CAD roundover its edge is left square and the save says so.
+- **The drawing's back** (`Canvas2D.jsx`, `back`). Front / Back at the top left. The back is mirrored, as with the guitar turned over, and
+  shows only what is on it. Picking a line turns the drawing to that line's side, the bridge, pickups and controls
+  stages turn it to the front, and the 3D view opens on the same side.
 - **Neck screws with washers** (`src/data/washers.js`, `design.neck.washers`). A countersunk washer under each screw in place of a
   neck plate. Each recess is a flat floor one washer deep below the lowest wood round its rim, so no part of a washer stands
   proud of the contour, and its depth is measured from the flat back face. Screws can be moved off the plate's pattern. Checks:
@@ -600,7 +617,7 @@ to open the measurements, which hold the rest: heel width, nut to heel, pocket d
 The Neck Angle Calculator's own page and its printed templates, other numbers of strings on a guitar (they are under
 "Fretboard only"), side dots on the guitar's drawing, the fretboard's radius in the 3D picture, cutting an angled
 pocket (the angle is worked out and reported only), a carved top's rise in the bridge height check,
-neck screws or washers tilted to follow the heel's slope, a contoured heel on the neck itself, a purfling channel on the back, rounding a drawn corner to a radius,
+neck screws or washers tilted to follow the heel's slope, a contoured heel on the neck itself, a heel carved into a neck-through or set neck, a purfling channel on the back, rounding a drawn corner to a radius,
 bass strings, necks and bridges (bass pickups are in), a bridge for anything but six strings, EverTune's T and G models,
 Bigsby vibratos and the bridges of the Mustang and Toronado (no hole drawing found that could be read), a tremolo's claw
 screws and its arm, a locking nut, set necks and angled pockets, fanned frets, left-handed bodies, carved tops,

@@ -1,6 +1,6 @@
 import { changeTuners } from '../model/tuners.js';
 import { bindingColor } from '../data/binding.js';
-import React, { useRef, useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useRef, useState, useEffect, useLayoutEffect, useMemo, useCallback } from 'react';
 import { seatedCorner } from '../model/design.js';
 import { expandOutline, flattenNodes, nodesToSvgPath, nearestOnNodes, insertNode, removeNode, setHandle, setKind } from '../core/path.js';
 import { fmtLen, unitLabel } from '../core/units.js';
@@ -8,21 +8,22 @@ import { buildCurves, snapToCurves, seatOnCurve, dragEnd, dragBow } from '../mod
 import { outlinesOf, settle, removeCurve } from '../model/shaping.js';
 import { PUSH_WHY } from '../model/push.js';
 import PointBar from './PointBar.jsx';
-import { useSize } from './widgets.jsx';
+import { useSize, Seg } from './widgets.jsx';
 import { partFits, movePlate, removePlate, moveCavity, snapToHole, partType } from '../model/controls.js';
 import { drawnLine } from '../model/bevelline.js';
 import { distToPoly, nest, pointInPoly } from '../core/poly.js';
 import { bellyDish, bevelPlane } from '../model/solid.js';
 import { gridStep, marksFor, snapSpot, snapHandle, setSide, sideIs, smooth, straightAcross, runsOn, keepRunning } from '../model/snap.js';
 import { moveEnd } from '../model/bevelsections.js';
-import { asBack, bevelKeys, isBack } from '../model/backside.js';
+import { asBack, bevelKeys } from '../model/backside.js';
+import { moveHeelEnd, betweenPoints } from './heelEdit.js';
 
 const polyD = (p) => (p && p.length ? 'M' + p.map((q) => `${+q.x.toFixed(3)} ${+q.y.toFixed(3)}`).join('L') + 'Z' : '');
 const lineD = (p) => (p && p.length ? 'M' + p.map((q) => `${+q.x.toFixed(3)} ${+q.y.toFixed(3)}`).join('L') : '');
 
 let left = null; // where the drawing was last looked at, and how big its window was
 
-export default function Canvas2D({ design, g, sel, setSel, edit, begin, commit, show, findings, viewCmd, ghosts, snap }) {
+export default function Canvas2D({ design, g, sel, setSel, edit, begin, commit, show, findings, viewCmd, ghosts, snap, back = false, setBack }) {
   const wrap = useRef(null), svg = useRef(null);
   const size = useSize(wrap);
   const [view, setView] = useState({ s: 1.6, tx: 400, ty: 300 });
@@ -31,6 +32,11 @@ export default function Canvas2D({ design, g, sel, setSel, edit, begin, commit, 
   const [guides, setGuides] = useState([]); // the lines a dragged point has settled on
   const pointers = useRef(new Map());
   const units = design.units;
+  // Seen from the back the body is turned over like the page of a book: x runs the other way on screen. Everything is still
+  // stored as it is seen through the body from the front, so only the three places below that turn one into the other know.
+  const way = back ? -1 : 1, mirror = useRef(way);
+  // (the place in the middle of the window stays in the middle as the body is turned over)
+  useLayoutEffect(() => { if (mirror.current !== way) { mirror.current = way; setView((v) => ({ ...v, tx: size.w - v.tx })); } }, [way]); // eslint-disable-line
   // Which outline is being edited: the body's, or the headstock's. The headstock's is drawn flat, at its
   // true shape, starting at the nut line, so on the drawing its points sit `lift` above where they are stored.
   const headOn = !!(design.neck.head && design.neck.head.on);
@@ -42,28 +48,30 @@ export default function Canvas2D({ design, g, sel, setSel, edit, begin, commit, 
   const bevelLine = useMemo(() => (!bevelSel ? null : eb.line || drawnLine(onBack ? asBack(design) : design, bevelMade)), [bevelSel, onBack, eb.line, eb.line ? null : bevelMade]); // eslint-disable-line
   // So is the inner line of a bevel section that is a cut of its own: an open line, its two ends on the body's edge.
   const secs = design.body.bevelSections || [], sec = sel && sel.of === 'bsec' ? secs.find((q) => q.id === sel.id && q.line && q.join === 'own') : null;
-  // while something on the back is being worked on, the neck over it fades so its line can be seen
-  const behindNeck = onBack || !!(sel && sel.kind === 'nscrew') || !!(sel && (sel.of === 'bsec' || sel.kind === 'bsec') && secs.some((q) => q.id === sel.id && isBack(q)));
-  const of = sel && sel.of === 'head' && headOn ? 'head' : item ? sel.of : bevelSel ? 'bevel' : sec ? 'bsec' : 'body', ofId = item ? item.id : sec ? sec.id : bevelSel && onBack ? 'back' : undefined;
+  // And the rounded end of the neck heel: the same kind of line, across the back under the neck.
+  const ending = design.body.heelEnd && design.body.heelEnd.on ? design.body.heelEnd : null, endSel = !!(sel && sel.of === 'heelend' && ending);
+  const edge = sec ? (sec.side === 'back' ? g.backOutline : g.outline) : onBack ? g.backOutline : g.outline; // the edge a line of this side runs to
+  const of = sel && sel.of === 'head' && headOn ? 'head' : item ? sel.of : bevelSel ? 'bevel' : sec ? 'bsec' : endSel ? 'heelend' : 'body', ofId = item ? item.id : sec ? sec.id : bevelSel && onBack ? 'back' : undefined;
   const headY = g.neck ? g.neck.headY : g.nutY; // where the headstock begins
   const lift = of === 'head' ? headY : item ? item.y : 0, over = item ? item.x : 0;
-  const cur = of === 'head' ? design.neck.head.outline : item ? item.outline : bevelSel ? bevelLine : sec ? sec.line : design.outline;
+  const cur = of === 'head' ? design.neck.head.outline : item ? item.outline : bevelSel ? bevelLine : sec ? sec.line : endSel ? ending.line : design.outline;
   const sym = (of === 'body' || bevelSel) && cur.symmetric;
-  const open = of === 'head' || of === 'bsec'; // an open outline has two end points: the headstock's are fixed, a section's slide along the body's edge
+  const open = of === 'head' || of === 'bsec' || of === 'heelend'; // an open outline has two end points: the headstock's are fixed, a section's slide along the body's edge
   const closed = !sym && !open;
   const up = (n) => (lift || over ? { ...n, x: n.x + over, y: n.y + lift } : n), down = (n) => (lift || over ? { ...n, x: n.x - over, y: n.y - lift } : n);
   const nodes = useMemo(() => cur.nodes.map(up), [cur.nodes, lift, over]);
-  const stored = (ds) => (item ? ds[listKey].find((q) => q.id === ofId).outline.nodes : of === 'head' ? ds.neck.head.outline.nodes : bevelSel ? (ds.body[bk.store].line || bevelLine).nodes : sec ? ds.body.bevelSections.find((q) => q.id === ofId).line.nodes : ds.outline.nodes);
+  const stored = (ds) => (item ? ds[listKey].find((q) => q.id === ofId).outline.nodes : of === 'head' ? ds.neck.head.outline.nodes : bevelSel ? (ds.body[bk.store].line || bevelLine).nodes : sec ? ds.body.bevelSections.find((q) => q.id === ofId).line.nodes : endSel ? ds.body.heelEnd.line.nodes : ds.outline.nodes);
   // A point of the bevel's line on the body's edge is kept there (`seat`): the bevel is nothing at that point. One taken
   // past the edge lands on it, and one dragged close to the edge settles onto it.
   const seated = (ns, was) => ns.map((n, i) => {
     if (sec && (i === 0 || i === ns.length - 1)) return n;
     if (was && was.some((q) => q === n) || (was && was[i] && was[i].x === n.x && was[i].y === n.y)) return n;
-    const at = distToPoly(n, g.outline), { seat, ...rest } = n;
-    return at.d < Math.max(1, Math.min(4, 7 / view.s)) || !pointInPoly(n, g.outline) ? { ...rest, x: at.x, y: at.y, seat: true } : rest;
+    const at = distToPoly(n, edge), { seat, ...rest } = n;
+    return at.d < Math.max(1, Math.min(4, 7 / view.s)) || !pointInPoly(n, edge) ? { ...rest, x: at.x, y: at.y, seat: true } : rest;
   });
+  const edgeFor = (ds, s) => expandOutline((s.side === 'back' ? asBack(ds) : ds).outline);
   const setSec = (ds, id, fn) => ({ ...ds, body: { ...ds.body, bevelSections: ds.body.bevelSections.map((q) => (q.id === id ? fn(q) : q)) } });
-  const store = (ds, ns) => (sec ? setSec(ds, ofId, (q) => ({ ...q, line: { nodes: seated(ns, q.line.nodes) } })) : bevelSel ? { ...ds, body: { ...ds.body, [bk.store]: { ...ds.body[bk.store], line: { ...(ds.body[bk.store].line || bevelLine), nodes: seated(ns, stored(ds)) } } } } : item ? { ...ds, [listKey]: ds[listKey].map((q) => (q.id === ofId ? { ...q, outline: { ...q.outline, nodes: ns } } : q)) } : of === 'head'
+  const store = (ds, ns) => (endSel ? { ...ds, body: { ...ds.body, heelEnd: { ...ds.body.heelEnd, line: { nodes: ns } } } } : sec ? setSec(ds, ofId, (q) => ({ ...q, line: { nodes: seated(ns, q.line.nodes) } })) : bevelSel ? { ...ds, body: { ...ds.body, [bk.store]: { ...ds.body[bk.store], line: { ...(ds.body[bk.store].line || bevelLine), nodes: seated(ns, stored(ds)) } } } } : item ? { ...ds, [listKey]: ds[listKey].map((q) => (q.id === ofId ? { ...q, outline: { ...q.outline, nodes: ns } } : q)) } : of === 'head'
     ? { ...ds, neck: { ...ds.neck, head: { ...ds.neck.head, outline: { ...ds.neck.head.outline, nodes: ns } } } }
     : { ...ds, outline: { ...ds.outline, nodes: ns } });
   // drafting curves: guide lines on the drawing that an outline's points settle onto
@@ -80,7 +88,7 @@ export default function Canvas2D({ design, g, sel, setSel, edit, begin, commit, 
     const b = g.bbox;
     const y0 = b.y0 - 18, y1 = Math.max(b.y1, g.heelY + 110) + 18, x0 = b.x0 - 18, x1 = b.x1 + 18;
     const s = Math.min(size.w / (x1 - x0), size.h / (y1 - y0));
-    setView({ s, tx: size.w / 2 - ((x0 + x1) / 2) * s, ty: size.h / 2 + ((y0 + y1) / 2) * s });
+    setView({ s, tx: size.w / 2 - mirror.current * ((x0 + x1) / 2) * s, ty: size.h / 2 + ((y0 + y1) / 2) * s });
   }, [size.w, size.h, g.bbox, g.heelY]);
 
   const frame = (hw, y0, y1) => { if (!size.w || !size.h) return; const s = Math.min(size.w / (2 * hw), size.h / (y1 - y0)); setView({ s, tx: size.w / 2, ty: size.h / 2 + ((y0 + y1) / 2) * s }); };
@@ -100,22 +108,22 @@ export default function Canvas2D({ design, g, sel, setSel, edit, begin, commit, 
   useEffect(() => {
     if (fitted.current || !(size.w > 0)) return;
     fitted.current = true;
-    if (of === 'head') showHead(); else if (left) setView({ s: left.s, tx: left.tx + (size.w - left.w) / 2, ty: left.ty + (size.h - left.h) / 2 }); else fit();
+    if (of === 'head') showHead(); else if (left) setView({ s: left.s, tx: (left.way === way ? left.tx : left.w - left.tx) + (size.w - left.w) / 2, ty: left.ty + (size.h - left.h) / 2 }); else fit();
   }, [size.w, fit]); // eslint-disable-line
-  useEffect(() => { if (fitted.current && size.w > 0) left = { ...view, w: size.w, h: size.h }; }, [view, size.w, size.h]);
+  useEffect(() => { if (fitted.current && size.w > 0) left = { ...view, way, w: size.w, h: size.h }; }, [view, size.w, size.h]);
   useEffect(() => {
     if (!viewCmd) return;
     if (viewCmd.type === 'fit' || viewCmd.type === 'body') fit();
     if (viewCmd.type === 'head') showHead();
     if (viewCmd.type === 'neck') frame(90, g.heelY - 30, g.nutY + 25);
-    if (viewCmd.type === 'focus' && viewCmd.at) setView((v) => { const s = Math.max(v.s, 2.4); return { s, tx: size.w / 2 - viewCmd.at.x * s, ty: size.h / 2 + viewCmd.at.y * s }; });
+    if (viewCmd.type === 'focus' && viewCmd.at) setView((v) => { const s = Math.max(v.s, 2.4); return { s, tx: size.w / 2 - mirror.current * viewCmd.at.x * s, ty: size.h / 2 + viewCmd.at.y * s }; });
   }, [viewCmd]); // eslint-disable-line
 
   const toWorld = (e) => {
     const r = svg.current.getBoundingClientRect();
-    return { x: (e.clientX - r.left - view.tx) / view.s, y: -(e.clientY - r.top - view.ty) / view.s };
+    return { x: (way * (e.clientX - r.left - view.tx)) / view.s, y: -(e.clientY - r.top - view.ty) / view.s };
   };
-  const S = (p) => ({ x: p.x * view.s + view.tx, y: -p.y * view.s + view.ty });
+  const S = (p) => ({ x: way * p.x * view.s + view.tx, y: -p.y * view.s + view.ty });
 
   const zoomAt = (cx, cy, k) => setView((v) => {
     const s = Math.max(0.25, Math.min(40, v.s * k));
@@ -197,7 +205,8 @@ export default function Canvas2D({ design, g, sel, setSel, edit, begin, commit, 
     if (d.kind === 'node') {
       let dx = w.x - d.w0.x, dy = w.y - d.w0.y;
       if (e.shiftKey) { if (Math.abs(dx) > Math.abs(dy)) dy = 0; else dx = 0; }
-      if (sec && (d.i === 0 || d.i === nodes.length - 1)) { edit((ds) => setSec(ds, ofId, (q) => moveEnd(expandOutline(ds.outline), q, d.i === 0 ? 'a' : 'b', w)), T); return; }
+      if (endSel && (d.i === 0 || d.i === nodes.length - 1)) { edit((ds) => moveHeelEnd(ds, d.i, w), T); return; }
+      if (sec && (d.i === 0 || d.i === nodes.length - 1)) { edit((ds) => setSec(ds, ofId, (q) => moveEnd(edgeFor(ds, q), q, d.i === 0 ? 'a' : 'b', w)), T); return; }
       const loose = e.altKey, held = loose ? null : snapSpot({ x: d.n0.x + dx, y: d.n0.y + dy }, { marks: markList(d.i), step, reach: 5 / view.s });
       if (held) { if (!e.shiftKey || dx) dx = held.x - d.n0.x; if (!e.shiftKey || dy) dy = held.y - d.n0.y; }
       setGuides(held ? held.guides.filter((q) => !e.shiftKey || (q.axis === 'x' ? dx : dy)).map((q) => ({ ...q, to: { x: d.n0.x + dx, y: d.n0.y + dy } })) : []);
@@ -236,8 +245,8 @@ export default function Canvas2D({ design, g, sel, setSel, edit, begin, commit, 
     } else if (d.kind === 'bsec') {
       const p = d.twin ? { x: -w.x, y: w.y } : w, end = d.twin ? { a: 'b', b: 'a' }[d.part] || d.part : d.part;
       edit((ds) => setSec(ds, d.id, (q) => {
-        if (end !== 'w') return moveEnd(expandOutline(ds.outline), q, end, p);
-        const at = distToPoly(p, g.outline), v = pointInPoly(p, g.outline) ? at.d : 1;
+        if (end !== 'w') return moveEnd(edgeFor(ds, q), q, end, p);
+        const side = q.side === 'back' ? g.backOutline : g.outline, at = distToPoly(p, side), v = pointInPoly(p, side) ? at.d : 1;
         return { ...q, width: Math.round(Math.max(1, Math.min(200, step && !e.altKey ? Math.max(step, Math.round(v / step) * step) : v)) * 100) / 100 };
       }), T);
     } else if (d.kind === 'nscrew') {
@@ -332,8 +341,9 @@ export default function Canvas2D({ design, g, sel, setSel, edit, begin, commit, 
     if (bevelSel) { // it takes the depth of its neighbors, and the edge between two that lie on it
       const a = nodes[hit.seg], b = nodes[(hit.seg + 1) % nodes.length], deep = (q) => (q.bd === undefined ? eb.drop : q.bd), n = r.nodes[r.index];
       if (a.bd !== undefined || b.bd !== undefined) n.bd = Math.round((deep(a) + (deep(b) - deep(a)) * hit.t) * 100) / 100;
-      if (a.seat && b.seat) { const at = distToPoly(n, g.outline); n.x = at.x; n.y = at.y; n.seat = true; }
+      if (a.seat && b.seat) { const at = distToPoly(n, edge); n.x = at.x; n.y = at.y; n.seat = true; }
     }
+    if (sec) { const { seat, ...n } = r.nodes[r.index]; r.nodes[r.index] = { ...n, ...betweenPoints(sec, nodes[hit.seg], nodes[hit.seg + 1], hit.t) }; }
     edit((ds) => store(ds, r.nodes.map(down)));
     commit();
     setSel(pick({ kind: 'node', i: r.index }));
@@ -342,14 +352,14 @@ export default function Canvas2D({ design, g, sel, setSel, edit, begin, commit, 
   const onKey = (e) => {
     if (!sel) return;
     const step = e.shiftKey ? 5 : 0.5;
-    const dir = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
+    const dir = { ArrowLeft: [-way, 0], ArrowRight: [way, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
     const del = e.key === 'Delete' || e.key === 'Backspace';
     if (!dir && !del) return;
     e.preventDefault();
     // work out the change from the design as drawn, then apply it as one undo step
     let next = null, nextSel;
     if (sel.kind === 'node') {
-      const end = sec && (sel.i === 0 || sel.i === nodes.length - 1);
+      const end = (sec || endSel) && (sel.i === 0 || sel.i === nodes.length - 1);
       const isCenter = sym && (sel.i === 0 || sel.i === nodes.length - 1);
       const isFixed = fixed(sel.i, nodes.length);
       if (del) {
@@ -382,7 +392,9 @@ export default function Canvas2D({ design, g, sel, setSel, edit, begin, commit, 
   /* ---------------- drawing ---------------- */
   const full = useMemo(() => expandOutline(design.outline), [design.outline]);
   const outlineD = useMemo(() => nodesToSvgPath(full, true), [full]);
-  const world = `translate(${view.tx} ${view.ty}) scale(${view.s} ${-view.s})`;
+  // from the back the wood ends at the back's own outline; past it on each side is the thin wing of the front
+  const backD = useMemo(() => (g.ledge ? polyD(g.backOutline) : outlineD), [g.ledge, g.backOutline, outlineD]);
+  const world = `translate(${view.tx} ${view.ty}) scale(${way * view.s} ${-view.s})`;
   const nodeSel = sel && sel.kind === 'node' ? sel.i : -1;
   const editing = sel && (sel.kind === 'outline' || sel.kind === 'node' || sel.kind === 'span');
   // the picked side of the line, between two of its points
@@ -399,13 +411,13 @@ export default function Canvas2D({ design, g, sel, setSel, edit, begin, commit, 
     // (snapping to the grid, the lines shown are the ones it snaps to, as far as they can be told apart)
     let minor = units === 'mm' ? 10 : 25.4 / 2; const major = units === 'mm' ? 50 : 25.4 * 2;
     if (step) minor = [step, ...(units === 'mm' ? [5, 10] : [25.4 / 8, 25.4 / 4, 25.4 / 2])].find((v) => v >= step - 1e-9 && view.s * v >= 7) || major;
-    const x0 = -view.tx / view.s, x1 = (size.w - view.tx) / view.s, y1 = view.ty / view.s, y0 = -(size.h - view.ty) / view.s;
+    const e0 = (-way * view.tx) / view.s, e1 = (way * (size.w - view.tx)) / view.s, x0 = Math.min(e0, e1), x1 = Math.max(e0, e1), y1 = view.ty / view.s, y0 = -(size.h - view.ty) / view.s;
     const gap = view.s * minor < 7 ? major : minor;
     let dm = '', dM = '';
     for (let x = Math.ceil(x0 / gap) * gap; x <= x1; x += gap) { const seg = `M${x} ${y0}V${y1}`; if (Math.abs(x / major - Math.round(x / major)) < 1e-6) dM += seg; else dm += seg; }
     for (let y = Math.ceil(y0 / gap) * gap; y <= y1; y += gap) { const seg = `M${x0} ${y}H${x1}`; if (Math.abs(y / major - Math.round(y / major)) < 1e-6) dM += seg; else dm += seg; }
     return { dm, dM };
-  }, [show.grid, step, view, size.w, size.h, units]);
+  }, [show.grid, step, view, size.w, size.h, units, way]);
 
   // the arm bevel's line: right across the body, or between its squares when the cut is kept there
   // the headstock's outline, flat and at its true shape, standing on the nut line
@@ -428,7 +440,7 @@ export default function Canvas2D({ design, g, sel, setSel, edit, begin, commit, 
   const cutK = (c) => ({ cavity: 'cavity', pickup: 'pickup', channel: 'channel' }[c.kind]);
   // the picked part's distance to the two nearest others, center to center
   // every bevel section as it lies on the body: the stretch of edge it covers and its inner line there
-  const bevelViews = useMemo(() => [...(g.bevelEdge ? g.bevelEdge.views : []), ...g.bevelParts.flatMap((p) => p.views), ...[...(g.backEdge ? g.backEdge.views : []), ...g.backParts.flatMap((p) => p.views)].map((v) => ({ ...v, back: true }))], [g.bevelEdge, g.bevelParts, g.backEdge, g.backParts]);
+  const bevelViews = useMemo(() => [back ? g.backEdge : g.bevelEdge, ...(back ? g.backParts : g.bevelParts)].filter(Boolean).flatMap((e) => e.views).map((v) => ({ ...v, back })), [back, g.bevelEdge, g.bevelParts, g.backEdge, g.backParts]);
   const picked = sel && sel.kind === 'control' ? design.controls.find((c) => c.id === sel.id) : null;
   const mates = picked ? design.controls.filter((c) => c !== picked).map((c) => ({ c, far: Math.hypot(c.x - picked.x, c.y - picked.y) })).sort((a, b) => a.far - b.far).slice(0, 2) : [];
   const channelSel = sel && sel.kind === 'channel' ? design.channels.find((c) => c.id === sel.id) : null;
@@ -440,12 +452,15 @@ export default function Canvas2D({ design, g, sel, setSel, edit, begin, commit, 
   const barPoints = selNode ? [...nodes.map(S), S({ x: selNode.x + selNode.ix, y: selNode.y + selNode.iy }), S({ x: selNode.x + selNode.ox, y: selNode.y + selNode.oy })] : [];
   const barOthers = selNode && of !== 'body' && of !== 'head' ? [[...g.outline, g.outline[0]].map(S)] : selNode && g.bevelEdge ? [[...g.bevelEdge.innerPoly, g.bevelEdge.innerPoly[0]].map(S)] : [];
   const isCenterNode = (i) => (sym || open) && (i === 0 || i === nodes.length - 1);
+  // problems worth a mark when the body is seen from the back: those of its screws and heel, and of what is cut into the back
+  const onTheBack = (f) => ['washers', 'heel'].includes(f.ref) || g.cuts.some((c) => c.side === 'back' && c.ref && c.ref === f.ref);
   const NS = { vectorEffect: 'non-scaling-stroke' };
 
   const hint = side ? 'This side is picked: make it straight, level or upright with the buttons · click another side or point'
     : editing
     ? (of === 'head' ? 'Headstock, drawn flat at its true shape · drag points and handles · double-click its outline to add a point · its two ends stay on the neck'
       : bevelSel ? 'Drag points and handles · double-click the line to add a point · a point on the body’s edge takes the bevel to nothing there'
+      : endSel ? 'Drag points and handles to shape the end of the heel under the neck · double-click the line to add a point · its two ends slide along the body’s edge'
       : sec ? 'Drag points and handles · double-click the line to add a point · its two ends slide along the body’s edge'
       : item ? `Drag points and handles · double-click its outline to add a point · drag inside it to move ${of === 'plate' ? 'the plate and its parts' : 'the rout'}`
       : 'Drag points and handles · double-click the outline to add a point · Delete removes the selected point')
@@ -459,6 +474,7 @@ export default function Canvas2D({ design, g, sel, setSel, edit, begin, commit, 
     : sel && sel.kind === 'plate' ? 'Drag it and its parts go along · “Reshape its outline” in the panel gives it points · arrow keys nudge'
     : sel && sel.kind === 'channel' ? 'Drag the squares at its ends and bends · drag the channel to move it'
     : sel && sel.kind === 'pickup' ? 'Drag along the strings · hold Alt to move sideways · arrow keys nudge'
+      : back ? 'The back, as you see it with the body turned over · click a line to edit it · drag empty space to pan · scroll to zoom'
       : 'Click the outline to edit its shape · drag parts to move them · drag empty space to pan · scroll to zoom';
 
   return (
@@ -469,7 +485,7 @@ export default function Canvas2D({ design, g, sel, setSel, edit, begin, commit, 
         <g transform={world} fill="none" strokeLinejoin="round" strokeLinecap="round">
           {grid && <><path d={grid.dm} stroke="var(--grid)" strokeWidth="1" {...NS} /><path d={grid.dM} stroke="var(--grid2)" strokeWidth="1" {...NS} /></>}
 
-          {show.ghost && ghosts.map((gh) => gh.visible !== false && (
+          {show.ghost && !back && ghosts.map((gh) => gh.visible !== false && (
             gh.image
               ? <g key={gh.id} transform={`translate(${gh.x || 0} ${gh.y || 0}) rotate(${gh.rot || 0}) scale(1 -1)`} opacity={gh.opacity ?? 0.5} style={{ pointerEvents: 'none' }}>
                   <image href={gh.image} x={-gh.w / 2} y={-(gh.w * gh.aspect) / 2} width={gh.w} height={gh.w * gh.aspect} preserveAspectRatio="none" />
@@ -479,27 +495,33 @@ export default function Canvas2D({ design, g, sel, setSel, edit, begin, commit, 
                 </g>
           ))}
 
-          <path d={outlineD} fill="var(--body)" fillOpacity={show.ghost && ghosts.some((gh) => gh.image && gh.visible !== false) ? 0.3 : 1} stroke="none" />
+          {/* from the back the neck runs under the body as far as its heel */}
+          {back && show.neck && <path data-k="neck-behind" d={`M${-g.neckHalf(g.nutY)} ${g.nutY}L${-g.neckHalf(g.heelY)} ${g.heelY}H${g.neckHalf(g.heelY)}L${g.neckHalf(g.nutY)} ${g.nutY}Z`} fill="var(--board)" stroke="var(--bone-dim)" strokeWidth="1" {...NS} style={{ pointerEvents: 'none' }} />}
+          <path d={outlineD} fill={back && g.ledge ? 'var(--wing)' : 'var(--body)'} fillOpacity={show.ghost && !back && ghosts.some((gh) => gh.image && gh.visible !== false) ? 0.3 : 1} stroke="none" />
 
+          {back && g.ledge && <path data-k="backbody" d={backD} fill="var(--body)" stroke="none" />}
           {show.cavities && g.cuts.filter((c) => c.side === 'back').map((c) => (
             <path key={c.id} d={polyD(c.poly)} data-k={cutK(c)} data-id={c.ref}
-              stroke={sel && sel.id === c.ref ? 'var(--torch)' : 'var(--brass-dim)'} strokeWidth={sel && sel.id === c.ref ? 2 : 1.3} strokeDasharray="6 4" fill="var(--cutback)" {...NS}
+              stroke={sel && sel.id === c.ref ? 'var(--torch)' : 'var(--brass-dim)'} strokeWidth={sel && sel.id === c.ref ? 2 : 1.3} strokeDasharray={back ? undefined : '6 4'} fill={back ? 'var(--cut)' : 'var(--cutback)'} {...NS}
               style={{ cursor: cutK(c) ? 'move' : 'default' }} />
           ))}
 
-          <path d={outlineD} stroke={editing && of === 'body' ? 'var(--torch)' : 'var(--bone)'} strokeWidth={editing && of === 'body' ? 1.8 : 1.6} {...NS} style={{ pointerEvents: 'none' }} />
+          {back && g.ledge && <path d={backD} stroke="var(--bone)" strokeWidth="1.6" {...NS} style={{ pointerEvents: 'none' }} />}
+          <path d={outlineD} stroke={editing && of === 'body' ? 'var(--torch)' : 'var(--bone)'} strokeWidth={editing && of === 'body' ? 1.8 : back && g.ledge ? 1 : 1.6} {...NS} style={{ pointerEvents: 'none' }} />
           {levelD && <path data-k="level" d={levelD} fill="var(--body)" stroke="var(--bone)" strokeWidth="1.4" {...NS} style={{ pointerEvents: 'none' }} />}
           {headD && <path d={headD} fill="var(--body)" stroke={editing && of === 'head' ? 'var(--torch)' : 'var(--bone)'} strokeWidth={editing && of === 'head' ? 1.8 : 1.4} {...NS} style={{ pointerEvents: 'none' }} />}
-          {g.nut && <path data-k="board-past-nut" d={'M' + g.nut.board.map((q) => `${q.x} ${q.y}`).join('L') + 'Z'} fill="none" stroke="var(--bone)" strokeWidth="1" opacity=".55" {...NS} style={{ pointerEvents: 'none' }} />}
-          {g.nut && <path data-k="nut" d={'M' + g.nut.poly.map((q) => `${q.x} ${q.y}`).join('L') + 'Z'} fill="var(--bone)" fillOpacity=".85" stroke="var(--bone)" strokeWidth="1" {...NS} style={{ pointerEvents: 'none' }} />}
-          {g.truss && g.truss.ready && [g.truss.channel, g.truss.access && g.truss.access.poly].filter(Boolean).map((poly, i) => <path key={'truss' + i} data-k="truss" d={'M' + poly.map((q) => `${q.x} ${q.y}`).join('L') + 'Z'} fill="none" stroke={(g.truss.under && g.truss.under.t <= 0) || g.truss.beside <= 0 ? 'var(--torch)' : 'var(--bone)'} strokeWidth="1" strokeDasharray="5 3" opacity=".8" {...NS} style={{ pointerEvents: 'none' }} />)}
-          {g.truss && g.truss.adjuster && <path data-k="truss-part" d={'M' + g.truss.adjuster.poly.map((q) => `${q.x} ${q.y}`).join('L') + 'Z'} fill="rgba(154,160,166,.35)" stroke="var(--steel)" strokeWidth="1" {...NS} style={{ pointerEvents: 'none' }} />}
+          {!back && g.nut && <path data-k="board-past-nut" d={'M' + g.nut.board.map((q) => `${q.x} ${q.y}`).join('L') + 'Z'} fill="none" stroke="var(--bone)" strokeWidth="1" opacity=".55" {...NS} style={{ pointerEvents: 'none' }} />}
+          {!back && g.nut && <path data-k="nut" d={'M' + g.nut.poly.map((q) => `${q.x} ${q.y}`).join('L') + 'Z'} fill="var(--bone)" fillOpacity=".85" stroke="var(--bone)" strokeWidth="1" {...NS} style={{ pointerEvents: 'none' }} />}
+          {!back && g.truss && g.truss.ready && [g.truss.channel, g.truss.access && g.truss.access.poly].filter(Boolean).map((poly, i) => <path key={'truss' + i} data-k="truss" d={'M' + poly.map((q) => `${q.x} ${q.y}`).join('L') + 'Z'} fill="none" stroke={(g.truss.under && g.truss.under.t <= 0) || g.truss.beside <= 0 ? 'var(--torch)' : 'var(--bone)'} strokeWidth="1" strokeDasharray="5 3" opacity=".8" {...NS} style={{ pointerEvents: 'none' }} />)}
+          {!back && g.truss && g.truss.adjuster && <path data-k="truss-part" d={'M' + g.truss.adjuster.poly.map((q) => `${q.x} ${q.y}`).join('L') + 'Z'} fill="rgba(154,160,166,.35)" stroke="var(--steel)" strokeWidth="1" {...NS} style={{ pointerEvents: 'none' }} />}
           {headD && <path d={headD} stroke="transparent" strokeWidth="14" fill="none" {...NS} data-k="outline" data-of="head" style={{ cursor: 'pointer' }} />}
           {/* (where the bevel has run out to nothing the two lines are one: whichever is being reshaped is on top) */}
           {(() => { const grabs = [<path key="o" d={outlineD} stroke="transparent" strokeWidth="14" {...NS} data-k="outline" style={{ cursor: 'pointer' }} />,
-            ...[[g.backEdge, true], [g.bevelEdge, false]].map(([made, back]) => made && <path key={'b' + back} d={bevelSel && back === onBack ? nodesToSvgPath(sym ? expandOutline(cur) : cur.nodes, true) : polyD(made.innerPoly)} stroke="transparent" strokeWidth="12" fill="none" {...NS} data-k="outline" data-of="bevel" data-id={back ? 'back' : undefined} style={{ cursor: 'pointer' }} />)]; return editing && of === 'body' ? grabs.reverse() : grabs; })()}
+            ...[back ? [g.backEdge, true] : [g.bevelEdge, false]].map(([made, under]) => made && <path key={'b' + under} d={bevelSel && under === onBack ? nodesToSvgPath(sym ? expandOutline(cur) : cur.nodes, true) : polyD(made.innerPoly)} stroke="transparent" strokeWidth="12" fill="none" {...NS} data-k="outline" data-of="bevel" data-id={under ? 'back' : undefined} style={{ cursor: 'pointer' }} />)]; return editing && of === 'body' ? grabs.reverse() : grabs; })()}
           {bevelViews.map((v) => (sec && v.id === ofId && !v.twin ? null : <path key={'bsg' + v.id + v.twin} d={lineD(v.line)} data-k="bsec" data-id={v.id} stroke="transparent" strokeWidth="12" fill="none" {...NS} style={{ cursor: 'pointer' }} />))}
           {sec && <path d={nodesToSvgPath(cur.nodes, false)} stroke="transparent" strokeWidth="12" fill="none" {...NS} data-k="outline" data-of="bsec" data-id={ofId} style={{ cursor: 'pointer' }} />}
+          {back && ending && <path data-k="heelendline" d={nodesToSvgPath(ending.line.nodes, false)} stroke={endSel ? 'var(--torch)' : 'var(--bone)'} strokeWidth={endSel ? 1.8 : 1.6} fill="none" {...NS} style={{ pointerEvents: 'none' }} />}
+          {back && ending && <path d={nodesToSvgPath(ending.line.nodes, false)} stroke="transparent" strokeWidth="14" fill="none" {...NS} data-k="outline" data-of="heelend" style={{ cursor: 'pointer' }} />}
           {side && <path data-k="span" d={`M${side[0].x} ${side[0].y}C${side[0].x + side[0].ox} ${side[0].y + side[0].oy} ${side[1].x + side[1].ix} ${side[1].y + side[1].iy} ${side[1].x} ${side[1].y}`} stroke="var(--torch)" strokeWidth="4" opacity=".55" fill="none" {...NS} style={{ pointerEvents: 'none' }} />}
           {tuners.map((t, i) => (
             <g key={'tuner' + i} data-k="tuner" data-i={i} style={{ cursor: 'move' }}>
@@ -508,32 +530,32 @@ export default function Canvas2D({ design, g, sel, setSel, edit, begin, commit, 
             </g>
           ))}
 
-          {armLine && <path d={`M${armLine[0].x} ${armLine[0].y}L${armLine[1].x} ${armLine[1].y}`} data-k="armline" stroke="var(--ghost)" strokeWidth="1.4" strokeDasharray="9 4" {...NS} clipPath="url(#bodyclip)" style={{ pointerEvents: 'none' }} />}
-          {bellyEdge && <path d={polyD(bellyEdge)} stroke="var(--ghost)" strokeWidth="1.4" strokeDasharray="2 5" {...NS} clipPath="url(#bodyclip)" />}
-          {bellyEdge && bellyHandles && <path d={`M${bellyHandles.l.x} ${bellyHandles.l.y}L${bellyHandles.c.x} ${bellyHandles.c.y}L${bellyHandles.w.x} ${bellyHandles.w.y}`} stroke="var(--ghost)" strokeWidth="1" opacity=".6" {...NS} />}
+          {!back && armLine && <path d={`M${armLine[0].x} ${armLine[0].y}L${armLine[1].x} ${armLine[1].y}`} data-k="armline" stroke="var(--ghost)" strokeWidth="1.4" strokeDasharray="9 4" {...NS} clipPath="url(#bodyclip)" style={{ pointerEvents: 'none' }} />}
+          {back && bellyEdge && <path d={polyD(bellyEdge)} stroke="var(--ghost)" strokeWidth="1.4" strokeDasharray="2 5" {...NS} clipPath="url(#bodyclip)" />}
+          {back && bellyEdge && bellyHandles && <path d={`M${bellyHandles.l.x} ${bellyHandles.l.y}L${bellyHandles.c.x} ${bellyHandles.c.y}L${bellyHandles.w.x} ${bellyHandles.w.y}`} stroke="var(--ghost)" strokeWidth="1" opacity=".6" {...NS} />}
 
-          {g.purfling && g.purfling.inner.map((p, i) => <path key={'purf' + i} d={polyD(p)} data-k="purfling" stroke="var(--brass)" strokeWidth="1" strokeDasharray="3 3" fill="none" {...NS} style={{ pointerEvents: 'none' }} />)}
-          {g.backEdge && <path d={polyD(g.backEdge.innerPoly)} data-k="backline" stroke={bevelSel && onBack && editing ? 'var(--torch)' : 'var(--brass)'} strokeWidth={bevelSel && onBack && editing ? 1.8 : 1.3} strokeDasharray="7 4" fill="none" {...NS} style={{ pointerEvents: 'none' }} />}
-          {g.bevelEdge && <path d={polyD(g.bevelEdge.innerPoly)} data-k="edgeline" stroke={bevelSel && !onBack && editing ? 'var(--torch)' : 'var(--brass)'} strokeWidth={bevelSel && !onBack && editing ? 1.8 : 1.3} fill="none" {...NS} style={{ pointerEvents: 'none' }} />}
+          {!back && g.purfling && g.purfling.inner.map((p, i) => <path key={'purf' + i} d={polyD(p)} data-k="purfling" stroke="var(--brass)" strokeWidth="1" strokeDasharray="3 3" fill="none" {...NS} style={{ pointerEvents: 'none' }} />)}
+          {back && g.backEdge && <path d={polyD(g.backEdge.innerPoly)} data-k="backline" stroke={bevelSel && onBack && editing ? 'var(--torch)' : 'var(--brass)'} strokeWidth={bevelSel && onBack && editing ? 1.8 : 1.3} strokeDasharray="7 4" fill="none" {...NS} style={{ pointerEvents: 'none' }} />}
+          {!back && g.bevelEdge && <path d={polyD(g.bevelEdge.innerPoly)} data-k="edgeline" stroke={bevelSel && !onBack && editing ? 'var(--torch)' : 'var(--brass)'} strokeWidth={bevelSel && !onBack && editing ? 1.8 : 1.3} fill="none" {...NS} style={{ pointerEvents: 'none' }} />}
           {bevelViews.map((v) => { const on = sel && sel.id === v.id && (sel.kind === 'bsec' || sel.of === 'bsec'); return <g key={'bs' + v.id + v.twin} data-k="section" data-side={v.back ? 'back' : 'top'} style={{ pointerEvents: 'none' }}><path d={polyD([...v.edge, ...v.line.slice().reverse()])} fill={on ? 'var(--torch)' : 'var(--brass)'} fillOpacity={on ? 0.16 : 0.1} stroke="none" /><path d={lineD(v.line)} stroke={on ? 'var(--torch)' : 'var(--brass)'} strokeWidth={on ? 1.8 : 1.4} strokeDasharray={v.back ? '7 4' : undefined} fill="none" {...NS} /></g>; })}
-          {g.binding && <path data-k="binding-strip" d={polyD(g.outline) + g.binding.inner.map(polyD).join('')} fillRule="evenodd" fill={bindingColor(design.body.binding.material)} style={{ pointerEvents: 'none' }} />}
-          {g.binding && g.binding.inner.map((p, i) => <path key={'bind' + i} d={polyD(p)} data-k="binding" stroke="var(--brass)" strokeWidth="1" strokeDasharray="5 3" fill="none" {...NS} />)}
-          {show.cavities && <path d={polyD(g.pocket)} stroke="var(--bone-dim)" strokeWidth="1.2" fill="var(--cut)" {...NS} clipPath="url(#bodyclip)" />}
-          {show.cavities && g.cuts.filter((c) => c.side === 'top' && c.kind !== 'pocket' && c.kind !== 'partslot').map((c) => (
+          {!back && g.binding && <path data-k="binding-strip" d={polyD(g.outline) + g.binding.inner.map(polyD).join('')} fillRule="evenodd" fill={bindingColor(design.body.binding.material)} style={{ pointerEvents: 'none' }} />}
+          {!back && g.binding && g.binding.inner.map((p, i) => <path key={'bind' + i} d={polyD(p)} data-k="binding" stroke="var(--brass)" strokeWidth="1" strokeDasharray="5 3" fill="none" {...NS} />)}
+          {show.cavities && <path data-k="pocket" d={polyD(g.pocket)} stroke="var(--bone-dim)" strokeWidth={back ? 1 : 1.2} strokeDasharray={back ? '4 4' : undefined} fill={back ? 'none' : 'var(--cut)'} {...NS} clipPath="url(#bodyclip)" style={back ? { pointerEvents: 'none' } : undefined} />}
+          {show.cavities && !back && g.cuts.filter((c) => c.side === 'top' && c.kind !== 'pocket' && c.kind !== 'partslot').map((c) => (
             <path key={c.id} d={polyD(c.poly)} data-k={cutK(c)} data-id={c.ref}
               stroke={sel && sel.id === c.ref ? 'var(--torch)' : 'var(--brass)'} strokeWidth={sel && sel.id === c.ref ? 2 : 1.4}
               strokeDasharray={/Part$/.test(c.kind) ? '3 3' : undefined} fill={/Part$/.test(c.kind) ? 'none' : 'var(--cut)'} {...NS} style={{ cursor: cutK(c) ? 'move' : 'default' }} />
           ))}
 
-          {show.hardware && g.pickups.map((p) => p.body && <path key={p.id} d={polyD(p.body)} stroke="var(--steel)" strokeWidth="1" opacity=".7" {...NS} style={{ pointerEvents: 'none' }} />)}
-          {show.hardware && g.bridge.outlines.map((o, i) => <path key={i} d={polyD(o)} stroke="var(--steel)" strokeWidth="1.2" fill="rgba(154,160,166,.10)" {...NS} style={{ pointerEvents: 'none' }} />)}
-          {show.hardware && g.bridge.saddleBand && (
+          {show.hardware && !back && g.pickups.map((p) => p.body && <path key={p.id} d={polyD(p.body)} stroke="var(--steel)" strokeWidth="1" opacity=".7" {...NS} style={{ pointerEvents: 'none' }} />)}
+          {show.hardware && !back && g.bridge.outlines.map((o, i) => <path key={i} d={polyD(o)} stroke="var(--steel)" strokeWidth="1.2" fill="rgba(154,160,166,.10)" {...NS} style={{ pointerEvents: 'none' }} />)}
+          {show.hardware && !back && g.bridge.saddleBand && (
             <rect x={-g.bridge.saddleBand.halfWidth + 3} y={g.bridge.saddleBand.y0} width={g.bridge.saddleBand.halfWidth * 2 - 6} height={g.bridge.saddleBand.y1 - g.bridge.saddleBand.y0}
               fill="rgba(216,57,43,.16)" stroke="none" style={{ pointerEvents: 'none' }} />
           )}
 
-          {g.channels.filter((c) => c.side === 'drilled').map((c) => <path key={c.id} data-k="channel" data-id={c.id} d={polyD(c.poly)} stroke={sel && sel.id === c.id ? 'var(--torch)' : 'var(--steel)'} strokeWidth="1.2" strokeDasharray="2 4" fill="rgba(154,160,166,.08)" {...NS} style={{ cursor: 'move' }} />)}
-          {show.hardware && g.plates.map((p) => {
+          {!back && g.channels.filter((c) => c.side === 'drilled').map((c) => <path key={c.id} data-k="channel" data-id={c.id} d={polyD(c.poly)} stroke={sel && sel.id === c.id ? 'var(--torch)' : 'var(--steel)'} strokeWidth="1.2" strokeDasharray="2 4" fill="rgba(154,160,166,.08)" {...NS} style={{ cursor: 'move' }} />)}
+          {show.hardware && !back && g.plates.map((p) => {
             const on = sel && sel.id === p.id, reshaping = on && of === 'plate';
             return <g key={p.id}>
               <path data-k="plate" data-id={p.id} fillRule="evenodd" d={p.region.map((e) => polyD(e.outer) + e.holes.map(polyD).join('')).join('')} fill="var(--plate)" stroke={on ? 'var(--torch)' : 'var(--bone)'} strokeWidth={on ? 1.8 : 1.2} {...NS} style={{ cursor: 'move' }} />
@@ -543,7 +565,7 @@ export default function Canvas2D({ design, g, sel, setSel, edit, begin, commit, 
             </g>;
           })}
           {item && of === 'cavity' && <path data-k="outline" data-of="cavity" data-id={ofId} d={polyD((g.cavities.find((c) => c.id === ofId) || {}).poly)} fill="none" stroke="transparent" strokeWidth="14" {...NS} style={{ cursor: 'pointer' }} />}
-          {g.parts.map(({ id, part, foot, hole, slot, screws }) => {
+          {!back && g.parts.map(({ id, part, foot, hole, slot, screws }) => {
             const on = sel && sel.id === id, bad = badFit(id), line = on ? 'var(--torch)' : bad ? 'var(--torch)' : 'var(--steel)';
             return <g key={id} data-part={id} data-bad={bad ? '1' : undefined}>
               <path data-k="control" data-id={id} d={polyD(foot)} fill={bad ? 'rgba(226,100,47,.16)' : 'rgba(154,160,166,.14)'} stroke={line} strokeWidth={on ? 1.8 : 1.1} strokeDasharray="4 3" {...NS} style={{ cursor: 'move' }} />
@@ -554,10 +576,10 @@ export default function Canvas2D({ design, g, sel, setSel, edit, begin, commit, 
             </g>;
           })}
 
-          {g.holes.filter((h) => h.kind !== 'control' && h.kind !== 'partscrew').map((h) => (
+          {g.holes.filter((h) => h.kind !== 'control' && h.kind !== 'partscrew' && (!back || h.side !== 'top')).map((h) => (
             <circle key={h.id} cx={h.x} cy={h.y} r={h.d / 2}
               stroke={sel && sel.id === h.ref && h.ref ? 'var(--torch)' : h.kind === 'ferrule' ? 'var(--brass-dim)' : 'var(--steel)'}
-              strokeWidth={sel && sel.id === h.ref && h.ref ? 2 : 1.2} strokeDasharray={h.side === 'back' ? '3 3' : undefined}
+              strokeWidth={sel && sel.id === h.ref && h.ref ? 2 : 1.2} strokeDasharray={h.side === 'back' && !back ? '3 3' : undefined}
               fill="none" {...NS} />
           ))}
           {g.washers.map((q) => <circle key={'nw' + q.i} data-k="nscrew" data-i={q.i} cx={q.x} cy={q.y} r={q.d / 2} fill={sel && sel.kind === 'nscrew' && sel.i === q.i ? 'rgba(154,160,166,.35)' : 'transparent'} stroke={sel && sel.kind === 'nscrew' && sel.i === q.i ? 'var(--torch)' : 'none'} strokeWidth="1.8" {...NS} style={{ cursor: 'move' }} />)}
@@ -568,8 +590,8 @@ export default function Canvas2D({ design, g, sel, setSel, edit, begin, commit, 
             </g>
           ))}
 
-          {show.neck && (
-            <g data-k="neck" style={{ pointerEvents: 'none' }} opacity={behindNeck ? 0.4 : undefined}>
+          {show.neck && !back && (
+            <g data-k="neck" style={{ pointerEvents: 'none' }}>
               <path d={polyD(g.fretboard)} stroke="var(--bone-dim)" strokeWidth="1" fill="var(--board)" {...NS} />
               {g.board && g.board.usable
                 ? <g data-k="board-file">
@@ -587,9 +609,6 @@ export default function Canvas2D({ design, g, sel, setSel, edit, begin, commit, 
             </g>
           )}
 
-          {/* the back's line in hand, again above the neck and its pocket */}
-          {onBack && g.backEdge && <path data-k="overneck" d={polyD(g.backEdge.innerPoly)} stroke="var(--torch)" strokeWidth="1.8" strokeDasharray="7 4" fill="none" {...NS} style={{ pointerEvents: 'none' }} />}
-          {behindNeck && !onBack && bevelViews.filter((v) => v.back && v.id === sel.id).map((v) => <path key={'on' + v.twin} data-k="overneck" d={lineD(v.line)} stroke="var(--torch)" strokeWidth="1.8" strokeDasharray="7 4" fill="none" {...NS} style={{ pointerEvents: 'none' }} />)}
           {/* the line a curve is pushing, as it was before */}
           {curveSel && curveSel.push && design.rest[curveSel.push.on] && (() => { const t = outlinesOf(design, g).find((q) => q.key === curveSel.push.on), r = t && design.rest[t.key].nodes; return r && <path data-k="restline" transform={`translate(${t.dx} ${t.dy})`} d={nodesToSvgPath(t.half ? expandOutline({ symmetric: true, nodes: r }) : r, !t.open)} stroke="var(--bone-dim)" strokeWidth="1" strokeDasharray="3 5" {...NS} style={{ pointerEvents: 'none' }} />; })()}
           {curves.map((m, i) => { const on = curveSel && curveSel.id === m.id, twin = i > 0 && curves[i - 1].id === m.id, D = m.closed ? polyD(m.pts) : lineD(m.pts); return (
@@ -599,7 +618,7 @@ export default function Canvas2D({ design, g, sel, setSel, edit, begin, commit, 
             </g>); })}
           <g style={{ pointerEvents: 'none' }}>
             <path d={`M0 ${g.bbox.y0 - 30}V${g.nutY + 20}`} stroke="var(--bone-dim)" strokeWidth="1" strokeDasharray="10 4 2 4" {...NS} opacity=".6" />
-            <path d={`M${-g.saddleSpread / 2 - 22} 0H${g.saddleSpread / 2 + 22}`} stroke="var(--scale)" strokeWidth="1.3" {...NS} />
+            {!back && <path d={`M${-g.saddleSpread / 2 - 22} 0H${g.saddleSpread / 2 + 22}`} stroke="var(--scale)" strokeWidth="1.3" {...NS} />}
           </g>
 
         </g>
@@ -608,8 +627,8 @@ export default function Canvas2D({ design, g, sel, setSel, edit, begin, commit, 
 
         {/* screen-space overlay: labels, markers and editing handles keep a constant size */}
         <g style={{ pointerEvents: 'none' }} fontFamily="var(--mono)" fontSize="10.5">
-          <text x={S({ x: g.saddleSpread / 2 + 24, y: 0 }).x + 4} y={S({ x: 0, y: 0 }).y + 3.5} fill="var(--scale)">scale line</text>
-          {show.marks && findings.filter((f) => (f.level === 'warn' || f.level === 'error') && f.at).map((f, i) => {
+          {!back && <text x={S({ x: g.saddleSpread / 2 + 24, y: 0 }).x + 4} y={S({ x: 0, y: 0 }).y + 3.5} fill="var(--scale)">scale line</text>}
+          {show.marks && findings.filter((f) => (f.level === 'warn' || f.level === 'error') && f.at && (!back || onTheBack(f))).map((f, i) => {
             const p = S(f.at);
             return <g key={i}><circle cx={p.x} cy={p.y} r="9" fill="none" stroke="var(--torch)" strokeWidth="1.6" /><circle cx={p.x} cy={p.y} r="2.2" fill="var(--torch)" /></g>;
           })}
@@ -634,7 +653,7 @@ export default function Canvas2D({ design, g, sel, setSel, edit, begin, commit, 
 
         {['arm', 'belly'].map((key) => {
           const c = design.contours[key];
-          if (!c.on || (key === 'belly' && !bellyHandles)) return null;
+          if (!c.on || (key === 'belly') !== back || (key === 'belly' && !bellyHandles)) return null;
           const spots = key === 'arm' ? { 1: { x: c.x1, y: c.y1 }, 2: { x: c.x2, y: c.y2 } } : bellyHandles;
           const first = S(spots[key === 'arm' ? 1 : 'c']);
           return Object.keys(spots).map((i) => {
@@ -642,11 +661,11 @@ export default function Canvas2D({ design, g, sel, setSel, edit, begin, commit, 
             return <g key={key + i} data-k="bevel" data-id={key} data-i={i} style={{ cursor: 'move' }}>
               <circle cx={p.x} cy={p.y} r="12" fill="transparent" /><rect x={p.x - 5} y={p.y - 5} width="10" height="10" rx="2" fill="var(--forge)" stroke="var(--ghost)" strokeWidth="1.6" />
             </g>;
-          }).concat(<text key={key + 't'} x={first.x + 10} y={first.y + (key === 'arm' ? -8 : 20)} fill="var(--ghost)" fontSize="10.5" fontFamily="var(--mono)" style={{ pointerEvents: 'none' }}>{key === 'arm' ? 'arm bevel starts (top)' : 'belly cut, center (back)'}</text>);
+          }).concat(<text key={key + 't'} x={first.x + 10} y={first.y + (key === 'arm' ? -8 : 20)} fill="var(--ghost)" fontSize="10.5" fontFamily="var(--mono)" style={{ pointerEvents: 'none' }}>{key === 'arm' ? 'arm bevel starts (top)' : 'belly cut, center'}</text>);
         })}
 
         {curveSel && curves.filter((m) => m.id === curveSel.id).slice(0, 1).map((m) => {
-          const c = S(curveSel), a = -curveSel.angle, far = Math.max(46, (m.closed ? (curveSel.type === 'circle' ? curveSel.d : curveSel.h) / 2 : 0) * view.s + 34), turn = { x: c.x + Math.sin(a) * far * -1 * (curveSel.flip ? -1 : 1), y: c.y + Math.cos(a) * far * (curveSel.flip ? -1 : 1) };
+          const c = S(curveSel), a = -curveSel.angle, far = Math.max(46, (m.closed ? (curveSel.type === 'circle' ? curveSel.d : curveSel.h) / 2 : 0) * view.s + 34), turn = { x: c.x + Math.sin(a) * far * -way * (curveSel.flip ? -1 : 1), y: c.y + Math.cos(a) * far * (curveSel.flip ? -1 : 1) };
           const H = (part, i, p, body) => <g key={part + i} data-k="curve" data-id={m.id} data-p={part} data-i={i} style={{ cursor: part === 'turn' ? 'grab' : 'crosshair' }}><circle cx={p.x} cy={p.y} r="12" fill="transparent" />{body}</g>, look = { fill: 'var(--forge)', stroke: 'var(--ghost)', strokeWidth: 1.8 };
           return <g key="dch">
             {curveSel.type !== 'circle' && <line x1={c.x} y1={c.y} x2={turn.x} y2={turn.y} stroke="var(--ghost)" strokeDasharray="3 3" style={{ pointerEvents: 'none' }} />}
@@ -703,6 +722,7 @@ export default function Canvas2D({ design, g, sel, setSel, edit, begin, commit, 
         );
       })()}
 
+      {setBack && <div className="facepick"><Seg label="Which side of the body" value={back ? 'back' : 'front'} onChange={(v) => setBack(v === 'back')} options={[{ value: 'front', label: 'Front' }, { value: 'back', label: 'Back' }]} /></div>}
       <div className="zoomctl">
         <button type="button" aria-label="Zoom in" onClick={() => zoomAt(size.w / 2, size.h / 2, 1.3)}>+</button>
         <button type="button" aria-label="Zoom out" onClick={() => zoomAt(size.w / 2, size.h / 2, 1 / 1.3)}>−</button>
