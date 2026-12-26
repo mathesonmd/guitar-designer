@@ -11,6 +11,7 @@ const BEVEL_STEP = 1.0;
 const DISH_STEP = 0.75;
 const SHALLOW_STEPS = 12;
 const EDGE_STEPS = 32;
+const HEEL_STEPS = 60; // (looked at up close in its own 3D view)
 
 // ---------------------------------------------------------------------------------------------
 // Arm bevel. A cut that starts at a line drawn on the top and deepens toward the body edge. It is the
@@ -245,7 +246,7 @@ export function buildLayers(design, g) {
   const { top: rT, back: rB } = edgeRounds(design);
   const bind = g.binding || null;
   const edges = [...bevelsOf(g).map((e) => ({ e, back: false })), ...backBevelsOf(g).map((e) => ({ e, back: true }))];
-  const base = toRegion([g.outline]), ledge = g.ledge > 0 ? g.ledge : 0, under = ledge ? toRegion([g.backOutline]) : base; // (below the ledge the body has the back's outline: heelend.js)
+  const base = toRegion([g.outline]);
   const arm = bevelPlane(design.contours.arm, g.outline, g.centroid, T - 3);
   const dish = bellyDish(design.contours.belly, T - 3);
 
@@ -268,8 +269,7 @@ export function buildLayers(design, g) {
   const add = (z) => { if (z > 1e-6 && z < T - 1e-6) zs.add(Math.round(z * 1e4) / 1e4); };
   for (const r of removed) { add(r.z0); add(r.z1); }
   if (bind) add(T - bind.depth);
-  if (ledge) add(ledge);
-  for (const { e, back } of edges) for (let i = 0; i <= EDGE_STEPS; i++) { const v = (e.deepest * i) / EDGE_STEPS; add(back ? v : T - v); }
+  for (const { e, back } of edges) for (let i = 0, N = e.heel ? HEEL_STEPS : EDGE_STEPS; i <= N; i++) { const v = (e.deepest * i) / N; add(back ? v : T - v); }
   // (a drawn cross-section can run out nearly level at the edge: more slices just short of each depth it has there)
   for (const { e, back } of edges) if (e.cuts) { const ends = [...new Set(e.lines.map((k, i) => (k >= 0 && e.depths[i] > 0.5 ? Math.round(e.depths[i] * 10) / 10 : 0)))].filter(Boolean); for (const d of ends) for (const f of [0.004, 0.012, 0.025, 0.045, 0.07, 0.1]) add(back ? d * (1 - f) : T - d * (1 - f)); }
   // (a section blended in much shallower than the rest gets steps of its own, or its slope would show as terraces)
@@ -285,9 +285,9 @@ export function buildLayers(design, g) {
   const levels = [...zs].sort((a, b) => a - b);
 
   const insetCache = new Map();
-  const insetRegion = (d, low) => {
-    const k = Math.round(d * 1000) + (low ? 'b' : ''), from = low ? under : base;
-    if (!insetCache.has(k)) insetCache.set(k, d < 1e-4 ? from : offset(from, -d, 0.02));
+  const insetRegion = (d) => {
+    const k = Math.round(d * 1000);
+    if (!insetCache.has(k)) insetCache.set(k, d < 1e-4 ? base : offset(base, -d, 0.02));
     return insetCache.get(k);
   };
 
@@ -309,7 +309,7 @@ export function buildLayers(design, g) {
     }
     // the binding channel is a square ledge: above its floor the body is narrower by the channel's width
     if (bind && zm > T - bind.depth) inset = Math.max(inset, bind.width);
-    let region = insetRegion(inset, ledge && zm < ledge);
+    let region = insetRegion(inset);
     // bevel around the top edge: at this height the body is the shape partway from the outline to the inner line
     // (where the bevel is shallower than this height the shape lies outside the body, and the body is left whole)
     // (a section cut by itself is one more such surface: whichever is deeper at a place is what is left)

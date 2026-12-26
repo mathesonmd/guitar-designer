@@ -8,22 +8,11 @@ export const WASHERS = {
 };
 export const WASHERS_START = { on: false, type: 'stewmac', d: WASHERS.stewmac.d, depth: WASHERS.stewmac.depth, len: 0, spots: [{ x: 0, y: 0, extra: 0 }, { x: 0, y: 0, extra: 0 }, { x: 0, y: 0, extra: 0 }, { x: 0, y: 0, extra: 0 }] };
 
-// The contour of the neck heel: starting numbers only (basis: assumed). `drop` is its depth at the edge of the body,
-// `reach` how far its line starts from the end of the body, measured toward the bridge.
-export const HEEL_START = { drop: 12, roll: 0.6, reach: 58 };
+// The contour of the neck heel: starting numbers only (basis: assumed, set by eye against the owner's sketch and photos of
+// built guitars). `drop` is its depth at the body's edge and `cut` its curve seen from the side (model/profile.js). Its line
+// across the back passes `below` past the bottom of the lower cutaway and at least `reach` in from the end of the body. Each
+// end lies a fraction `up` of the way up the horn from the bottom of its cutaway, or `beside` past the neck where there is no
+// cutaway. The depth comes in over `taper` from each end. `lobe`: how far the end of the body rounds out under the neck.
+export const HEEL_START = { drop: 16, cut: [0.5, 0.05, 0.85, 0.5], below: 22, reach: 55, up: 0.45, beside: 45, taper: 38, lobe: 18 };
 // Which screw is which, in the order derive.js makes them.
 export const WASHER_PLACES = ['on the bass side toward the bridge', 'on the treble side toward the bridge', 'on the bass side toward the nut', 'on the treble side toward the nut'];
-// The shaped end of the heel, seen from the back (basis: assumed, set by eye against photos of built guitars). `wider`: how
-// much wider than the neck it is on each side, `past`: how far its end reaches past the middle of the screws nearest the nut,
-// `back`: how far it may stop short of the body's own end, `run`: how far along each cutaway from the neck it runs out into
-// the body's edge.
-export const HEEL_END_START = { wider: 4, past: 26, back: 3, run: 42 };
-// The shapes the neck heel can start from (basis: assumed, by eye from the same photos). For each: how wide and how deep the
-// carve is in the cutaways, how much of the cutaway's edge it covers, and at the middle of the heel how far its line starts
-// behind the front screws and how deep it goes there. `keep`: wood left under the pocket when the carve runs beneath it.
-export const HEEL_SHAPES = {
-  scoop: { width: 40, drop: 22, reach: 0.85 },
-  both: { width: 34, drop: 20, reach: 0.72, nose: 19, noseDrop: 9 },
-  deep: { width: 46, drop: 26, reach: 0.85, nose: 19, noseDrop: 9 },
-  keep: 6, noCutaway: 34,
-};

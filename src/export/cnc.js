@@ -52,7 +52,7 @@ export function buildCncVectors(design, g, { units = 'mm' } = {}) {
     };
     const line = (name, a, b) => paths.push({ layer: name, closed: false, verts: S([a, b].map((q) => ({ x: flip ? -q.x : q.x, y: q.y, bulge: 0 }))) });
 
-    poly(layer('BODY_OUTLINE', 'Body outline', T, 'cut right through, last', 1), g.blank);
+    poly(layer('BODY_OUTLINE', 'Body outline', T, 'cut right through, last', 1), g.outline);
     const guide = layer('GUIDE_CENTERLINE_AND_SCALE_LINE', 'Centerline and scale line', null, 'for lining up only: do not cut', 8);
     line(guide, { x: 0, y: g.bbox.y0 }, { x: 0, y: g.bbox.y1 });
     line(guide, { x: g.bbox.x0, y: 0 }, { x: g.bbox.x1, y: 0 });
@@ -66,15 +66,6 @@ export function buildCncVectors(design, g, { units = 'mm' } = {}) {
       const name = `TOP_BEVEL_SECTION_${i + 1}_AREA_UP_TO_${sized(e.deepest, units)}_DEEP_AT_THE_BODY_EDGE`;
       for (const p of e.area) poly(layer(name, `Bevel section, ${e.name}${e.twin ? ' (other side)' : ''}`, e.deepest, 'the part of the top this section covers, from its inner line out to the body outline, where it is that deep at its deepest; a guide for 3D work, not a pocket'), p);
     });
-    // the shaped end of the heel: the wood beside it is cut away from the back, down to the ledge
-    if (flip && g.wings.length) {
-      const name = `BACK_NECK_HEEL_END_${sized(g.ledge, units)}_DEEP`;
-      for (const p of g.wings) poly(layer(name, 'Neck heel end', g.ledge, 'the back of the body beside the rounded end of the heel, cut away to a flat ledge; run off the body’s edge, and cut it before the contour'), p);
-    }
-    if (!flip && g.lobe.length) {
-      const d = T - g.ledge, name = `TOP_NECK_HEEL_END_${sized(d, units)}_DEEP`;
-      for (const p of g.lobe) poly(layer(name, 'Neck heel end', d, 'the end of the heel that reaches past the front of the body under the neck, cut down level with the pocket; run off the body’s edge'), p);
-    }
     // the same from the back: the bevel around its edge, its sections, and the contour of the neck heel
     if (flip && g.backEdge) {
       const name = `BACK_EDGE_BEVEL_INNER_LINE_UP_TO_${sized(g.backEdge.deepest, units)}_DEEP_AT_THE_BODY_EDGE`;

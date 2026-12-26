@@ -12,12 +12,12 @@
 //            crease. Its inner line can be drawn (`line`): an open line whose two ends lie on the body's edge.
 // With the bevel around the top edge switched off every section is a cut of its own.
 //
-// A section with `side: 'back'` is cut into the back edge (backside.js); one with `heel` set is the contour where the neck
-// meets the body (heel.js).
+// A section with `side: 'back'` is cut into the back edge (backside.js).
 //
 // Nothing here makes a surface: a section becomes a stretch of numbers, or a line, and edgebevel.js builds it the same
 // way it builds the bevel all the way round, so both solids agree on it.
 import { segmentsOf } from '../core/path.js';
+import { rollAsCut } from './profile.js';
 import { cubicAt } from '../core/bezier.js';
 import { signedArea } from '../core/poly.js';
 import { ruler, cutAt, fitLine } from './bevelline.js';
@@ -35,7 +35,7 @@ export const makeSection = (id, name, a, b, patch = {}) => ({ id, name, on: true
 // The sections as saved, with anything missing filled in and anything unusable left out.
 export function cleanSections(raw) {
   const spot = (p) => p && Number.isFinite(p.x) && Number.isFinite(p.y), num = (v, d) => (Number.isFinite(v) && v >= 0 ? v : d), S = BEVEL_SECTION_START;
-  return (Array.isArray(raw) ? raw : []).filter((s) => s && spot(s.a) && spot(s.b)).map(({ cut, ...s }, i) => ({
+  return (Array.isArray(raw) ? raw : []).filter((s) => s && !s.heel && spot(s.a) && spot(s.b)).map(({ cut, ...s }, i) => ({
     ...makeSection(s.id || `bs${i}`, String(s.name || 'Bevel section'), s.a, s.b), ...s,
     width: num(s.width, S.width), drop: num(s.drop, S.drop), taper: num(s.taper, S.taper), roll: Math.min(1, num(s.roll, 0)), join: s.join === 'own' ? 'own' : 'blend', side: s.side === 'back' ? 'back' : 'top',
     line: s.line && Array.isArray(s.line.nodes) && s.line.nodes.length > 1 && s.line.nodes.every(spot) ? { nodes: s.line.nodes.map(({ cut, ...n }) => (goodCut(cut) ? { ...n, cut } : n)) } : null,
@@ -43,11 +43,6 @@ export function cleanSections(raw) {
   }));
 }
 
-// The heel's end as saved (heelend.js), or null when there is none that can be used.
-export function cleanHeelEnd(raw) {
-  const ns = raw && raw.line && raw.line.nodes, all = Array.isArray(ns) && ns.length > 1 && ns.every((n) => n && ['x', 'y', 'ix', 'iy', 'ox', 'oy'].every((k) => Number.isFinite(n[k])));
-  return all ? { on: raw.on !== false, depth: raw.depth > 0 ? raw.depth : 0, line: { nodes: ns } } : null;
-}
 const goodCut = (c) => Array.isArray(c) && c.length === 4 && c.every(Number.isFinite);
 
 // The sections as they are cut, each { id, sec, twin, a, b, line }: a mirrored body cuts one on both sides when asked to.
@@ -124,6 +119,13 @@ export function sectionLine(made) {
   for (let k = idx.length - 1; k > 0; k--) if (along(idx[k]) - along(idx[k - 1]) > 40) { const m = closest((along(idx[k]) + along(idx[k - 1])) / 2); if (!idx.includes(m)) idx.splice(k, 0, m); }
   const nodes = fitLine(inner, idx, false).map((q, k) => ({ ...q, k: outer[idx[k]].k === 'c' && k && k < idx.length - 1 ? 'c' : 's', ...(k === 0 || k === idx.length - 1 ? { seat: true, bd: 0, k: 'c' } : {}) }));
   return { nodes: signedArea(outer) > 0 ? nodes : turned(nodes) };
+}
+
+// What a point added to a section's line between two others takes from them.
+export function betweenPoints(sec, a, b, t) {
+  const mix = (x, y) => x + (y - x) * t, solid = [a, b].filter((n) => !n.seat), depthOf = (n) => (n && n.bd !== undefined && !n.seat ? n.bd : sec.drop), cutOf = (n) => (n && n.cut) || sec.cut || rollAsCut(sec.roll);
+  const own = solid.some((n) => n.cut) || sec.cut, d = solid.length === 2 ? mix(depthOf(a), depthOf(b)) : depthOf(solid[0]), ca = cutOf(a.seat ? b : a), cb = cutOf(b.seat ? a : b);
+  return { bd: Math.round(d * 100) / 100, ...(own ? { cut: ca.map((v, k) => mix(v, cb[k])) } : {}) };
 }
 
 // A section's end moved to the place on the body's edge nearest `q`. Returns the section, unchanged when that would

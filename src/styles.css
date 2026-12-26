@@ -20,7 +20,7 @@
   --ok:#2e8b57;
   /* the drawing */
   --body:#f6f1e8;         /* wood */
-  --wing:#e9e4db;         /* the body's front, showing past its back */
+  --green:#2c9a4b;--red:#d32f2f;--yellow:#e0a800; /* the neck heel's three lines, in the owner's own colors */
   --cut:rgba(255,255,255,.82);
   --cutback:rgba(168,98,34,.05);
   --hole:#fff;
@@ -201,7 +201,7 @@ svg.draw{display:block;width:100%;height:100%;cursor:default;touch-action:none;u
 .zoomctl button{width:34px;height:32px;border:0;background:transparent;font-size:17px;line-height:1;cursor:pointer;color:var(--muted)}
 .zoomctl button:hover{background:var(--well);color:var(--text)}
 .zoomctl button.z{font-size:12.5px;font-weight:500;width:auto;padding:0 11px}
-.hintline{position:absolute;left:16px;right:150px;bottom:14px;color:var(--muted);font-size:12px;pointer-events:none;display:flex;justify-content:space-between;gap:12px;white-space:nowrap;overflow:hidden}
+.hintline{position:absolute;left:9px;padding-left:7px;right:150px;bottom:14px;color:var(--muted);font-size:12px;pointer-events:none;display:flex;justify-content:space-between;gap:12px;white-space:nowrap;overflow:hidden}
 .hintline > span{background:rgba(255,255,255,.86);border-radius:6px;padding:2px 7px;margin-left:-7px}
 .hintline > span:first-child{overflow:hidden;text-overflow:ellipsis}
 .float{position:absolute;z-index:7;background:var(--paper);border:1px solid var(--edge);border-radius:10px;padding:5px;display:flex;gap:5px;align-items:center;box-shadow:0 6px 18px rgba(25,35,50,.14)}
@@ -362,9 +362,8 @@ svg.draw{display:block;width:100%;height:100%;cursor:default;touch-action:none;u
 .photocheck{display:block;width:100%;max-height:56vh;background:var(--anvil);border-radius:9px;touch-action:none}
 .photocheck text{font-family:inherit;font-weight:600}
 .hintline > span:empty{display:none}
+.keylines{list-style:none;margin:2px 0 8px;padding:0;display:grid;gap:4px;font-size:12.5px;line-height:1.35;color:var(--muted)}
+.keylines li{display:grid;grid-template-columns:18px 1fr;gap:7px;align-items:start}
+.keylines i{height:4px;border-radius:2px;margin-top:6px}
 .cutedit{display:grid;gap:7px;margin:4px 0 8px}
 .cutedit svg{width:100%;display:block;border:1px solid var(--edge);border-radius:9px;background:var(--paper);touch-action:none}
-.shapes{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:2px 0 6px}
-.shapes button{display:grid;gap:4px;justify-items:center;padding:7px 6px 8px;border:1px solid var(--edge);border-radius:9px;background:var(--paper);color:var(--text);cursor:pointer;font-size:12.5px;line-height:1.25;text-align:center}
-.shapes button:hover{border-color:var(--blue)}
-.shapes svg{width:100%;height:58px;display:block}

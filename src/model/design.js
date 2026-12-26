@@ -6,7 +6,8 @@ import { cleanRest } from './push.js';
 import { makePart, makePlate, makeChannel } from './controls.js';
 import { PART_TYPES, TYPE_FOR_KIND } from '../data/controls.js';
 import { NECK_PRESETS } from '../data/necks.js';
-import { cleanSections, cleanHeelEnd } from './bevelsections.js';
+import { cleanSections } from './bevelsections.js';
+import { cleanHeel, heelFromBefore } from './heel.js';
 import { WASHERS, WASHERS_START } from '../data/washers.js';
 import { BINDING_START, BELLY_BLEND_START, EDGE_BEVEL_START, PURFLING_START } from '../data/parts.js';
 import { NECK_PROFILES, NECK_SHAPE_START, HEADSTOCK_START, HEADSTOCK_OUTLINE_START, RIDGE_START } from '../data/neckprofiles.js';
@@ -270,7 +271,7 @@ export function defaultDesign() {
     name: 'Untitled guitar',
     units: 'in',
     outline: seatOnPocket(JSON.parse(JSON.stringify(STARTERS.doublecut.outline)), applyNeckPreset({}, 'fender22')),
-    body: { thickness, roundTop: IN / 8, roundTopOn: true, roundBack: IN / 8, roundBackOn: true, binding: { on: false, ...BINDING_START }, edgeBevel: { on: false, ...EDGE_BEVEL_START, roll: 0, purfling: false, purflingWidth: PURFLING_START.width, purflingDepth: PURFLING_START.depth }, backBevel: { on: false, ...EDGE_BEVEL_START, roll: 0, line: null }, bevelSections: [], wood: 'alder', customDensity: 500 , heelEnd: null},
+    body: { thickness, roundTop: IN / 8, roundTopOn: true, roundBack: IN / 8, roundBackOn: true, binding: { on: false, ...BINDING_START }, edgeBevel: { on: false, ...EDGE_BEVEL_START, roll: 0, purfling: false, purflingWidth: PURFLING_START.width, purflingDepth: PURFLING_START.depth }, backBevel: { on: false, ...EDGE_BEVEL_START, roll: 0, line: null }, bevelSections: [], wood: 'alder', customDensity: 500 , heel: null},
     neck: { ...applyNeckPreset({}, 'fender22'), back: makeNeckBack('standardThin'), head: makeHeadstock(), washers: JSON.parse(JSON.stringify(WASHERS_START)), truss: { ...TRUSS_START }, nut: { ...NUT_START } },
     strings: { count: 6, nutSpread: 1.375 * IN },
     compensation: { treble: 0.03 * IN, bass: 0.09 * IN },
@@ -321,7 +322,8 @@ export function normalizeDesign(raw) {
   out.body.edgeBevel = { ...d.body.edgeBevel, ...((raw.body || {}).edgeBevel || {}) };
   out.body.backBevel = { ...d.body.backBevel, ...((raw.body || {}).backBevel || {}) };
   out.body.bevelSections = cleanSections((raw.body || {}).bevelSections); // see model/bevelsections.js
-  out.body.heelEnd = cleanHeelEnd((raw.body || {}).heelEnd); // see model/heelend.js
+  out.body.heel = cleanHeel((raw.body || {}).heel); // see heel.js
+  delete out.body.heelEnd;
   out.neck = { ...d.neck, ...(raw.neck || {}) };
   out.neck.back = { ...d.neck.back, ...((raw.neck || {}).back || {}) };
   const rawHead = (raw.neck || {}).head;
@@ -382,5 +384,5 @@ export function normalizeDesign(raw) {
   // the pocket's sides follow the fretboard's edges; a design saved when the pocket was straight-sided has its
   // corners at the pocket a little off the new edges, so they are seated on them as it opens
   out.outline = seatOnPocket(out.outline, out.neck);
-  return out;
+  return heelFromBefore(out, raw.body || {});
 }

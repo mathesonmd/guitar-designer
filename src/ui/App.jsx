@@ -15,7 +15,7 @@ import { NECK_PRESETS, NECK_LABELS } from '../data/necks.js';
 import { PICKUPS } from '../data/pickups.js';
 import { BRIDGES } from '../data/bridges.js';
 import { WOODS, BEVEL_SECTION_START } from '../data/parts.js';
-import { WASHERS, HEEL_START, HEEL_END_START } from '../data/washers.js';
+import { WASHERS, HEEL_START } from '../data/washers.js';
 import { SOURCES, BASIS_LABEL } from '../data/sources.js';
 import { SETUP_START, SADDLE_HEIGHTS } from '../data/setup.js';
 import { NUT_THICKNESS_START, TUNER_START, NECK_PROFILES, NECK_PROFILE_BASIS } from '../data/neckprofiles.js';
@@ -32,7 +32,6 @@ import FitBar from './FitBar.jsx';
 import View3D from './View3D.jsx';
 import VoluteView from './VoluteView.jsx';
 import HeelView from './HeelView.jsx';
-import { partNodes } from './heelEdit.js';
 import SideView from './SideView.jsx';
 import { plateFromLines, joinLines } from '../model/controls.js';
 import TongueView from './TongueView.jsx';
@@ -59,7 +58,7 @@ function faceOf(sel, design) {
   if (cut) return cut.side === 'back' ? 'back' : 'front';
   if (sel.of === 'bevel') return sel.id === 'back' ? 'back' : 'front';
   if (sel.kind === 'bevel') return sel.id === 'belly' ? 'back' : 'front';
-  if (sel.kind === 'nscrew' || sel.kind === 'heel' || sel.of === 'heelend') return 'back';
+  if (sel.kind === 'nscrew' || sel.kind === 'heel' || sel.kind === 'heelrib' || sel.of === 'heel') return 'back';
   return ['pickup', 'plate', 'control'].includes(sel.of || sel.kind) ? 'front' : null;
 }
 
@@ -98,15 +97,15 @@ export default function App({ keep, setMode, onAlone }) {
   const apply = useCallback((n) => { ref.current = n; setDesign(n); }, []);
   const edit = useCallback((fn) => apply(fn(ref.current)), [apply]);
   const change = useCallback((fn) => { begin(); apply(fn(ref.current)); hist.current.open = null; bump((n) => n + 1); }, [begin, apply]);
-  // (a step back while shaping the heel in 3D stays in that view)
-  const stay = (s) => (s && s.kind === 'heel' ? s : null);
+  // (a step back while shaping the heel keeps its lines and handles on the screen)
+  const stay = (s) => (s && ['heel', 'heelrib'].includes(s.kind) ? s : s && s.of === 'heel' ? { kind: 'outline', of: 'heel' } : null);
   // undo and redo step through the design; the unit choice is a display setting and stays as it is
   const undo = useCallback(() => { const h = hist.current; if (!h.past.length) return; h.future.push(ref.current); apply({ ...h.past.pop(), units: ref.current.units }); setSel(stay); }, [apply]);
   const redo = useCallback(() => { const h = hist.current; if (!h.future.length) return; h.past.push(ref.current); apply({ ...h.future.pop(), units: ref.current.units }); setSel(stay); }, [apply]);
 
   useEffect(() => {
     const onKey = (e) => {
-      if (!(e.ctrlKey || e.metaKey) || e.target.tagName === 'INPUT') return;
+      if (!(e.ctrlKey || e.metaKey) || (e.target.tagName === 'INPUT' && !['checkbox', 'radio', 'range'].includes(e.target.type))) return; // (a switch just clicked still has the keyboard, and must not swallow it)
       if (e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); }
       else if (e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); }
     };
@@ -313,7 +312,7 @@ export default function App({ keep, setMode, onAlone }) {
   const lineView = !sel || !nh ? null : sel.kind === 'side' && nh.side ? 'side' : sel.kind === 'tongue' && nh.tongue && nh.tongue.line ? 'tongue' : null;
   const voluteView = !!sel && sel.kind === 'volute' && !!nh;
   const trussView = !!sel && sel.kind === 'truss' && !!g.neck && !!g.truss && g.truss.ready;
-  const heelView = !!sel && sel.kind === 'heel' && !!(partNodes(design, 'line') || partNodes(design, 'end'));
+  const heelView = !!sel && sel.kind === 'heel' && !!g.heel && !g.heel.why;
   const boardView = tab === 'design' && stage === 'neck' && part === 'board' && live && !lineView && !trussView && !voluteView && !heelView;
   return (
     <div className="app">
@@ -383,7 +382,7 @@ export default function App({ keep, setMode, onAlone }) {
               const xs = nodes.map((n) => n.x), ys = nodes.map((n) => n.y);
               const x0 = Math.min(...xs) - 12, x1 = Math.max(...xs) + 12, y0 = Math.min(...ys) - 12, y1 = Math.max(...ys) + 12;
               return (
-                <button key={key} className="starter" onClick={() => { change((d) => ({ ...d, outline: seatOnPocket(JSON.parse(JSON.stringify(s.outline)), d.neck), body: { ...d.body, bevelSections: [], heelEnd: null, edgeBevel: { ...d.body.edgeBevel, line: null }, backBevel: { ...d.body.backBevel, line: null } } })); setDialog(null); setSel({ kind: 'outline' }); setViewCmd({ type: 'fit', n: Date.now() }); }}>
+                <button key={key} className="starter" onClick={() => { change((d) => ({ ...d, outline: seatOnPocket(JSON.parse(JSON.stringify(s.outline)), d.neck), body: { ...d.body, bevelSections: [], heel: null, edgeBevel: { ...d.body.edgeBevel, line: null }, backBevel: { ...d.body.backBevel, line: null } } })); setDialog(null); setSel({ kind: 'outline' }); setViewCmd({ type: 'fit', n: Date.now() }); }}>
                   <svg viewBox={`${x0} ${-y1} ${x1 - x0} ${y1 - y0}`} aria-hidden="true"><g transform="scale(1,-1)"><path d={nodesToSvgPath(nodes, true)} fill="var(--anvil)" stroke="var(--bone)" strokeWidth="2" vectorEffect="non-scaling-stroke" /></g></svg>
                   <b>{s.label}</b><span>{s.note}</span>
                 </button>
@@ -452,7 +451,7 @@ function SourcesDialog({ design, onClose }) {
       <p>{key('assumed')} Until the guitar has a fretboard, the nut is {fmtWithUnit(NUT_THICKNESS_START, u)} thick, the Black Chapel Fretboard Designer’s own starting value. The neck stays level under it. Measure your nut.</p>
       <p>{key('assumed')} The headstock outlines and the starting pickguards are original shapes drawn for this app by eye, not copied from any maker. A bevel section starts {fmtWithUnit(BEVEL_SECTION_START.width, u)} wide and {fmtWithUnit(BEVEL_SECTION_START.drop, u)} deep, coming in over {fmtWithUnit(BEVEL_SECTION_START.taper, u)} at each end. The headstock’s angle, thickness and transition, the volute, the fullness of the neck’s back, the blend into the heel, the body’s contours, and the binding and purfling channels all begin at starting values with no published source. No truss rod size is built in, because rods differ by maker.</p>
       <p>The recesses for neck screw washers: {Object.values(WASHERS).map((w) => <React.Fragment key={w.label}>{key(w.basis)} {w.label}: {fmtWithUnit(w.d, u)} across, {fmtWithUnit(w.depth, u)} deep. {w.note} {w.source && src(w.source)} </React.Fragment>)}</p>
-      <p>{key('assumed')} The neck heel’s contour starts {fmtWithUnit(HEEL_START.drop, u)} deep at the edge and reaches about {fmtWithUnit(HEEL_START.reach, u)} in from the end of the body, shaped by eye. The other heel shapes, the rounded end ({fmtWithUnit(HEEL_END_START.wider, u)} wider than the neck on each side, reaching {fmtWithUnit(HEEL_END_START.past, u)} past the front screws) and the depths and cross-sections of their carves were set by eye from photos of built guitars, not measured. How far a screw may go into the neck is the pocket’s depth plus the heel’s height above the body.</p>
+      <p>{key('assumed')} The neck heel’s contour starts {fmtWithUnit(HEEL_START.drop, u)} deep at the edge and reaches at least {fmtWithUnit(HEEL_START.reach, u)} in from the end of the body, which rounds out {fmtWithUnit(HEEL_START.lobe, u)} under the neck. Its curve, its red line and where that line’s ends start were set by eye from a builder’s sketch and photos of built guitars, not measured. How far a screw may go into the neck is the pocket’s depth plus the heel’s height above the body.</p>
       <p>Guitar makers register many headstock outlines as trademarks. Fender and Telecaster are trademarks of their owner. This app is not connected with any of the makers it names.</p>
       <h4>Fretboard</h4>
       <p>{key('assumed')} The fretboard, its files and every starting value in it are the Black Chapel Fretboard Designer’s own: margins, slot width, inlay sizes, nut and thickness. Measure your fret wire, your binding and your inlays. {src('fretboardDesigner')}</p>

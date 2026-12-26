@@ -86,7 +86,7 @@ export default function View3D({ design, g, solid, back: fromBack = false }) {
     const st = three.current;
     if (!st || !solid) return;
     clear(st.body);
-    const m = buildBodyMesh(solid, g.outline, g.backOutline);
+    const m = buildBodyMesh(solid, g.outline);
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(m.positions, 3));
     geo.setAttribute('normal', new THREE.BufferAttribute(m.normals, 3));

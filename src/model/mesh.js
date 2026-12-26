@@ -8,9 +8,9 @@ import { EdgeIndex } from '../core/edgeindex.js';
 const ccw = (p) => (signedArea(p) < 0 ? p.slice().reverse() : p);
 const cw = (p) => (signedArea(p) > 0 ? p.slice().reverse() : p);
 
-export function buildBodyMesh(solid, outline, backOutline = outline) {
+export function buildBodyMesh(solid, outline) {
   const pos = [], nor = [];
-  const top = new EdgeIndex(outline, 12), under = backOutline === outline ? top : new EdgeIndex(backOutline, 12), edgeOf = (dir) => (dir > 0 ? top : under); // the edge each roundover follows
+  const idx = new EdgeIndex(outline, 12);
   const { layers, arm, dish, T } = solid;
   const push = (x, y, z, nx, ny, nz) => { pos.push(x, y, z); nor.push(nx, ny, nz); };
 
@@ -44,7 +44,7 @@ export function buildBodyMesh(solid, outline, backOutline = outline) {
             A0 = A1 = dish.normal(a.x, a.y); B0 = B1 = dish.normal(b.x, b.y); done = true;
           } else if (tag.edges && (on = tag.edges.map((e) => [edgeNormal(a, e, 'low'), edgeNormal(b, e, 'low'), edgeNormal(a, e, 'high'), edgeNormal(b, e, 'high')]).find((v) => v.every(Boolean)))) {
             [A0, B0, A1, B1] = on; done = true;
-          } else if (tag.round && Math.abs(edgeOf(tag.round.dir).nearest(mid.x, mid.y).d - tag.round.inset) < 0.06) {
+          } else if (tag.round && Math.abs(idx.nearest(mid.x, mid.y).d - tag.round.inset) < 0.06) {
             const r = tag.round;
             const c0 = Math.cos(r.th0), s0 = Math.sin(r.th0) * r.dir, c1 = Math.cos(r.th1), s1 = Math.sin(r.th1) * r.dir;
             A0 = [na.x * c0, na.y * c0, s0]; B0 = [nb.x * c0, nb.y * c0, s0];
@@ -111,7 +111,7 @@ export function buildBodyMesh(solid, outline, backOutline = outline) {
     if (dir > 0 && ntag.arm && arm.depth(p.x, p.y) > ntag.arm.dz - ON) return arm.normal(p.x, p.y);
     if (dir < 0 && ntag.dish && dish.depth(p.x, p.y) > ntag.dish.z - ON) return dish.normal(p.x, p.y);
     if (ntag.round && ntag.round.dir === dir) {
-      const q = edgeOf(dir).nearest(p.x, p.y);
+      const q = idx.nearest(p.x, p.y);
       if (q.d < ntag.round.inset + 0.08 && q.d > 1e-6) {
         const th = dir > 0 ? ntag.round.th0 : ntag.round.th1;
         const c = Math.cos(th), s = Math.sin(th) * dir;

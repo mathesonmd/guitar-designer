@@ -10,7 +10,7 @@ import { derive } from '../src/model/derive.js';
 import { buildLayers } from '../src/model/solid.js';
 import { buildBodyMesh, meshVolume } from '../src/model/mesh.js';
 import { makeSection, cutaways } from '../src/model/bevelsections.js';
-import { heelStart, heelOf } from '../src/model/heel.js';
+import { newHeel } from '../src/model/heel.js';
 import { outlinesOf } from '../src/model/shaping.js';
 import { WASHERS } from '../src/data/washers.js';
 import { SOURCES } from '../src/data/sources.js';
@@ -24,7 +24,7 @@ import { runChecks } from '../src/model/checks.js';
 let oc;
 before(async () => { oc = await start(); rc.setOC(oc); });
 const body = (key, patch = {}) => { const d = defaultDesign(); d.outline = seatOnPocket(JSON.parse(JSON.stringify(STARTERS[key].outline)), d.neck); d.pickups = []; d.cavities = []; d.controls = []; d.bridge = makeBridge('none'); d.body = { ...d.body, ...patch }; return d; };
-const withHeel = (key, patch = {}) => { const d = body(key), g = derive(d); d.body.bevelSections = [{ ...heelStart(expandOutline(d.outline), g.neckHalf, g.heelY), ...patch }]; d.neck.washers.on = true; return d; };
+const withHeel = (key, patch = {}) => { const d = body(key); d.body.heel = { ...newHeel(), drop: 12, ...patch }; d.neck.washers.on = true; return d; };
 const agree = (d, least = 1) => { const g = derive(d, { tol: 0.005 }), s = buildLayers(d, g), cad = buildBodySolid(rc, oc, d, g, { expectVolume: s.volume }); assert.equal(cad.valid, true); const off = Math.abs(cad.volume / s.volume - 1) * 100; assert.ok(off < 0.1, `${off.toFixed(4)}% apart`); return { g, s, cad }; };
 
 test('a bevel on the back takes exactly what the same bevel takes off the top, from the other face', () => {
@@ -60,7 +60,7 @@ for (const key of Object.keys(STARTERS)) test(`CAD against slices: ${key}, its h
   const { g } = agree(withHeel(key)), e = g.backParts[0]; assert.ok(e.heel && !e.lost && !e.crosses && e.deepest === 12);
 });
 test('CAD against slices: bevels on both edges with sections on both, a heel and the washers', () => {
-  const d = withHeel('doublecut', { roll: 0.8, drop: 14 }), g = derive(d), c = cutaways(expandOutline(d.outline), g.neckHalf(g.heelY + 38), g.heelY);
+  const d = withHeel('doublecut', { drop: 14 }), g = derive(d), c = cutaways(expandOutline(d.outline), g.neckHalf(g.heelY + 38), g.heelY);
   d.body.edgeBevel = { ...d.body.edgeBevel, on: true, width: 14, drop: 6, roll: 0.3 }; d.body.backBevel = { ...d.body.backBevel, on: true, width: 12, drop: 5, roll: 0.3 };
   d.body.bevelSections.push(makeSection('t', 'Treble cutaway', c.treble.a, c.treble.b, { join: 'own', side: 'top', drop: 12 }), makeSection('u', 'Bass cutaway, back', c.bass.a, c.bass.b, { side: 'back', drop: 11 }));
   const { g: r } = agree(d); assert.equal(r.backEdge.views.length, 1); assert.equal(r.bevelParts.length, 1); assert.equal(r.backParts.length, 1);
@@ -101,5 +101,4 @@ test('the checks name a heel cut too deep, a screw too long and a washer off the
 
 test('every washer has a basis, and a published one its source', () => {
   for (const w of Object.values(WASHERS)) assert.ok(w.basis === 'assumed' || (w.basis === 'published' && SOURCES[w.source]), w.label);
-  assert.equal(heelOf(withHeel('doublecut')).side, 'back');
 });

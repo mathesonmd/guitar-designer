@@ -25,7 +25,7 @@ from what this app produces, so these rules carry more weight than speed.
 
 ## Before saying a change is done
 
-    npm test                  # 297 geometry and export tests (many of them build a CAD solid)
+    npm test                  # 301 geometry and export tests (many of them build a CAD solid)
     npm run build
     node test/interact.mjs    # 62 click-through steps in headless Chromium
     node test/viewer.mjs      # 25 checks of the claude.ai artifact build
@@ -250,13 +250,16 @@ confirmed. If the `gmsh` Python package is installed it also opens the STEP file
   to curve the area where the heel of the neck meets the body. Most custom guitars shape this and add holes for screws and inset
   countersunk washers that may be at different heights to account for the contour and make a smooth transition. This makes reaching the
   highest frets more comfortable." The back runs through the top's own code (`backside.js`): fix a bevel once, in `edgebevel.js` or
-  `bevelsections.js`, never in a copy. The heel is a back section with a drawn line (`heel.js`); washers in `data/washers.js`. README has each.
+  `bevelsections.js`, never in a copy. The heel is `heel.js`; washers in `data/washers.js`. README has each.
 - Heel shapes (26 December 2026), with six photos of built guitars: "this is a good start on the back, but we need more organic shaping
-  options, kind of like the volute, and we need to be able to see a back view, uncluttered with the pickups and pickguard, etc. There are
-  so many variations, we need a clever way to do this. In a full CAD program this is a complex shaping relying on multiple lines
-  drawn along intersecting planes and then joined together in a solid." Built as three kinds of line (README "Heel shapes"), five starting
-  shapes and a back side of the drawing. After any change, build every shape on all four starting bodies (`test/heelsolid.test.mjs`) and a
-  few dozen randomly dragged ones, and look at the "Along the neck" view beside his photos.
+  options, kind of like the volute, and we need to be able to see a back view, uncluttered with the pickups and pickguard, etc. ... In a full
+  CAD program this is a complex shaping relying on multiple lines drawn along intersecting planes and then joined together in a solid."
+- His answer to the first version of that, the same day, with a sketch: "Trying this heel editing and it goes from bad to really bad pretty
+  quick. So what I meant by lines making the contour is you would draw one line (green) where the contour starts, which should default to the
+  outside guitar profile and remain locked there. The second line would be where it finishes tapering into the back of the body (red) and
+  the yellow lines would describe the curvature when seen from the side." Built as exactly those three lines (README "Neck heel contour").
+  Never give green points of its own, or the back an outline of its own: that is what fell apart. A line stops, it never tangles. After any
+  change, drag it hard on all four bodies (`test/heelshape.test.mjs`), build them (`test/heelsolid.test.mjs`), and look at the 3D view.
 - Look at the neck before sending him any change: the "Back of headstock" view in the app, and a shaded
   rendering of the saved STL itself (he judges the STL in a shiny viewer, where seams show that the app's
   picture hides). The first headstock was sent checked by numbers only.
@@ -371,8 +374,10 @@ that line up or settle on a grid, and sides made straight, level or upright.
 **Also built, 26 December 2026 (third round):** the bevel and its sections on the back edge; a contoured neck heel; neck screws with
 countersunk washers, each recessed to its own depth below the contour.
 
-**Also built, 26 December 2026 (fourth round):** a back side of the drawing; heel shapes from lines, cross-sections and a rounded end,
-shaped by hand in 3D.
+**Also built, 26 December 2026 (fourth round):** a back side of the drawing; heel shapes (replaced in the fifth round).
+
+**Also built, 26 December 2026 (fifth round):** the neck heel rebuilt around his three lines: green on the outline, red across the back,
+yellow from the side; the body's end rounding out under the neck as part of its outline.
 
 **Not built:** neck screws tilted to the heel's slope, a contoured heel on the neck itself, a purfling channel on the back, rounding a corner to a radius, tracing anything but the body from a photo, correcting a lens's bending; drafting curves in the 3D volute view and the truss rod view, a side view drawn over a U ridge; the Neck Angle Calculator's own page
 and templates, other numbers of strings on a guitar, side dots on the guitar's drawing, the fretboard's radius in the 3D picture, a carved top's
@@ -403,12 +408,9 @@ the saddle heights; LuthierXpert itself was never run (its website was read); th
 cloud session, not by the owner), but no toolpath or G-code has been made from one.
 
 **Waiting on the owner:**
-- Heel shapes (26 December 2026): whether the five starting shapes cover the heels he builds and which is missing; whether the 3D handles
-  give him the control he wants; whether the thin wing beside the rounded end should stay (it is as thick as the pocket is deep); the
-  layer names `BACK_NECK_HEEL_END_..._DEEP` and `TOP_NECK_HEEL_END_..._DEEP`, and `BODY_OUTLINE` now holding the lobe too.
-- The back and the heel (26 December 2026): whether the starting heel looks like the ones he builds (12 mm deep, 60% rolled and
-  58 mm long to start, all assumed); which washers he uses (StewMac's 5/8 in recess to start) and his screw lengths; whether flat
-  recesses suit him or he tilts them to the contour; whether the new layer names on the back file suit him.
+- The neck heel (26 December 2026, fifth round): whether the three lines work as he pictured; whether three places for the yellow curve
+  are enough; the starting numbers (16 mm deep, 18 mm lobe, set by eye from his sketch and photos); which washers he uses (StewMac's
+  5/8 in recess to start) and his screw lengths; whether flat recesses suit him or he tilts them; the layer names on the back file.
 - Bevel sections (26 December 2026): whether blended and separate cuts cover his cutaways; his usual width and depth there (26 mm,
   14 mm and 30 mm run-in to start, assumed); whether the guide layer suits him.
 - Snapping (26 December 2026): whether lining up should be on to start, and the grid off; the spacing he reaches for.

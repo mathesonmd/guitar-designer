@@ -102,7 +102,7 @@ export default function Panels({ step, tab, go, onSaveCnc, design, g, sel, setSe
   const ridged = hd.voluteStyle === 'ridge', drawn = !ridged && !!(hd.side && hd.side.on), outlined = !!(hd.voluteStyle === 'tongue' && hd.tongueLine && hd.tongueLine.on);
   const setHead = (patch) => change((d) => ({ ...d, neck: { ...d.neck, head: { ...d.neck.head, ...patch } } }));
   const mine = (text) => <Basis kind="assumed" text={text} />;
-  const weight = solid ? <p className="note">Estimated body weight: <b className="mono">{(solid.mass * 2.20462).toFixed(2)} lb ({solid.mass.toFixed(2)} kg)</b></p> : null;
+  const weight = <p className="note">Estimated body weight: {solid ? <b className="mono">{(solid.mass * 2.20462).toFixed(2)} lb ({solid.mass.toFixed(2)} kg)</b> : 'working it out'}</p>; // (the line stays while it is worked out, or the panel would jump under the pointer)
   const neckRow = (key) => {
     const label = (NECK_FIELDS.find(([k]) => k === key) || [])[1];
     return (

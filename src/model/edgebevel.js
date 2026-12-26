@@ -31,8 +31,8 @@ import { sectionsOf, placeStretches, closedLine } from './bevelsections.js';
 
 export const ROLL_SECTIONS = 8;
 const CUT_SECTIONS = 14; // the same for a bevel whose cross-section is drawn (profile.js)
-// The deepest a bevel can go: 3 mm short of right through, or as far as a ledge in the wood leaves room (heelend.js).
-export const mostDeep = (design) => Math.min(design.body.thickness - 3, design.body.hold || Infinity);
+// The deepest a bevel can go: 3 mm short of right through.
+export const mostDeep = (design) => design.body.thickness - 3;
 const FINE_STEPS = 48;
 // A bevel rolled 100% leaves the top at this fraction of the flat bevel's slope, not dead level. Dead level,
 // the bevel would only touch the top along its inner line, and the CAD engine cannot cut along a touching line.
@@ -147,7 +147,11 @@ function cutsFor(eb, r) {
 }
 // Where it runs when its inner line has been drawn. Null when that line folds back on itself.
 function fromLine(design, eb, outline, tol, sections) {
-  const most = mostDeep(design), r = pairLine(expandOutline(design.outline), eb.line, outline);
+  const most = mostDeep(design);
+  if (eb.line.outer) { // the neck heel, which pairs its two lines itself (heel.js)
+    const h = eb.line, askedDepth = h.depth.map((d) => Math.min(d, most)); return { outer: h.outer, normals: null, inner: h.inner, widths: h.widths, asked: h.widths, askedDepth, depths: askedDepth.map((d, i) => Math.min(d, STEEPEST * h.widths[i])), placed: null, line: h.spot.map((k) => (k ? 1 : -1)), cuts: h.cuts };
+  }
+  const r = pairLine(expandOutline(design.outline), eb.line, outline);
   if (!r) return null;
   const askedDepth = r.spread((n) => Math.max(0, Math.min(n.bd !== undefined ? n.bd : eb.drop, most))).map((v) => Math.max(0, v));
   if (!sections.length) return { outer: r.outer, normals: null, inner: r.inner, widths: r.widths, asked: r.widths, askedDepth, depths: askedDepth.map((d, i) => Math.min(d, STEEPEST * r.widths[i])), placed: null, line: r.line, cuts: cutsFor(eb, r) };
@@ -180,14 +184,16 @@ export function buildEdgeBevel(design, outline, tol = 0.02) {
 // The sections that are cuts of their own, each built as a bevel that is nothing outside its own stretch of edge. A
 // mirrored section comes as two, `twin` marking the second.
 export function buildBevelParts(design, outline, tol = 0.02) {
-  const most = mostDeep(design);
-  return sectionsOf(design).own.map((st) => {
+  const most = mostDeep(design), carve = design.body.carve;
+  const parts = sectionsOf(design).own.map((st) => {
     const { sec } = st, drop = Math.max(0, Math.min(sec.drop, most)), line = st.line ? closedLine(expandOutline(design.outline), st.line) : null;
     const byLine = line ? make(design, { width: 0, drop, roll: sec.roll, ...(sec.cut ? { cut: sec.cut } : {}), line, apart: true }, [], outline, tol) : null, good = byLine && !byLine.lost;
     const made = good ? byLine : make(design, { width: 0, drop: 0, roll: sec.roll, line: null, apart: true }, [st], outline, tol);
     if (good) made.views = [viewOf(made, { id: st.id, twin: st.twin }, made.outer.map((_, i) => made.widths[i] > 0))];
-    return { ...made, id: st.id, twin: st.twin, name: sec.name, heel: !!sec.heel, drop: sec.drop, lost: !!st.line && !good };
+    return { ...made, id: st.id, twin: st.twin, name: sec.name, drop: sec.drop, lost: !!st.line && !good };
   });
+  if (carve) { const made = make(design, { width: 0, drop: Math.max(...carve.depth), roll: 0, line: carve, apart: true }, [], outline, tol); parts.push({ ...made, views: [viewOf(made, { id: 'heel', twin: false }, made.widths.map((w) => w > 0))], id: 'heel', twin: false, name: 'Neck heel', heel: true, drop: Math.max(...carve.depth) }); }
+  return parts;
 }
 // A section as it lies on the drawing: the stretch of edge it covers, its inner line there, its ends, and its middle.
 function viewOf(made, who, on) {
@@ -204,13 +210,13 @@ function viewOf(made, who, on) {
 const KEPT = new Map(), KEEP = 60;
 function make(design, eb, sections, outline, tol) {
   const sum = outline.reduce((v, p, i) => v + p.x * (1 + (i % 7)) + p.y * (1 + (i % 11)), 0);
-  const key = JSON.stringify([design.outline, design.body.thickness, design.body.hold, eb, sections, tol, outline.length, sum]), had = KEPT.get(key), made = had || surface(design, eb, sections, outline, tol);
+  const key = JSON.stringify([design.outline, design.body.thickness, eb, sections, tol, outline.length, sum]), had = KEPT.get(key), made = had || surface(design, eb, sections, outline, tol);
   KEPT.delete(key); KEPT.set(key, made); if (KEPT.size > KEEP) KEPT.delete(KEPT.keys().next().value);
   return { ...made };
 }
 // The surface itself: see the top of this file.
 function surface(design, eb, sections, outline, tol) {
-  const T = design.body.thickness, limit = design.body.hold ? design.body.hold + 0.2 : Infinity; // (past the edge it stays clear of the ledge too)
+  const T = design.body.thickness;
   // drawn as a line of its own (bevelline.js), or set by widths
   const drawn = eb.line ? fromLine(design, eb, outline, tol, sections) : null, lost = !!eb.line && !drawn;
   const { outer, normals, inner: line, widths, depths, asked, askedDepth, placed } = drawn || fromWidths(design, eb, outline, tol, sections), n = outer.length, cuts = drawn && drawn.cuts;
@@ -218,13 +224,21 @@ function surface(design, eb, sections, outline, tol) {
 
   // The last section, outside the body. Beside an inside corner of the outline, points of a drawn line can sit so close
   // together that this section would fold over itself: there it lies nearer the body.
-  const past = outer.map(() => PAST_EDGE);
+  const past = outer.map((_, i) => (eb.line && eb.line.outer && widths[i] > 0 ? Math.max(1.2, Math.min(PAST_EDGE, widths[i] * 0.1)) : PAST_EDGE)); // (the heel's is as far out as it is wide, near enough: its edge then falls at the same place along every pair)
   if (drawn || placed) for (let pass = 0; pass < 12; pass++) {
     const trial = insetNodes(outer, past.map((v) => -v)); let fixed = false;
     for (let i = 0; i < n; i++) { const j = (i + 1) % n, ox = outer[j].x - outer[i].x, oy = outer[j].y - outer[i].y; if (ox * (trial[j].x - trial[i].x) + oy * (trial[j].y - trial[i].y) < 0.4 * (ox * ox + oy * oy) && Math.max(past[i], past[j]) > 0.8) { past[i] = Math.max(0.6, past[i] * 0.75); past[j] = Math.max(0.6, past[j] * 0.75); fixed = true; } }
     if (!fixed) break;
   }
   const beyond = insetNodes(outer, past.map((v) => -v));
+  // How far out along each pair the body's edge comes, 0 to 1. The heel's pairs can run almost along the edge (the wall
+  // beside the neck), and meet it well before their own outer point: there the full depth is reached where they meet it.
+  const reach = widths.map((w, i) => (w > 0 ? w / (w + past[i]) : 1)); if (eb.line && eb.line.outer) {
+    const rim = segmentsOf(outer, true).flatMap((s) => Array.from({ length: 12 }, (_, k) => cubicAt(s.p0, s.p1, s.p2, s.p3, k / 12))), m = rim.length;
+    widths.forEach((w, i) => { if (!(w > 1)) return; const a = line[i], b = beyond[i], dx = b.x - a.x, dy = b.y - a.y; let best = Infinity;
+      for (let k = 0; k < m; k++) { const p = rim[k], q = rim[(k + 1) % m], ex = q.x - p.x, ey = q.y - p.y, det = dx * ey - dy * ex; if (Math.abs(det) < 1e-9) continue; const f = ((p.x - a.x) * ey - (p.y - a.y) * ex) / det, t = ((p.x - a.x) * dy - (p.y - a.y) * dx) / det; if (f > 0.1 && f < best && t >= -1e-9 && t <= 1 + 1e-9) best = f; }
+      if (best < 1) reach[i] = Math.max(0.4, best); });
+  }
   // A section by itself is nothing along most of the body. There its inner line steps a millimeter outside the edge, so
   // the cut stays clear of the body instead of touching it all the way round, which the CAD engine cannot be trusted with.
   const none = widths.map((w) => !(w > 1e-6)), inner = eb.apart ? line.map((p, i) => {
@@ -240,8 +254,8 @@ function surface(design, eb, sections, outline, tol) {
   const heightAt = (i, lam) => {
     const w = widths[i];
     if (!(w > 1e-6) || !(depths[i] > 1e-9)) return T; // no bevel here: the surface stays at the top
-    const u = (lam * (w + past[i])) / w, d = depths[i] * (cuts ? cutShape(u, cuts[i]) : bevelShape(u, rolls[i]));
-    return T - (u > 1 ? Math.max(depths[i], Math.min(limit, d)) : d);
+    const u = lam / reach[i], d = depths[i] * (cuts ? cutShape(u, cuts[i]) : bevelShape(u, rolls[i]));
+    return T - (u > 1 ? Math.min(Math.max(depths[i], d), eb.line && eb.line.outer ? depths[i] * 1.05 : Infinity) : d); // (the heel never goes much deeper than asked)
   };
   const height = lams.map((lam) => outer.map((_, i) => heightAt(i, lam))); // height[k][i]
   const fineHeight = fineLams.map((lam) => outer.map((_, i) => heightAt(i, lam)));

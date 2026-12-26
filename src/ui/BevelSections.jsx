@@ -11,7 +11,7 @@ const NAMES = { treble: 'Treble cutaway', bass: 'Bass cutaway' };
 const nextId = (list) => { let k = 1; while (list.some((s) => s.id === `bs${k}`)) k++; return `bs${k}`; };
 
 export default function BevelSections({ design, g, sel, setSel, change }) {
-  const u = design.units, all = design.body.bevelSections || [], list = all.filter((s) => !s.heel), half = design.outline.symmetric;
+  const u = design.units, all = design.body.bevelSections || [], list = all, half = design.outline.symmetric;
   const mainOf = (s) => (s.side === 'back' ? design.body.backBevel : design.body.edgeBevel).on;
   const setAll = (fn) => change((d) => ({ ...d, body: { ...d.body, bevelSections: fn(d.body.bevelSections || []) } }));
   const setOne = (id, patch) => setAll((all) => all.map((s) => (s.id === id ? { ...s, ...patch } : s)));

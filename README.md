@@ -8,7 +8,7 @@ for cutting pockets and holes on a CNC router, and a 3D model of the body (STEP 
 
     npm install
     npm run build          # writes dist/index.html and dist/artifact.html
-    npm test               # 297 geometry and export tests (Node, no browser)
+    npm test               # 301 geometry and export tests (Node, no browser)
     npm run test:browser   # builds, then clicks through the page in headless Chromium
     python3 tools/check_exports.py   # re-reads the files the click-through saved, with its own parsers
 
@@ -190,24 +190,23 @@ Body contours, the same in both solids:
   it is `g.backEdge` and `g.backParts`. `g.backAt(x, y)` is how much wood is gone from the back at a place (bevels, heel, belly cut).
   On the drawing it shows on the back only. Guide layers in the back
   vector file: `BACK_EDGE_BEVEL_INNER_LINE_UP_TO_<depth>`, `BACK_BEVEL_SECTION_<n>_AREA_UP_TO_<depth>_DEEP_AT_THE_BODY_EDGE`.
-- **Neck heel contour** (`src/model/heel.js`, `src/ui/HeelPanel.jsx`; asked for the same day). A back section marked `heel: true`,
-  always a cut of its own with a drawn line. Guide layer `BACK_NECK_HEEL_CONTOUR_AREA_UP_TO_<depth>`. It shapes the body only: the
-  neck keeps its square heel in the pocket.
-- **Heel shapes** (26 December 2026, after his six photos: "we need more organic shaping options, kind of like the volute ... multiple
-  lines drawn along intersecting planes and then joined together in a solid"). Three kinds of line, joined as one skin:
-  1. the inner line, where the carve leaves the flat of the back (above), with a depth at each point (`bd`);
-  2. a cross-section at each point (`cut`, `src/model/profile.js`): a Bezier curve from the line to the body's edge, two handles,
-     held so that the cut only gets deeper on the way out. `edgebevel.js` blends one into the next. An older roll is exactly one of
-     these curves. `src/ui/CutEditor.jsx` draws one in the panel, for the picked point or for all;
-  3. the rounded end of the heel (`body.heelEnd`, `src/model/heelend.js`). The body then has two outlines: the front's down to a
-     ledge, and the back's (`g.backOutline`) from there to the back face. The ledge (`g.ledge`) is 0.25 mm past the pocket's floor
-     unless a shallower depth is typed, because a cut that only touches the floor is what the CAD engine gets wrong. `g.wings` is what is
-     cut away from the back beside the lobe, `g.lobe` what it reaches past the front, `g.blank` both outlines together.
-  `src/model/heelshapes.js` draws five starting shapes for the body on screen, from its own cutaways and screws, made shallower
-  until there is wood under the pocket and washers; two need a treble cutaway. Their sizes were set by eye from the photos (assumed).
-  `src/ui/HeelView.jsx` shows all the lines on the wood with handles (`heelpatch.js` is the quick surface while dragging).
-  In the vector files `BODY_OUTLINE` is the blank, with pockets `BACK_NECK_HEEL_END_<depth>_DEEP` and `TOP_NECK_HEEL_END_<depth>_DEEP`; the
-  templates cut the blank and engrave the rest. If the lobe's line is too tight for the CAD roundover its edge is left square and the save says so.
+- **Neck heel contour** (`src/model/heel.js`, `body.heel`; rebuilt 26 December 2026 around the owner's sketch, after the first version
+  "goes from bad to really bad pretty quick"). Three lines:
+  1. **green** is the body's own outline between two places on it. It is not stored: `ends` holds only how far along the edge each place
+     is from the neck, so it cannot come away from the outline;
+  2. **red** (`line`) is where the carve runs out on the flat of the back. Until it is first changed it is worked out for the body on
+     screen. A change that would tangle it, or take it off the wood, stops at the last place that can be cut (`setRed`). If the outline
+     is moved onto it, it is held clear and goes back when there is room;
+  3. **yellow** is the curve from red to green seen from the side (`cut`, `src/model/profile.js`) and its depth at green (`drop`), one for the
+     whole heel or one each for the treble cutaway, the middle and the bass cutaway (`at`).
+  Green and red are joined pair by pair. `matched` picks the pairs so that no two joining lines cross and none leaves the wood, then
+  `edgebevel.js` builds the surface from them, as for every bevel, for both solids. The curve reaches its full depth where a pair
+  meets the edge (`reach`); between pairs, beside the neck, the depth at the edge can be a few millimeters less than typed.
+  The end of the body under the neck can round out into a lobe (`setLobe`). The lobe is part of the outline, points and all, so there is one
+  outline everywhere: no second one for the back, and no ledge. The panel is `src/ui/HeelPanel.jsx`, the side view `src/ui/HeelSide.jsx`, and the
+  3D view `src/ui/HeelView.jsx` (`heelpatch.js` is its quick surface while something is dragged).
+  A design from the first version opens with its rounded end turned into a lobe of the outline and its carve started afresh.
+  Guide layer `BACK_NECK_HEEL_CONTOUR_AREA_UP_TO_<depth>`. It shapes the body only: the neck keeps its square heel in the pocket.
 - **The drawing's back** (`Canvas2D.jsx`, `back`). Front / Back at the top left. The back is mirrored, as with the guitar turned over, and
   shows only what is on it. Picking a line turns the drawing to that line's side, the bridge, pickups and controls
   stages turn it to the front, and the 3D view opens on the same side.

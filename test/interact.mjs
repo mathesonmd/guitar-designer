@@ -39,7 +39,7 @@ async function step(name, fn) {
 }
 const settle = (ms = 900) => page.waitForTimeout(ms);
 // (the wait runs in the page, so that on a busy machine it starts only once the change itself has been worked out)
-const state = async () => { await page.evaluate(() => new Promise((r) => setTimeout(r, 800))); return page.evaluate(() => JSON.parse(localStorage.getItem('bcs.gd.design'))); };
+const state = async () => { await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 800))))); return page.evaluate(() => JSON.parse(localStorage.getItem('bcs.gd.design'))); };
 const view = () => page.evaluate(() => {
   const svg = document.querySelector('.stage svg.draw');
   const m = svg.querySelector('g').getAttribute('transform').match(/translate\(([-\d.e]+) ([-\d.e]+)\) scale\(([-\d.e]+)/);
@@ -1683,12 +1683,22 @@ await step('the back edge: a bevel of its own with its own line, and a section o
   await page.keyboard.press('Escape'); await tab('Drawing');
 });
 
-await step('the neck heel: carved into the back, its line reshaped, and the screws’ washers at their own heights', async () => {
-  await tab('Drawing'); await openSec('body'); const heel = async () => (await state()).body.bevelSections.find((s) => s.heel);
-  await page.click('[data-k="heel-slant"]'); await settle(400); assert(await heel(), 'a shape is picked'); await setField('#heel-d', '10 mm'); near((await heel()).drop, 10, 1e-6, 'its depth');
-  if (!(await page.locator('.stage [data-k="node"]').count())) await page.click('[data-k="heel-reshape"]'); await settle(300);
-  let h = await heel(); const i = 1, was = { ...h.line.nodes[i] }; await page.screenshot({ path: path.join(out, 'heel-line.png') });
-  await dragWorld(was, { x: was.x + 4, y: was.y - 7 }, { alt: true }); h = await heel(); near(h.line.nodes[i].y, was.y - 7, 0.6, 'a point of the heel’s line was dragged');
+const greenOnEdge = async () => page.evaluate(() => { // how far the green line strays from the body's own outline, on the screen
+  const at = (p) => { const m = p.getScreenCTM(), L = p.getTotalLength(), n = Math.ceil(L); return Array.from({ length: n + 1 }, (_, i) => p.getPointAtLength((L * i) / n).matrixTransform(m)); };
+  const g = at(document.querySelector('.stage [data-k="heel3"] path[data-k="green"]')), all = [...document.querySelectorAll('.stage svg.draw path')].filter((p) => !p.closest('[data-k="heel3"]')).map(at).filter((o) => o.length > 200);
+  return Math.min(...all.map((o) => Math.max(...g.filter((_, i) => i % 9 === 0).map((p) => Math.min(...o.map((q) => Math.hypot(p.x - q.x, p.y - q.y)))))));
+});
+await step('the neck heel: green stays on the body’s edge, red is dragged and never tangles, and the screws’ washers sit at their own heights', async () => {
+  await tab('Drawing'); await openSec('body'); const heel = async () => (await state()).body.heel, sw = page.locator('[data-grp="cont-heel"] input[type="checkbox"]').first();
+  await sw.check(); await settle(500); let h = await heel(); assert(h.on && !h.line && (await view()).way === -1, 'switched on, and seen from the back'); await setField('#heel-d', '14 mm'); near((await heel()).drop, 14, 1e-6, 'its depth');
+  assert((await greenOnEdge()) < 1.5, `green is the outline: ${await greenOnEdge()}`); const dots = page.locator('.stage [data-k="node"]'); assert(await dots.count() === 3, 'the red line has two ends and a middle');
+  const spot = async (i) => { const q = await dots.nth(i).boundingBox(); return { x: q.x + q.width / 2, y: q.y + q.height / 2 }; }, pull = async (i, dx, dy) => { const p = await spot(i); await page.keyboard.down('Alt'); await page.mouse.move(p.x, p.y); await page.mouse.down(); for (let k = 1; k <= 5; k++) await page.mouse.move(p.x + (dx * k) / 5, p.y + (dy * k) / 5); await page.mouse.up(); await page.keyboard.up('Alt'); await settle(350); const q = await spot(i); return { x: q.x - p.x, y: q.y - p.y }; };
+  let m = await pull(1, 14, 18); near(m.x, 14, 2, 'its middle goes with the pointer'); near(m.y, 18, 2, 'both ways'); h = await heel(); assert(h.line && !h.ends, `and only that is stored: ${JSON.stringify(h)}`);
+  m = await pull(1, 0, -420); assert(m.y > -300, `pulled through the end of the body, it stops: ${m.y}`); assert(!(await page.locator('[data-grp="cont-heel"] .note').allTextContents()).some((t) => /no room|too tight/.test(t)), 'and nothing is broken'); await page.keyboard.press('Control+z'); await settle(300);
+  const was = await heel(); m = await pull(0, 4, 26); h = await heel(); assert(h.ends && Math.hypot(m.x, m.y) > 5, 'an end slides'); assert((await greenOnEdge()) < 1.5, 'along the edge');
+  // the body's outline changed: green goes with it, and nothing of the heel is stored anew
+  await setField('#heel-lobe', '26 mm'); await settle(400); assert(JSON.stringify(await heel()) === JSON.stringify(h), 'the heel’s own settings are untouched'); assert((await greenOnEdge()) < 1.5, 'green follows a longer end of the body');
+  await page.screenshot({ path: path.join(out, 'heel-line.png') });
   await page.locator('[data-grp="cont-washers"] input[type="checkbox"]').first().check(); await settle(300);
   assert(await page.locator('[data-card="washer"]').count() === 4 && await page.locator('.stage [data-k="nscrew"]').count() === 4, 'four washers');
   const depths = await page.locator('[data-card="washer"] .head .s').allTextContents(); assert(new Set(depths).size > 1, `at different heights: ${depths}`);
@@ -1706,7 +1716,7 @@ await step('the neck heel: carved into the back, its line reshaped, and the scre
 
 await step('the back of the drawing: uncluttered, turned over like the guitar, and shown when something on it is picked', async () => {
   await tab('Drawing'); await page.click('.stages [data-stage="pickups"]'); await settle(300); assert((await view()).way === 1, 'pickups are on the front');
-  const things = () => page.locator('.stage').evaluate((e) => ['pickup', 'plate', 'control', 'bridge'].filter((k) => e.querySelector(`[data-kind="${k}"], [data-k="${k}"]`))), nodes = () => page.locator('.stage svg.draw *').count(), front = await nodes();
+  const things = () => page.locator('.stage').evaluate((e) => ['pickup', 'plate', 'control', 'bridge'].filter((k) => e.querySelector(`[data-kind="${k}"], [data-k="${k}"]`))), nodes = () => page.locator('.stage svg.draw').evaluate((e) => e.querySelectorAll('*').length - e.querySelectorAll('[data-k="heel3"] *').length), front = await nodes();
   await page.click('.facepick button:text-is("Back")'); await settle(300); const v = await view(); assert(v.way === -1, 'mirrored'); assert((await nodes()) < front * 0.75, `much less is drawn: ${await nodes()} of ${front}`); assert(!(await things()).length, `none of ${await things()}`);
   await page.screenshot({ path: path.join(out, 'back-drawing.png') });
   await page.click('.stages [data-stage="bridge"]'); await settle(300); assert((await view()).way === 1, 'the bridge stage turns it to the front again');
@@ -1715,24 +1725,26 @@ await step('the back of the drawing: uncluttered, turned over like the guitar, a
   const to = { x: c0.x - 6, y: c0.y + 5 }; await page.keyboard.down('Alt'); await page.mouse.move(hold.x, hold.y); await page.mouse.down(); for (let k = 1; k <= 5; k++) await page.mouse.move(hold.x - (6 * w.s * k) / 5, hold.y - (5 * w.s * k) / 5); await page.mouse.up(); await page.keyboard.up('Alt'); const c1 = await rear(); near(c1.x, to.x, 1, 'the rear rout moved with the pointer across'); near(c1.y, to.y, 1, 'and along'); assert((await view()).way === -1, 'then the drawing turned to the back'); await page.keyboard.press('Control+z');
 });
 
-await step('heel shapes: each one picked, and a point, a cross-section, a depth and the rounded end dragged in 3D', async () => {
-  await tab('Drawing'); await openSec('body'); const B = async () => (await state()).body, heel = async () => (await B()).bevelSections.find((s) => s.heel);
-  for (const [k, end, carve] of [['slant', 0, 1], ['scoop', 0, 1], ['round', 1, 0], ['deep', 1, 1], ['both', 1, 1]]) { await page.click(`[data-k="heel-${k}"]`); await settle(300); const b = await B(); assert(!!(b.heelEnd && b.heelEnd.on) === !!end && !!b.bevelSections.find((s) => s.heel) === !!carve, `${k}: its lines`); assert((await view()).way === -1, 'seen from the back'); }
-  await page.click('[data-k="heel-3d"]'); await page.waitForSelector('[data-k="heelview"]'); await settle(1200); await page.screenshot({ path: path.join(out, 'heel-shape-3d.png') });
-  const mid = async (sel) => { const b = await page.locator(sel).first().boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
-  const tap = async (sel) => { const a = await mid(sel); await page.mouse.click(a.x, a.y); await settle(300); };
-  const pull = async (sel, dx, dy, follows = true) => { const a = await mid(sel); await page.mouse.move(a.x, a.y); await page.mouse.down(); for (let k = 1; k <= 4; k++) await page.mouse.move(a.x + (dx * k) / 4, a.y + (dy * k) / 4); await page.mouse.up(); await settle(500); const b = await mid(sel); if (follows) assert(Math.hypot(b.x - a.x - dx, b.y - a.y - dy) < 2.5, `${sel} follows the pointer: ${b.x - a.x}, ${b.y - a.y}`); return b; };
-  let h = await heel(); const p1 = '[data-k="heelpoint"][data-part="line"][data-i="1"]'; await tap(p1); await pull(p1, 12, 14); let g = await heel(); assert(g.line.nodes[1].x !== h.line.nodes[1].x && JSON.stringify(g.line.nodes[2]) === JSON.stringify(h.line.nodes[2]), 'only that point');
-  h = g; await pull('[data-k="ribbend"][data-h="0"]', 0, -12); g = await heel(); assert(JSON.stringify(g.line.nodes[1].cut) !== JSON.stringify(h.line.nodes[1].cut) && JSON.stringify(g.line.nodes[3].cut) === JSON.stringify(h.line.nodes[3].cut), 'its own cross-section bends, the others stay');
-  await page.click('.viewopts button:text-is("Along the neck")'); await settle(400); h = g; await pull('[data-k="ribdepth"]', 0, 12, false); g = await heel(); assert(g.line.nodes[1].bd < h.line.nodes[1].bd - 0.5, `its depth: ${h.line.nodes[1].bd} to ${g.line.nodes[1].bd}`);
-  const e0 = (await B()).heelEnd.line.nodes[2], p2 = '[data-k="heelpoint"][data-part="end"][data-i="2"]'; await tap(p2); await pull(p2, 0, -10); const e1 = (await B()).heelEnd.line.nodes[2]; assert(e1.y > e0.y + 1, 'the rounded end reaches farther out');
-  const bar = await page.locator('[data-k="pointbar"]').boundingBox(); assert(bar && bar.width > 100, 'its buttons show'); const n = (await B()).heelEnd.line.nodes.length; await page.click('[data-k="heel-add"]'); assert((await B()).heelEnd.line.nodes.length === n + 1, 'a point added'); await page.keyboard.press('Control+z'); assert((await B()).heelEnd.line.nodes.length === n, 'and undone');
-  await page.screenshot({ path: path.join(out, 'heel-shaped-3d.png') });
-  // the cross-section in the panel, for every point at once
-  await page.click('[data-k="heel-done"]'); await settle(300); await page.locator('[data-k="cut-all"] button:text-is("Hollow")').click(); await settle(300); g = await heel(); assert(g.line.nodes.filter((q) => !q.seat).every((q) => !q.cut || q.cut[1] > 0.4) && (g.cut || g.line.nodes[1].cut), 'one picked for all of them');
-  await tab('3D'); await settle(2000); await page.screenshot({ path: path.join(out, 'heel-shape-guitar.png') }); await openCnc(); const words = await page.locator('.dialog[aria-label="Files for CNC and 3D models"]').evaluate((e) => e.textContent); assert(/rounded end of the neck heel/i.test(words), 'the save dialog names the rounded end');
-  await page.keyboard.press('Escape'); await tab('Drawing'); await openSec('body'); await page.click('[data-k="heel-none"]'); const b = await B(); assert(!(b.heelEnd && b.heelEnd.on) && !b.bevelSections.some((s) => s.heel), 'back to a plain heel');
-  await page.click('[data-k="heel-both"]');
+await step('the heel’s curve: bent in the side view, given to one side only, and all three lines dragged in 3D', async () => {
+  await tab('Drawing'); await openSec('body'); const heel = async () => (await state()).body.heel, sw = page.locator('[data-grp="cont-heel"] input[type="checkbox"]').first(); if (!(await sw.isChecked())) await sw.check(); await settle(300);
+  if (await page.locator('[data-k="heel-again"]').count()) { await page.click('[data-k="heel-again"]'); await settle(300); }
+  const mid = async (sel) => { const l = page.locator(sel).first(); await l.scrollIntoViewIfNeeded(); const b = await l.boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
+  const pull = async (sel, dx, dy, follows = true) => { const a = await mid(sel); await page.mouse.move(a.x, a.y); await page.mouse.down(); for (let k = 1; k <= 4; k++) await page.mouse.move(a.x + (dx * k) / 4, a.y + (dy * k) / 4); await page.mouse.up(); await settle(500); const b = await mid(sel); if (follows) assert(Math.hypot(b.x - a.x - dx, b.y - a.y - dy) < 3, `${sel} follows the pointer: ${b.x - a.x}, ${b.y - a.y}`); return b; };
+  let h = await heel(); await pull('[data-k="side-green"]', 0, 8); let g = await heel(); assert(g.drop > h.drop + 2 && !Object.keys(g.at).length, `the green dot sets the depth: ${g.drop}`);
+  await pull('[data-k="side-bend"]', -10, 4, false); h = await heel(); assert(JSON.stringify(h.cut) !== JSON.stringify(g.cut), 'a hollow dot bends the curve');
+  await pull('[data-k="side-red"]', -12, 0, false); g = await heel(); assert(g.line, 'the red dot moves the red line'); await page.keyboard.press('Control+z'); h = await heel(); assert(!h.line, `undone in one step: ${JSON.stringify(h)} after ${JSON.stringify(g)}`);
+  const rib = await page.evaluate(() => { const p = document.querySelector('.stage [data-k="heelrib"][data-id="t"]'), q = p.getPointAtLength(p.getTotalLength() / 2).matrixTransform(p.getScreenCTM()); return { x: q.x, y: q.y }; }); await page.mouse.click(rib.x, rib.y); await settle(300); // a yellow line picked on the drawing
+  await page.locator('[data-grp="cont-heel"] .seg[aria-label="Curve"] button:text-is("Hollow")').click(); await settle(300); g = await heel(); assert(g.at.t && !g.at.m && !g.at.b && g.at.t.cut[1] > 0.4 && JSON.stringify(g.cut) === JSON.stringify(h.cut), 'its curve alone changes'); await page.screenshot({ path: path.join(out, 'heel-one-side.png') });
+  await page.click('[data-k="heel-same"]'); await settle(300); g = await heel(); assert(!Object.keys(g.at).length && g.cut[1] > 0.4, 'or is used everywhere');
+  await page.locator('[data-grp="cont-heel"] .seg[aria-label="Which part of the heel to shape"] button:text-is("Whole heel")').click(); await page.click('[data-k="heel-3d"]'); await page.waitForSelector('[data-k="heelview"]'); await settle(1500); await page.screenshot({ path: path.join(out, 'heel-shape-3d.png') });
+  for (const k of ['heelgreen', 'heelline', 'rib']) assert((await page.locator(`[data-k="${k}"]`).first().getAttribute('d')).length > 100, `${k} is drawn`);
+  h = await heel(); await pull('[data-k="ribbend"][data-h="0"]', 6, -10, false); g = await heel(); assert(JSON.stringify(g.cut) !== JSON.stringify(h.cut), 'yellow bends in 3D');
+  await page.click('.viewopts button:text-is("Along the neck")'); await settle(400); h = g; await pull('[data-k="ribdepth"]', 0, 12, false); g = await heel(); assert(Math.abs(g.drop - h.drop) > 1, `its depth: ${h.drop} to ${g.drop}`);
+  await page.click('.viewopts button:text-is("Back")'); await settle(400); await pull('[data-k="heelpoint"][data-i="1"]', 10, 16); g = await heel(); assert(g.line && !g.ends, 'red, in 3D'); await pull('[data-k="heelpoint"][data-i="0"]', 2, -14, false); assert((await heel()).ends, 'and its end, along the edge');
+  const n = (await heel()).line.nodes.length; await page.click('[data-k="heel-add"]'); assert((await heel()).line.nodes.length === n + 1, 'a point added'); await page.keyboard.press('Control+z'); assert((await heel()).line.nodes.length === n && await page.locator('[data-k="heelview"]').count() === 1, 'and undone, without leaving the view');
+  await page.screenshot({ path: path.join(out, 'heel-shaped-3d.png') }); await page.click('[data-k="heel-done"]'); await settle(300);
+  await tab('3D'); await settle(2000); await page.screenshot({ path: path.join(out, 'heel-shape-guitar.png') }); await openCnc(); const words = await page.locator('.dialog[aria-label="Files for CNC and 3D models"]').evaluate((e) => e.textContent); assert(/contour of the neck heel/i.test(words), 'the save dialog names it');
+  await page.keyboard.press('Escape'); await tab('Drawing'); await openSec('body'); await page.click('[data-k="heel-again"]'); await settle(300); h = await heel(); assert(!h.line && !h.ends && h.drop === 16, 'started again');
 });
 
 await step('drawing cleanly: points settle on the grid, line up with each other, and one side is made level, upright or straight', async () => {
