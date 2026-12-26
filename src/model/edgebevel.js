@@ -5,6 +5,8 @@
 // body edge there). Either can be its own value or the bevel's general one, and a width of 0 makes the
 // bevel taper to nothing at that point. Between points both run smoothly from one value to the next.
 //
+// Or the inner line is drawn: a line of its own, reshaped like any outline (bevelline.js).
+//
 // The surface is defined once, here, and both solids are built from this definition:
 //   - "Sections" are closed curves that pair up point for point. Section 0 is the inner line, at the top.
 //     The last section lies a little outside the body, so the cut always passes cleanly through the
@@ -20,6 +22,7 @@ import { EdgeIndex } from '../core/edgeindex.js';
 import { pointInPoly, signedArea } from '../core/poly.js';
 import { toRegion } from '../core/clip.js';
 import { edgeBevel } from './design.js';
+import { pairLine } from './bevelline.js';
 
 export const ROLL_SECTIONS = 8;
 const FINE_STEPS = 48;
@@ -38,11 +41,8 @@ export function bevelShape(u, roll) {
   return 1 + (1 + roll) * (u - 1);
 }
 
-// Returns null when the bevel is off. `outline` is the body outline as a polygon (for measuring room);
-// `tol` is how closely that polygon follows the true curve.
-export function buildEdgeBevel(design, outline, tol = 0.02) {
-  const eb = edgeBevel(design);
-  if (!eb) return null;
+// Where the bevel runs when it is set by a width at each of the outline's points.
+function fromWidths(design, eb, outline, tol) {
   const T = design.body.thickness;
   // The outline with extra points added along each long segment (the curve itself is unchanged), so the
   // inner line follows it closely. `from` remembers which of the outline's own points each one is.
@@ -104,10 +104,36 @@ export function buildEdgeBevel(design, outline, tol = 0.02) {
   // a bevel may not be steeper than STEEPEST to 1, so where it narrows to nothing its depth goes to nothing too
   const askedDepth = outer.map((p) => p.deep);
   const depths = askedDepth.map((d, i) => Math.min(d, STEEPEST * widths[i]));
+  return { outer, normals, inner: insetNodes(outer, widths), widths, depths, asked, askedDepth };
+}
+// Where it runs when its inner line has been drawn. Null when that line folds back on itself.
+function fromLine(design, eb, outline) {
+  const T = design.body.thickness, r = pairLine(expandOutline(design.outline), eb.line, outline);
+  if (!r) return null;
+  const askedDepth = r.spread((n) => Math.max(0, Math.min(n.bd !== undefined ? n.bd : eb.drop, T - 3))).map((v) => Math.max(0, v));
+  return { outer: r.outer, normals: null, inner: r.inner, widths: r.widths, asked: r.widths, askedDepth, depths: askedDepth.map((d, i) => Math.min(d, STEEPEST * r.widths[i])) };
+}
+
+// Returns null when the bevel is off. `outline` is the body outline as a polygon (for measuring room);
+// `tol` is how closely that polygon follows the true curve.
+export function buildEdgeBevel(design, outline, tol = 0.02) {
+  const eb = edgeBevel(design);
+  if (!eb) return null;
+  const T = design.body.thickness;
+  // drawn as a line of its own (bevelline.js), or set by widths
+  const drawn = eb.line ? fromLine(design, eb, outline) : null, lost = !!eb.line && !drawn;
+  const { outer, normals, inner, widths, depths, asked, askedDepth } = drawn || fromWidths(design, eb, outline, tol), n = outer.length;
   const roll = eb.roll * (1 - LEAST_SLOPE); // how much of the curve is used: see LEAST_SLOPE
 
-  const inner = insetNodes(outer, widths);
-  const beyond = insetNodes(outer, outer.map(() => -PAST_EDGE)); // the last section, outside the body
+  // The last section, outside the body. Beside an inside corner of the outline, points of a drawn line can sit so close
+  // together that this section would fold over itself: there it lies nearer the body.
+  const past = outer.map(() => PAST_EDGE);
+  if (drawn) for (let pass = 0; pass < 12; pass++) {
+    const trial = insetNodes(outer, past.map((v) => -v)); let fixed = false;
+    for (let i = 0; i < n; i++) { const j = (i + 1) % n, ox = outer[j].x - outer[i].x, oy = outer[j].y - outer[i].y; if (ox * (trial[j].x - trial[i].x) + oy * (trial[j].y - trial[i].y) < 0.4 * (ox * ox + oy * oy) && Math.max(past[i], past[j]) > 0.8) { past[i] = Math.max(0.6, past[i] * 0.75); past[j] = Math.max(0.6, past[j] * 0.75); fixed = true; } }
+    if (!fixed) break;
+  }
+  const beyond = insetNodes(outer, past.map((v) => -v));
   // sections: fraction lam of the way from the inner line (0) to the last section (1)
   const rolled = roll > 1e-6, strips = rolled ? ROLL_SECTIONS : 1;
   const lams = Array.from({ length: strips + 1 }, (_, k) => k / strips);
@@ -117,7 +143,7 @@ export function buildEdgeBevel(design, outline, tol = 0.02) {
   const heightAt = (i, lam) => {
     const w = widths[i];
     if (!(w > 1e-6) || !(depths[i] > 1e-9)) return T; // no bevel here: the surface stays at the top
-    return T - depths[i] * bevelShape((lam * (w + PAST_EDGE)) / w, roll);
+    return T - depths[i] * bevelShape((lam * (w + past[i])) / w, roll);
   };
   const height = lams.map((lam) => outer.map((_, i) => heightAt(i, lam))); // height[k][i]
   const fineHeight = fineLams.map((lam) => outer.map((_, i) => heightAt(i, lam)));
@@ -152,11 +178,11 @@ export function buildEdgeBevel(design, outline, tol = 0.02) {
   // an inner line that still crosses itself (between points, on a tight curve) cannot be cut
   const crosses = Math.abs(toRegion([innerPoly]).reduce((sum, e) => sum + Math.abs(signedArea(e.outer)) - e.holes.reduce((h, q) => h + Math.abs(signedArea(q)), 0), 0) - Math.abs(signedArea(innerPoly))) > 2;
   // where the outline's own points sit on the inner line, for the drag diamonds
-  const handles = outer.map((p, j) => ({ i: p.from, outer: { x: p.x, y: p.y }, inner: { x: inner[j].x, y: inner[j].y }, normal: normals[j], width: widths[j], asked: asked[j], depth: depths[j], askedDepth: askedDepth[j] })).filter((h) => h.i >= 0);
+  const handles = drawn ? [] : outer.map((p, j) => ({ i: p.from, outer: { x: p.x, y: p.y }, inner: { x: inner[j].x, y: inner[j].y }, normal: normals[j], width: widths[j], asked: asked[j], depth: depths[j], askedDepth: askedDepth[j] })).filter((h) => h.i >= 0);
   const deepest = Math.max(0, ...depths);
   return {
     width: eb.width, drop: eb.drop, roll: eb.roll, rolled, strips, outer, inner, sections, widths, depths, asked, askedDepth,
-    shapeAt, innerPoly, crosses, handles, deepest,
+    shapeAt, innerPoly, crosses, handles, deepest, drawn: !!drawn, lost,
     lowest: Math.min(T, ...height[strips]), // the lowest the surface gets, out at the last section
   };
 }

@@ -1,5 +1,6 @@
 import React, { useRef, useState, useEffect } from 'react';
 import { useSize } from './widgets.jsx';
+import PointBar from './PointBar.jsx';
 import { fmtWithUnit } from '../core/units.js';
 import { dragHandle, setPointKind, autoHandles, stored } from './lineEdit.js';
 
@@ -28,9 +29,9 @@ export default function SideView({ design, g, setSel, edit, begin, commit }) {
 
   if (!side) return <div ref={wrap} style={{ position: 'absolute', inset: 0 }} />;
   const pts = side.points, last = pts.length - 1, free = !!hd.tongue;
-  const top = neck.top, nutY = neck.nutY;
+  const top = neck.top, nutY = neck.headY, lead = neck.lead; // (everything is measured from where the headstock begins)
   // what is in view
-  const s0 = Math.min(side.from, -45) - 14, s1 = hd.reach + 16;
+  const s0 = Math.min(side.from, -45, -lead - 12) - 14, s1 = hd.reach + 16;
   const zLow = Math.min(hd.faceZ(nutY + s1) - top - hd.thick / hd.cos, -neck.d1 - 14) - 4, zHigh = 9;
   const pad = 26, k = Math.max(1, Math.min(9, (size.w - 2 * pad) / (s1 - s0), (size.h - 2 * pad - 60) / ((zHigh - zLow) * tall))), kz = k * tall;
   const ox = (size.w - (s1 - s0) * k) / 2, oy = Math.max(70, (size.h - (zHigh - zLow) * kz) / 2);
@@ -103,8 +104,10 @@ export default function SideView({ design, g, setSel, edit, begin, commit }) {
         <path d={path(face)} fill="none" stroke="var(--bone-dim)" strokeWidth="1.2" />
         <path d={path(plain)} fill="none" stroke="var(--bone-dim)" strokeWidth="1" strokeDasharray="5 5" />
         <path d={path(crown)} data-k="sideline" fill="none" stroke="var(--torch)" strokeWidth="1.8" />
+        <line x1={X(-lead)} y1={Y(0) - 16} x2={X(-lead)} y2={Y(0) + 6} stroke="var(--brass)" strokeWidth="1.4" />
+        <text x={X(-lead) - 4} y={Y(0) - 22} textAnchor="end" fontSize="11" fill="var(--brass)">Nut line</text>
         <line x1={X(0)} y1={Y(0) - 16} x2={X(0)} y2={Y(0) + 6} stroke="var(--brass)" strokeWidth="1.4" />
-        <text x={X(0)} y={Y(0) - 22} textAnchor="middle" fontSize="11" fill="var(--brass)">Nut</text>
+        <text x={X(0) + 4} y={Y(0) - 22} fontSize="11" fill="var(--brass)">Headstock begins</text>
         <text x={X(s0) + 4} y={Y(0) - 8} fontSize="11" fill="var(--bone-dim)">Toward the heel</text>
         <text x={X(s1) - 4} y={Y(hd.faceZ(nutY + s1) - top) - 8} textAnchor="end" fontSize="11" fill="var(--bone-dim)">Headstock</text>
         {pick != null && pick <= last && ['hi', 'ho'].filter((w) => side.used[pick][w]).map((w) => { const c = spot(pts[pick]), t = tipOf(pick, w); return (
@@ -130,17 +133,16 @@ export default function SideView({ design, g, setSel, edit, begin, commit }) {
           <button type="button" className={tall === 3 ? 'on' : ''} onClick={() => setTall(3)}>Height ×3</button>
         </div>
       </div>
-      {sel && !drag.current && (
-        /* kept well clear of the point: below one in the upper half of the view, above one in the lower half */
-        <div className="float" data-k="pointbar" style={{ left: Math.max(8, Math.min(size.w - 470, sx - 200)), top: sy < size.h / 2 ? Math.min(size.h - 50, sy + 96) : Math.max(8, sy - 136) }}>
-          <span className="mono" style={{ fontSize: 11, padding: '0 4px', whiteSpace: 'nowrap' }}>{fmtWithUnit(Math.abs(sel.s), u)} {sel.s < 0 ? 'behind' : 'past'} the nut{fixedOut(pick) ? '' : `, ${sel.out < 0 ? 'in' : 'out'} ${fmtWithUnit(Math.abs(sel.out), u)}`}</span>
+      {sel && (
+        <PointBar wrap={wrap} size={size} point={pick} at={{ x: sx, y: sy }} lines={[crown.map((p) => ({ x: X(p[0]), y: Y(p[1]) }))]} points={[...pts.map(spot), ...['hi', 'ho'].filter((w) => side.used[pick][w]).map((w) => tipOf(pick, w))].map((c) => ({ x: X(c[0]), y: Y(c[1]) }))} others={[face.map((p) => ({ x: X(p[0]), y: Y(p[1]) }))]}>
+          <span className="mono" style={{ fontSize: 11, padding: '0 4px', whiteSpace: 'nowrap' }}>{fmtWithUnit(Math.abs(sel.s), u)} {sel.s < 0 ? 'behind' : 'past'} the headstock’s start{fixedOut(pick) ? '' : `, ${sel.out < 0 ? 'in' : 'out'} ${fmtWithUnit(Math.abs(sel.out), u)}`}</span>
           {!fixedOut(pick) && <div className="seg" role="group" aria-label="Point type">
             <button type="button" className={sel.k === 's' ? 'on' : ''} onClick={() => setKind(pick, 's')}>Smooth</button>
             <button type="button" className={sel.k === 'c' ? 'on' : ''} onClick={() => setKind(pick, 'c')}>Corner</button>
           </div>}
           {(sel.hi || sel.ho) && <button type="button" className="btn small" onClick={() => auto(pick)}>Automatic handles</button>}
           {pick > 0 && pick < last && pts.length > 2 && <button type="button" className="btn small" onClick={() => remove(pick)}>Delete point</button>}
-        </div>
+        </PointBar>
       )}
       <div className="hintline"><span>Drag a point, or the handles of the selected point · double-click the line to add one</span><span>Dashed: no volute</span></div>
     </div>

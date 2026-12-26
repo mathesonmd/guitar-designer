@@ -8,7 +8,7 @@ for cutting pockets and holes on a CNC router, and a 3D model of the body (STEP 
 
     npm install
     npm run build          # writes dist/index.html and dist/artifact.html
-    npm test               # 157 geometry and export tests (Node, no browser)
+    npm test               # 238 geometry and export tests (Node, no browser)
     npm run test:browser   # builds, then clicks through the page in headless Chromium
     python3 tools/check_exports.py   # re-reads the files the click-through saved, with its own parsers
 
@@ -35,9 +35,10 @@ The browser scripts need Playwright with Chromium installed; it is not listed in
 | `src/data` | Every built-in number, each tagged with where it came from (`sources.js` lists the sources) |
 | `src/model` | The design document, derived geometry, build checks, the layered 3D solid, the template sheets |
 | `src/export` | DXF, SVG, PDF and zip writers, the CNC vectors, and the CAD solid for the STEP and STL files |
+| `src/fretboard` | The Fretboard Designer's own calculations and file writers, and what joins them to the neck |
 | `src/ui` | The React interface (see "The screen", below) |
 | `test` | Unit tests, the browser click-through, and the viewer check |
-| `tools` | `make_shop_data.mjs` regenerates `src/data/shop.js` from the class-template DXF geometry; `check_exports.py` independently measures saved files |
+| `tools` | `make_shop_data.mjs` regenerates `src/data/shop.js` from the class-template DXF geometry; `import_fretboard.mjs` regenerates `src/fretboard/engine.js`; `check_exports.py` independently measures saved files |
 
 All geometry is in millimeters. x = 0 is the centerline (+x is the treble side, seen from the front
 with the neck up). y = 0 is the scale line: exactly one scale length from the nut. +y points to the neck.
@@ -51,20 +52,27 @@ part on the drawing opens the stage that holds its settings (`stageOf`). `Panels
 made from the pieces in `panelkit.jsx`:
 
 - `Group`: a titled group that folds away and remembers it. The ones most people need start open.
-- `Tip`: an explanation. It is written beside its setting and shows in the bubble behind the "i" on the group's title.
+- `Tip`: an instruction: what to do here, in a sentence or three. It is written beside its setting and shows in the bubble behind the "i" on the group's title.
 - A plain note stays on the panel only when a builder must not miss it: a problem, a warning, something left out of a file,
   or a number that has not been entered.
-- `Basis` (`widgets.jsx`): where a number came from. Published, scaled and shop numbers show a gray "i"; an assumed
-  number shows an amber "!", always visible.
+- `Basis` (`widgets.jsx`): the small round mark beside a number: how to measure or choose it. An amber "!" is an assumed
+  number, a gray "i" any other. With no useful instruction there is no mark. The words for the bridges, parts, pickups,
+  neck and fretboard are together in `src/data/howto.js`.
+- No bubble says where a number came from, how a thing was built, or what is planned: an instruction, or nothing.
 
 The build checks and measurements sit beside the drawing, shrunk to a thin bar (`CheckStrip.jsx`) until they are opened from
 the bar or from the line under the drawing. The bar counts what is to fix (red triangle) and to confirm (amber triangle); a new
 problem also pops up beside it by name for a few seconds. Open or shrunk is remembered. Colors are variables at the top of
 `src/styles.css`: a light screen with one blue accent. Red, amber and green are kept for problems, things to confirm and good.
 
+**The 3D views** share one set of controls (`src/ui/orbit.js`), those of most model viewers on the web: left-drag turns, right-drag
+(or Shift) slides, the wheel comes closer to what is under the pointer. A view keeps where it was looked at from when a
+setting changes and after a look at another view. The headstock stage holds the shape, tuners and drafting curves together;
+`src/data/headstocks.js` has the starting shapes, original outlines drawn around their tuners until a point is moved.
+
 ## Where the numbers come from
 
-Each number in `src/data` carries one of four tags, shown in the app in a bubble beside the number (an amber "!" for assumed, a gray "i" for the others):
+Each number in `src/data` carries one of four tags and its source. The app lists them all under "Where the numbers come from" in its menu, and marks the assumed ones on the panel with an amber "!":
 
 - **published**: stated by the maker or supplier named in the source
 - **scaled**: the overall size is published; inner details were measured off the maker's drawing
@@ -161,6 +169,10 @@ Body contours, the same in both solids:
   tenth of the flat bevel's slope, not dead level, because the CAD engine cannot cut along a line where
   two surfaces only touch. A width is held to the room the body has, and
   a depth to three times the width.
+- **The bevel's inner line can be drawn by itself** (`src/model/bevelline.js`, `body.edgeBevel.line`). Dragging any of its
+  points makes it a line of its own, with the same tools as the body's outline: corners, handles, points added and
+  removed. A point dropped on the body's edge is seated there and the bevel runs out to nothing. A line that crosses itself
+  is named and not built.
 - **Purfling channel.** A groove along the edge bevel's inner line. It is in the 3D picture and the CNC
   vectors only: cut along the bevel's crease, the CAD engine fails on some outlines, so it is left out of
   the STEP and STL and the save dialog says so.
@@ -233,9 +245,13 @@ CAD solid; the 3D view draws the same cross-sections.
   curve, so fullness, fretboard thickness and the blend length are starting values tagged "assumed".
 - The round back blends into a square heel as deep as the pocket plus what stands above the body, with
   the pocket's own outline. The model sits in the pocket, in the body's own coordinates.
-- The headstock is a flat slab tilted back from the nut, to an outline drawn in the app. The outline is
+- The headstock begins where the fretboard ends, past the nut line, or `head.levelMore` farther on (`neck.headY`,
+  `neck.lead`; `levelPast` in `truss.js`). Up to there the neck carries on: its top level, its sides on the fretboard's
+  edges, so the nut and the end of the fretboard have wood under them. Everything about the headstock (its outline, its
+  tuners, the volute, the tongue, the side view) is measured from there. Below, "the nut" means that line.
+- The headstock is a flat slab tilted back, to an outline drawn in the app. The outline is
   drawn flat, at its true shape, above the nut on the drawing, and edits like the body outline; its two
-  ends are pinned to the corners of the nut (`outline.open`).
+  ends are pinned to the neck's edges where it begins (`outline.open`).
 - The back of the neck and the back of the headstock are one continuous surface. Seen from the side,
   the back's line bends from the neck's line into the headstock's, starting a third of the transition
   length behind the nut. Past the nut the cross-sections lean back a little more each time (all their
@@ -317,7 +333,7 @@ CAD solid; the 3D view draws the same cross-sections.
   view as dark plugs, in the build checks (inside the outline, clear of the carved transition, hole size
   to measure), and in the headstock's own vector file. They are not cut into the 3D model of the neck.
 - The vector pack has a third file when the neck has a headstock: `...-cnc-headstock.dxf`, the headstock's
-  front face laid flat at its true shape (x across, y along from the nut line), on layers
+  front face laid flat at its true shape, with the level stretch past the nut (x across, y along from the nut line), on layers
   `HEADSTOCK_OUTLINE`, `GUIDE_CENTERLINE_AND_NUT_LINE` and `THROUGH_TUNER_<size>_HOLE`. It is a separate
   part with its own box and does not line up with the body files.
 - The CAD solid is built with no cutting or joining operations. The skin joins each cross-section to the
@@ -357,6 +373,33 @@ source); `src/model/controls.js` does the geometry; `src/ui/ControlsPanel.jsx` i
   `THROUGH_PICKUP_OPENING`, `THROUGH_<PART>_SLOT`, `THROUGH_<PART>_<size>_HOLE`, `THROUGH_SCREW_<size>_HOLE`. The owner
   has not seen these names yet.
 
+- **The lists** are long and grouped: 8 pots, 14 blade, toggle, rotary and slide switches. Where a seller gives only the
+  cavity a switch needs, that depth stands in for the part's own, which is on the safe side, and the mark says so.
+- **Screws keep clear of routs** (`edgeScrews`): one that would land in a rout, a part or a hole, or within 2.5 mm of one,
+  moves along the plate's edge to the nearest solid wood. Where there is none, it stays and the build checks say so.
+- **Starting pickguards** (`src/data/pickguards.js`): fifteen original shapes, thirteen for guitars and two for basses, each named for the kind of
+  body it is usually seen on. They run past the body's edge and are cropped to it, so they follow any outline. They are
+  not copies, will not fit a factory body, and the panel says so. The parts one covers move onto it (`withGuard`).
+
+## Bridges and pickups
+
+`src/data/bridges.js` holds eighteen bridges in five groups. Each has its holes, its routs if any, its string spacing and its
+sources; `placementNote` says how its place from the scale line was found. Boxes hold what the builder should measure.
+
+- **Routs** come from the bridge's `geometry`, given the body's thickness, so a rout measured from the top but cut from the
+  back leaves the right wood. All share `ref: 'bridge'`. Kinds: `bridge`, an ordinary rout; `bridgePart`, a deeper step
+  inside one, which gets a routing template of its own; `cover`, a shallow recess for a plate. Both solids and the CNC
+  vectors cut them like any other rout, with layer names on the same pattern.
+- **Tremolos** share one builder (`tremolo`): the opening in the top, the spring cavity and the deeper part where the block
+  swings. The openings are measured from Warmoth's diagrams, the depths are StewMac's. No published length or width for the
+  spring cavity was found: assumed, in boxes, and named among the checks. The claw's screw holes are not drawn.
+- **EverTune F** is from EverTune's own drawing. Its small ramp ahead of the pocket and its back-plate holes are not drawn.
+- **Hardtails**: hole patterns from Warmoth's diagrams. No published distance from the scale line to the string holes was
+  found (assumed, 12 mm).
+- **Bass pickups** (`src/data/pickups.js`): fifteen routs from Warmoth's bass diagrams, ears and corners scaled from them; two
+  EMG soapbars have only their length from EMG. The pickup's own edge is drawn 0.8 mm inside its rout. The app still has no
+  bass strings, neck or bridge, and the pickup's card says so.
+
 ## Drafting curves
 
 `src/model/curves.js` (geometry), `src/ui/CurvesPanel.jsx` (panel), handles in `Canvas2D.jsx`. Circles, ellipses, straight
@@ -365,7 +408,36 @@ one end to the other (a clothoid, the curve of railway transitions); an S does t
 not a copy of any maker's set, and the screen shows both end radii. `followCurve` replaces the stretch of an outline
 between two places where it meets the curve by the curve itself, within 0.03 mm; where the two nearly line up the
 join is made smooth, otherwise it is a corner. Outline points dragged near a curve settle onto it; a curve's ends settle onto an
-outline. Works on the body, the headstock, drawn plates and drawn routs. Curves are saved with the design and are in no file.
+outline. Works on the body, the headstock, drawn plates, drawn routs and the bevel's line. Curves are saved with the design and are in no file.
+
+**Pushing** (asked for 24 December 2026: "as I drag it into contact, it rounds out that shape and then smoothly transitions past
+it ... and would spring back if I pull it back"), how a new curve starts. `src/model/push.js` lays the line exactly on the
+curve where the curve has crossed it, then runs it back to its old shape over a stretch at each side with no kink and no jump in
+how sharply it bends. How far it may run is on the panel ("Spreads past it", 60 mm to start, assumed). It is refused, and the
+line left as it last was, when the push would cross itself, bend tighter than 1.5 mm, or start on a sharp corner.
+`src/model/shaping.js` keeps the line as it was (`design.rest`), so every drag starts from that and pulling the curve away gives
+back the very same points. Moving one of the line's own points makes that shape the new start. "Only a guide" is the older way:
+lay a curve across and press the button.
+
+## Drawing on paper: the grid sheet, the photo and the trace
+
+Asked for on 24 December 2026: a sheet to "print out, tape together and draw their design on paper, then photograph and upload",
+shown behind the guitar, with a tracing of the black marker line. Body stage, Reference outlines, Add.
+
+- `src/model/gridsheet.js` is the layout, `src/export/sheet.js` the PDF: six Letter or A4 pages on their side, a 1/4 in or 5 mm
+  grid counted from the centerline and the scale line, crosses that neighboring pages both print, a 6 in bar to check the
+  printer, and ten black targets. The targets and the drawing space (460 x 542 mm) are in the same places on every version, so
+  a photo needs no code. No target crosses the edge of a page. The corner targets have smaller dots than the six between, and
+  those are unevenly spaced: with a corner cut off the photo, evenly spaced ones were once taken for corners. The grid is pale blue so the trace can tell it from marker.
+- `src/core/marks.js` finds the targets (a dot in a ring), works out which is which (a lone dot marks the top left) and squares
+  the photo up. The six between the corners measure the result: the dialog says how far they land from where the corners put
+  them. If the corners are not found, they are set by hand. A lens's own bending is not corrected.
+- `src/core/trace.js` traces the biggest closed line that is twice as dark as the paper around it, along the middle of the
+  marker's line, and closes breaks up to 5 mm. Drawings inside or beside it, pencil and the grid are left out. The
+  corners at the neck pocket then snap onto the pocket like any body's.
+- Photos are read in the browser and go nowhere. The squared-up picture (2.5 pixels per millimeter) is saved in the design.
+- `test/sheet.test.mjs` uses pictures made from the layout by `test/sheet-photo.mjs`: tilted, turned, shadowed, noisy. Traced
+  bodies come back within 0.8 mm, and the saved PDF itself, taped and warped by a program, within 0.4 mm. No sheet has been printed, drawn on and photographed yet.
 
 ## The truss rod channel
 
@@ -393,23 +465,21 @@ headstock end or the heel end.
 
 ## The nut
 
-The nut's slot is cut in the fretboard, by the Fretboard Designer. This app only reads the nut from a
-Fretboard Designer build file and draws it (`nutFromFretboardFile`, `buildNut` in `src/model/truss.js`;
-stored as `design.neck.nut`). No nut size is built in: until a file is loaded nothing is drawn.
+The nut's slot is cut in the fretboard, and is in the fretboard's own files. On the guitar the nut is read from the
+fretboard and drawn (`nutFromFretboardFile`, `buildNut` in `src/model/truss.js`;
+stored as `design.neck.nut`). Until the guitar has a fretboard its thickness is the Fretboard Designer's starting value,
+1/8 in (`NUT_THICKNESS_START`, assumed), which can be typed over under Headstock, so the neck always has room for one.
 
 - Read from the file: `nutThickness`; `zeroFret` and `nutZeroGap` (the nut sits that far behind a zero
   fret); `nutMount` and `spaceBeforeNut` (a 'flush' board ends at the back of the nut, a 'shelf' board
   runs `spaceBeforeNut` past the nut line).
 - Drawn: the nut as a solid bar with its front face on the nut line (or behind the zero fret), and the
   fretboard carried on past the nut line to its end, both following the fretboard's edges.
-- Nothing is cut for the nut in the neck, and it is not in the 3D picture or any file; the panel says so.
-  "Remove the nut" under Neck clears it.
-- Two things follow the nut (the owner's ask, 23 November 2026). Both start at the end of the fretboard,
-  which is the nut line until a nut is loaded and `boardPast` beyond it afterwards:
-  the flat headstock's scoop (`head.scoopFrom` in `neck.js`: the face stays level under the nut and the
-  board, then the same arc), and the truss rod's headstock-end pocket, which runs from the channel's end
+- In the 3D picture the nut stands on the neck in its slot, and the fretboard runs on to its end. Nothing is cut for it
+  in the neck, and it is in no file; the panel says so. "Reset the nut" under Neck puts it back to the start.
+- Two things follow the nut. Both start at the end of the fretboard, `boardPast` beyond the nut line: the headstock
+  (its angle or its scoop; the owner's rule of 26 December 2026), and the truss rod's headstock-end pocket, which runs from the channel's end
   to its length past the end of the fretboard (so that length is what is left open on the headstock).
-  An angled headstock still tilts from the nut line.
 
 ## The fretboard, and the checks that tie the guitar together
 
@@ -433,8 +503,34 @@ Designer has already placed them, and this app puts them on the guitar as the fi
   drawing in it) loads as it did before.
 - The Fretboard Designer measures the scale along the outer strings, which lean, so its frets are up to
   0.06 mm nearer the nut than "scale x ratio" along the centerline. The file's positions are drawn.
-- Editing the fretboard still happens in the Fretboard Designer, and its cutting files still come from
-  there. The panel says so.
+- That describes a file whose drawing is not what its settings give (one written by another version). It is
+  drawn as it stands and cannot be changed here. Every other file becomes a fretboard to go on designing.
+
+**Designing it here** (`src/fretboard`, asked for 23 December 2026: "roll it directly in so everything happens in
+one place"). A fretboard is its settings, the `params` of the Fretboard Designer's build file.
+
+- `engine.js` is the Fretboard Designer's calculating code, word for word: `node tools/import_fretboard.mjs
+  <its index.html>` writes it, the Vectric gadget (`gadget.js`), and fingerprints of the files of 53 fretboards made by
+  the original code (`test/fixtures/fretboard-golden.json`). Do not edit it by hand: change the original and import again.
+  `test/fretboard-files.test.mjs` holds every file to those fingerprints, byte for byte.
+- `inlays.js` is what this app adds to it, kept outside the engine: trapezoids with the wide end toward the nut, and inlays
+  from an SVG or DXF (`OwnInlays.jsx`), one shape at every marker or several laid out in order. With neither in use, every
+  file is still the original's, byte for byte.
+- `ends.js` adds the shape of the bridge end (square, round corners, curved out or in) and binding that goes round it. The end
+  never reaches past the length set, and is held back so the last fret keeps its full width. It is in the drawing, 3D picture,
+  DXF, SVG, STL and smooth STEP and IGES. The Vectric gadget and the standalone page do not know it: they open a build
+  file with a square end, which the save dialog says. With a square end and side binding, every file is still the original's.
+- `board.js` joins it to a guitar. The settings are `design.board`, and `design.fretboard`, the neck's scale, frets and
+  widths, the nut, the string spacing at the nut and the compensation are all worked out from them (`applyBoard`). A change
+  under Neck is turned into the settings that give it (`changeNeck`): a new nut or heel width moves the margins and the
+  spacing at the nut, never the bridge's spacing. "Design a fretboard for this neck" leaves the neck and pocket as they are.
+- The Neck stage has two parts, Neck and Fretboard (`BoardPanel.jsx`, `BoardView.jsx`).
+- "Fretboard only", at the top of the page, is a fretboard with no guitar around it (`BoardApp.jsx`): any number of
+  strings, fanned, left-handed, bridge holes. It is saved separately from the guitar, and an address ending in `#fretboard`
+  opens it directly, for a link or an embedded frame.
+- The smooth STEP and IGES use opencascade.js 1.1.1, the engine the standalone page uses, fetched when asked for. It is not
+  the engine that builds the body and neck.
+- The Neck Angle Calculator page inside the Fretboard Designer is not here; its math runs as the bridge check, below.
 
 **Will the bridge reach the strings** (`src/model/fit.js`). This is the owner's own Neck Angle
 Calculator (the `solve` function inside the Fretboard Designer) run on this guitar: with a flat pocket
@@ -460,12 +556,15 @@ to open the measurements, which hold the rest: heel width, nut to heel, pocket d
 
 ## Not built yet
 
-Editing frets and inlays here (they come from a Fretboard Designer file), the fretboard's own cutting
-files, side dots on the drawing, the fretboard's radius and inlays in the 3D picture, cutting an angled
+The Neck Angle Calculator's own page and its printed templates, other numbers of strings on a guitar (they are under
+"Fretboard only"), side dots on the guitar's drawing, the fretboard's radius in the 3D picture, cutting an angled
 pocket (the angle is worked out and reported only), a carved top's rise in the bridge height check,
-tremolos, basses, set necks and angled pockets, fanned frets, left-handed bodies, carved tops,
+bass strings, necks and bridges (bass pickups are in), a bridge for anything but six strings, EverTune's T and G models,
+Bigsby vibratos and the bridges of the Mustang and Toronado (no hole drawing found that could be read), a tremolo's claw
+screws and its arm, a locking nut, set necks and angled pockets, fanned frets, left-handed bodies, carved tops,
 3D models of the neck, roundovers larger than the outline's tightest curve in the STEP file,
-whole-guitar balance (neck and hardware weight), and ordering cut templates.
+whole-guitar balance (neck and hardware weight), and ordering cut templates. On the grid sheet: correcting a lens's
+bending, tracing anything but the body's outline (pickups, a pickguard, a headstock), and bodies over 542 mm long.
 
 ## Third-party material
 
@@ -478,3 +577,6 @@ whole-guitar balance (neck and hardware weight), and ordering cut templates.
 - Fetched from jsDelivr only when a 3D model is saved, not stored here: replicad 1.1.0 (MIT) and
   replicad-opencascadejs 1.1.0, a browser build of the Open CASCADE Technology kernel (LGPL-2.1 with the
   Open CASCADE exception).
+- Fetched from jsDelivr only when a fretboard's smooth 3D model is saved, not stored here: opencascade.js 1.1.1 (LGPL-2.1,
+  the same kernel).
+- `src/fretboard/gadget.js` holds the Vectric gadget the Fretboard Designer hands out, with its license inside.

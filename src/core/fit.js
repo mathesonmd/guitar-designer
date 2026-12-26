@@ -124,12 +124,12 @@ export function findCorners(pts, window = 1.5, minAngle = 0.6) {
   return corners;
 }
 
-// Fit a closed polyline. Returns editable nodes (see path.js).
-export function fitClosed(points, err = 0.05) {
+// Fit a closed polyline. Returns editable nodes (see path.js). `corner` says what counts as a sharp corner.
+export function fitClosed(points, err = 0.05, corner = {}) {
   const pts = dedupe(points);
   const n = pts.length;
   if (n < 4) return [];
-  const corners = findCorners(pts);
+  const corners = findCorners(pts, corner.window, corner.minAngle);
   const segs = [], cornerAtSegStart = [];
   if (corners.length === 0) {
     // smooth all the way round: start at the top-most point and keep the tangent continuous across the seam

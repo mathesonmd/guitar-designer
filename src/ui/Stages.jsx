@@ -20,8 +20,9 @@ export const STAGES = [
 // The stage that holds the settings of whatever is picked on the drawing.
 export function stageOf(sel, now) {
   if (!sel) return null;
-  if (sel.kind === 'outline' || sel.kind === 'node') return sel.of === 'head' ? 'head' : sel.of ? 'controls' : now === 'body' ? null : 'shape';
-  return { curve: 'shape', truss: 'neck', side: 'head', tongue: 'head', volute: 'head', tuner: 'head', pickup: 'pickups', control: 'controls', plate: 'controls', cavity: 'controls', channel: 'controls', edgebevel: 'body', bevel: 'body' }[sel.kind] || null;
+  if (sel.kind === 'outline' || sel.kind === 'node') return sel.of === 'head' ? 'head' : sel.of === 'bevel' ? 'body' : sel.of ? 'controls' : now === 'body' ? null : 'shape';
+  if (sel.kind === 'curve') return now === 'head' ? null : 'shape'; // (the headstock stage has the curves too)
+  return { truss: 'neck', side: 'head', tongue: 'head', volute: 'head', tuner: 'head', pickup: 'pickups', control: 'controls', plate: 'controls', cavity: 'controls', channel: 'controls', bevel: 'body' }[sel.kind] || null;
 }
 
 export default function Stages({ stage, setStage, ...rest }) {

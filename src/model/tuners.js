@@ -10,24 +10,27 @@
 // The string nearest the tuners' side goes to the first post, the one closest to the nut, so that every
 // other string passes that post on its open side.
 //
-//   { x, v }  the hole's center: x across, v along the headstock's face from the nut line
+//   { x, v }  the hole's center: x across, v along the headstock's face from where it begins
 //   string    which string winds on it (0 = the bass-most)
 //   touch     where that string meets the post: { x, v }
 //   bend      degrees the string turns, seen from the front, at the nut (0 when the post is lined up)
 //   gap       wood left between the hole and the nearest place on the headstock's edge (negative: it breaks out)
+import { HEADSTOCK_SHAPES } from '../data/headstocks.js';
+import { TUNER_START, TUNER_LAYOUTS, HEADSTOCK_OUTLINE_START } from '../data/neckprofiles.js';
 import { distToPoly, pointInPoly } from '../core/poly.js';
 
 const num = (v, lo, hi, d) => (Number.isFinite(+v) && v !== null && v !== '' ? Math.max(lo, Math.min(hi, +v)) : d);
 export const tunersAligned = (tn) => (tn && String(tn.layout) === '6' ? tn.align !== false : !!(tn && tn.layout === '3+3' && tn.align === true));
 
 // A string's line carried straight on past the nut: x at a distance v along the headstock's face. (The face tilts
-// back from the nut, so a step along it is a shorter step along the neck: `cos` of the angle.)
-export function stringPast(s, v, cos) {
+// back, so a step along it is a shorter step along the neck: `cos` of the angle. `lead` is how far past the nut
+// line the headstock begins.)
+export function stringPast(s, v, cos, lead = 0) {
   const slope = (s.nut.x - s.saddle.x) / (s.nut.y - s.saddle.y);
-  return s.nut.x + slope * v * cos;
+  return s.nut.x + slope * (lead + v * cos);
 }
 
-export function buildTuners(tn, { strings, cos, poly, length }) {
+export function buildTuners(tn, { strings, cos, poly, length, lead = 0 }) {
   const six = tn && String(tn.layout) === '6';
   if (!tn || !(six || tn.layout === '3+3')) return [];
   const d = num(tn.hole, 3, 16, 10), post = num(tn.post, 2, 12, 6.35) / 2, aligned = tunersAligned(tn);
@@ -35,10 +38,10 @@ export function buildTuners(tn, { strings, cos, poly, length }) {
   const rows = six ? [[tn.side === 'treble' ? 1 : -1, 6]] : [[-1, 3], [1, 3]], last = strings.length - 1, out = [];
   for (const [sign, count] of rows) for (let k = 0; k < count; k++) {
     const v = first + k * pitch, si = sign < 0 ? k : last - k, s = si >= 0 && si <= last ? strings[si] : null;
-    const x = aligned && s ? stringPast(s, v, cos) + sign * post : sign * (a + ((b - a) * k) / (count - 1));
+    const x = aligned && s ? stringPast(s, v, cos, lead) + sign * post : sign * (a + ((b - a) * k) / (count - 1));
     const touch = s ? { x: x - sign * post, v } : null;
     let bend = 0;
-    if (s) { const was = Math.atan2(s.nut.x - s.saddle.x, s.nut.y - s.saddle.y), now = Math.atan2(touch.x - s.nut.x, v * cos); bend = Math.abs(((now - was) * 180) / Math.PI); }
+    if (s) { const was = Math.atan2(s.nut.x - s.saddle.x, s.nut.y - s.saddle.y), now = Math.atan2(touch.x - s.nut.x, lead + v * cos); bend = Math.abs(((now - was) * 180) / Math.PI); }
     const at = { x, y: v }, away = distToPoly(at, poly).d;
     out.push({ x, v, d, post, side: sign < 0 ? 'bass' : 'treble', n: k + 1, string: s ? si : null, touch, bend, aligned: aligned && !!s, past: v > length, gap: (pointInPoly(at, poly) ? away : -away) - d / 2 });
   }
@@ -50,7 +53,7 @@ export function buildTuners(tn, { strings, cos, poly, length }) {
     t.clear = Infinity;
     for (const o of out) {
       if (o === t || o.v >= t.v) continue;
-      const u = o.v / t.v, sx = n.x + (t.touch.x - n.x) * u;
+      const u = (lead + o.v * cos) / (lead + t.v * cos), sx = n.x + (t.touch.x - n.x) * u;
       const off = Math.abs(sx - o.x) - o.post;
       if (off < t.clear) { t.clear = off; t.over = o.n; }
     }
@@ -84,4 +87,49 @@ export function inlineOutline(tuners, nutWidth, edge) {
   const out = nodes.map((n) => ({ ...n, x: r(n.x), y: r(n.y), ix: r(n.ix), iy: r(n.iy), ox: r(n.ox), oy: r(n.oy) }));
   // (the outline is stored from the bass corner of the nut round to the treble one)
   return { open: true, nodes: s > 0 ? out : out.reverse().map((n) => ({ ...n, ix: n.ox, iy: n.oy, ox: n.ix, oy: n.iy })) };
+}
+
+// One of the starting shapes (data/headstocks.js) drawn around these tuner holes, ready to store.
+export function shapedHeadstock(shape, tuners, nutWidth, edge) {
+  const hw = nutWidth / 2, r = (v) => Math.round(v * 100) / 100;
+  const turn = (nodes) => nodes.slice().reverse().map((n) => ({ ...n, x: -n.x, ix: -n.ox, iy: n.oy, ox: -n.ix, oy: n.iy }));
+  let nodes;
+  if (shape.half) {
+    // drawn as the bass half, then mirrored; the middle point belongs to both halves
+    const half = shape.half(hw), mid = half[half.length - 1];
+    nodes = [...half.slice(0, -1), { ...mid, ox: -mid.ix, oy: mid.iy }, ...turn(half.slice(0, -1))];
+  } else {
+    if (tuners.length !== 6) return null;
+    const s = tuners[0].side === 'treble' ? -1 : 1, A = { x: s * tuners[0].x, y: tuners[0].v }, B = { x: s * tuners[5].x, y: tuners[5].v }, L = Math.hypot(B.x - A.x, B.y - A.y), u = { x: (B.x - A.x) / L, y: (B.y - A.y) / L };
+    nodes = shape.draw({ A, B, u, out: { x: -u.y, y: u.x }, tilt: (Math.atan2(u.y, u.x) * 180) / Math.PI }, hw, edge);
+    if (s < 0) nodes = turn(nodes);
+  }
+  return { open: true, nodes: nodes.map((n) => ({ x: r(n.x), y: r(n.y), ix: r(n.ix), iy: r(n.iy), ox: r(n.ox), oy: r(n.oy), k: n.k })) };
+}
+
+// The headstock's outline and its tuners go together. While the outline is still a starting shape nobody has
+// reshaped, a change to the tuners draws it again around them; once a point has been moved it is left alone.
+// `strings` are the guitar's (their lines set where lined-up holes go).
+// (The shapes are drawn as if the headstock began at the nut line. How far past it the headstock really begins moves
+// a lined-up hole by a fraction of a millimeter sideways, too little to redraw an outline for.)
+const holesOf = (head, strings) => buildTuners(head.tuners, { strings, cos: head.kind === 'flat' ? 1 : Math.cos((head.angle * Math.PI) / 180), poly: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }], length: 400 });
+const draws = (head, key, strings, nutWidth) => { const s = HEADSTOCK_SHAPES[key]; return s ? shapedHeadstock(s, holesOf(head, strings), nutWidth, (head.tuners || {}).edge || 13) : null; };
+const alike = (a, b) => !!a && !!b && a.length === b.length && a.every((n, i) => ['x', 'y', 'ix', 'iy', 'ox', 'oy'].every((k) => ((i === 0 || i === a.length - 1) && k === 'x') || Math.abs(n[k] - b[i][k]) < 0.02) && n.k === b[i].k);
+export function untouchedShape(head, strings, nutWidth) {
+  if (alike(head.outline.nodes, HEADSTOCK_OUTLINE_START)) return 'rounded';
+  const o = draws(head, head.shape, strings, nutWidth);
+  return o && alike(head.outline.nodes, o.nodes) ? head.shape : null;
+}
+export function changeTuners(head, patch, strings, nutWidth) {
+  const was = untouchedShape(head, strings, nutWidth), next = { ...head, tuners: { ...TUNER_START, ...(head.tuners || {}), ...patch } }, layout = String(next.tuners.layout);
+  if (!was || layout === 'none') return next;
+  const key = HEADSTOCK_SHAPES[was].layout === layout ? was : Object.keys(HEADSTOCK_SHAPES).find((k) => HEADSTOCK_SHAPES[k].layout === layout);
+  return pickShape(next, key, strings, nutWidth, true);
+}
+// Give the headstock one of the starting shapes, with the tuners it is drawn for unless `keep` says they are set.
+export function pickShape(head, key, strings, nutWidth, keep = false) {
+  const s = HEADSTOCK_SHAPES[key], tu = { ...TUNER_START, ...(head.tuners || {}) };
+  const tuners = keep || String(tu.layout) === s.layout ? tu : { ...tu, layout: s.layout, align: undefined, ...TUNER_LAYOUTS[s.layout], ...(s.tuners || {}) };
+  const next = { ...head, tuners, shape: key };
+  return { ...next, outline: draws(next, key, strings, nutWidth) || head.outline };
 }

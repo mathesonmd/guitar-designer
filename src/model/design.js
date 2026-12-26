@@ -2,6 +2,7 @@
 // Frame: x = 0 on the centerline (+x = treble side, as seen from the front with the neck up),
 // y = 0 on the scale line (exactly one scale length from the nut), +y toward the neck.
 import { cleanCurves } from './curves.js';
+import { cleanRest } from './push.js';
 import { makePart, makePlate, makeChannel } from './controls.js';
 import { PART_TYPES, TYPE_FOR_KIND } from '../data/controls.js';
 import { NECK_PRESETS } from '../data/necks.js';
@@ -15,6 +16,7 @@ import { SHOP } from '../data/shop.js';
 import { DEFAULT_THICKNESS, WOOD_LEFT_UNDER_CONTROLS } from '../data/parts.js';
 import { SETUP_START, SADDLE_HEIGHTS } from '../data/setup.js';
 import { cleanFretboard, fretboardInUse } from './fretboard.js';
+import { cleanBoard } from '../fretboard/board.js';
 
 export const SCHEMA = 'blackchapel.guitar/v1';
 const IN = 25.4;
@@ -193,12 +195,13 @@ export function edgeRounds(design) {
 }
 
 // The bevel around the top edge, or null when it is off. `width` and `drop` are its general width and its
-// general depth at the body edge; an outline point can carry its own (`bw`, `bd`). `roll` is 0 for a flat
+// general depth at the body edge; an outline point can carry its own (`bw`, `bd`). `line` is its inner line once that
+// has been drawn (bevelline.js), and the widths are then not used. `roll` is 0 for a flat
 // bevel, up to 1 for one that leaves the top level and steepens toward the edge.
 export function edgeBevel(design) {
   const c = design.body.edgeBevel, T = design.body.thickness;
   if (!c || !c.on) return null;
-  return { width: Math.max(0, c.width || 0), drop: Math.max(0, Math.min(c.drop || 0, T - 3)), roll: Math.max(0, Math.min(1, c.roll || 0)) };
+  return { width: Math.max(0, c.width || 0), drop: Math.max(0, Math.min(c.drop || 0, T - 3)), roll: Math.max(0, Math.min(1, c.roll || 0)), line: c.line && Array.isArray(c.line.nodes) && c.line.nodes.length > 2 ? c.line : null };
 }
 
 // The purfling channel that follows the edge bevel's inner line, or null when it is off (or there is no bevel).
@@ -270,7 +273,8 @@ export function defaultDesign() {
     strings: { count: 6, nutSpread: 1.375 * IN },
     compensation: { treble: 0.03 * IN, bass: 0.09 * IN },
     setup: { ...SETUP_START }, // string height: see data/setup.js
-    fretboard: null,           // a Fretboard Designer build file, once one is loaded: see model/fretboard.js
+    board: null,               // the settings of the fretboard designed for this guitar: see fretboard/board.js
+    fretboard: null,           // its drawing (or that of a build file that was loaded): see model/fretboard.js
     bridge: makeBridge('hipshot'),
     pickups: [makePickup('humbucker', 'bridge'), makePickup('strat', 'middle'), makePickup('strat', 'neck')],
     controls: [makeControl('switch', 108, 3), makeControl('pot', 97, -32), makeControl('pot', 86, -66)],
@@ -292,6 +296,7 @@ export function defaultDesign() {
       regHoles: [],
     },
     ghosts: [],
+    rest: {},   // an outline a drafting curve is pushing, as it was before (model/shaping.js)
     curves: [], // drafting curves: guide lines to shape outlines against (model/curves.js)
     verified: {}, // neck numbers the user has confirmed on the real neck: { key: the value that was confirmed }
   };
@@ -311,6 +316,7 @@ export function normalizeDesign(raw) {
   // (a headstock saved before volutes had a shape keeps the smooth one it was drawn with)
   out.neck.head = { ...d.neck.head, ...(rawHead ? { voluteStyle: 'smooth', ...rawHead } : {}) };
   const rr = rawHead && rawHead.ridge;
+  out.neck.head.levelMore = Math.max(0, Math.min(80, Number(out.neck.head.levelMore) || 0));
   out.neck.head.ridge = { ...d.neck.head.ridge, ...(rr && Array.isArray(rr.points) && rr.points.length > 1 ? rr : {}) };
   if (!rawHead || !rawHead.outline || !Array.isArray(rawHead.outline.nodes) || rawHead.outline.nodes.length < 3) out.neck.head.outline = d.neck.head.outline;
   else out.neck.head.outline = { open: true, nodes: rawHead.outline.nodes };
@@ -320,6 +326,7 @@ export function normalizeDesign(raw) {
   out.compensation = { ...d.compensation, ...(raw.compensation || {}) };
   out.setup = cleanSetup(raw.setup);
   out.fretboard = cleanFretboard(raw.fretboard);
+  out.board = out.fretboard ? cleanBoard(raw.board) : null;
   out.bridge = raw.bridge && BRIDGES[raw.bridge.type]
     ? {
       type: raw.bridge.type, params: { ...(BRIDGES[raw.bridge.type].params || {}), ...(raw.bridge.params || {}) },
@@ -357,6 +364,7 @@ export function normalizeDesign(raw) {
   if (!raw.outline || !Array.isArray(raw.outline.nodes) || raw.outline.nodes.length < 2) out.outline = d.outline;
   out.ghosts = Array.isArray(raw.ghosts) ? raw.ghosts : [];
   out.curves = cleanCurves(raw.curves);
+  out.rest = cleanRest(raw.rest);
   out.units = raw.units === 'mm' ? 'mm' : 'in';
   // the pocket's sides follow the fretboard's edges; a design saved when the pocket was straight-sided has its
   // corners at the pocket a little off the new edges, so they are seated on them as it opens

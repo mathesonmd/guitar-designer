@@ -174,8 +174,8 @@ export function buildTemplates(design, g) {
   const dishNote = dish ? [`Belly cut: a shallow cone, inside the engraved curve, ${lenLabel(dish.drop, u)} deep at the edge${dish.blend > 0 ? `, rim rounded to a ${lenLabel(dish.blend, u)} radius` : ''}`] : [];
 
   const ownPocket = tool.pocketSheet === 'own';
-  const topCuts = g.cuts.filter((c) => c.side === 'top' && c.kind !== 'partslot' && c.kind !== 'pickupPart' && !(ownPocket && c.kind === 'pocket'));
-  const backCuts = g.cuts.filter((c) => c.side === 'back' && c.kind !== 'cover');
+  const topCuts = g.cuts.filter((c) => c.side === 'top' && c.kind !== 'partslot' && c.kind !== 'pickupPart' && c.kind !== 'bridgePart' && !(ownPocket && c.kind === 'pocket'));
+  const backCuts = g.cuts.filter((c) => c.side === 'back' && c.kind !== 'cover' && c.kind !== 'bridgePart');
   const coverCuts = g.cuts.filter((c) => c.kind === 'cover');
   const topHoles = g.holes.filter((h) => h.side === 'top' || h.side === 'through');
   const backHoles = g.holes.filter((h) => h.side === 'back' || (h.side === 'through' && h.kind !== 'through'));
@@ -210,6 +210,9 @@ export function buildTemplates(design, g) {
   if (backCuts.length || backHoles.length || dish) sheets.push(makeSheet({ id: 'back', name: 'Back template', tag: 'BACK (MIRRORED)', side: 'back', cuts: backCuts, holes: backHoles, marks: dishMark, notes: dishNote }));
   if (coverCuts.length) sheets.push(makeSheet({ id: 'cover', name: 'Cover recess template', tag: 'COVER RECESS, BACK (MIRRORED)', side: 'back', cuts: coverCuts, holes: [], toolLines: cavityOnly }));
 
+  // a deeper step inside a bridge's rout has a template of its own, to go on after the first
+  for (const c of g.cuts.filter((q) => q.kind === 'bridgePart')) sheets.push(makeSheet({ id: c.id.replace(':', '-'), name: `${c.label} template`, tag: `${c.label.toUpperCase()}${c.side === 'back' ? ', BACK (MIRRORED)' : ''}`, side: c.side, cuts: [c], holes: [], toolLines: cavityOnly }));
+
   // a pattern for each pickguard or control plate, at its finished edge like the others
   g.plates.forEach((p, i) => {
     sheets.push(makeSheet({ id: `plate${i + 1}`, name: `${p.name} pattern`, tag: `${p.name.toUpperCase()}, ${lenLabel(p.thickness, u)} THICK`, side: 'top', outer: p.outer,
@@ -233,7 +236,7 @@ export function clearanceAt(p, g) {
   if (!pointInPoly(p, g.outline)) return 0;
   let d = distToPoly(p, g.outline, true).d;
   for (const c of g.cuts) {
-    if (c.kind === 'pickupPart') continue;
+    if (c.kind === 'pickupPart' || c.kind === 'bridgePart') continue;
     if (pointInPoly(p, c.poly)) return 0;
     d = Math.min(d, distToPoly(p, c.poly, true).d);
   }
@@ -253,7 +256,10 @@ export function defaultRegHoles(design, g) {
     return { x: 0, y: Math.round(best.y * 2) / 2 };
   };
   const plate = g.bridge.outlines.map((o) => bbox(o)).find((b) => b.x0 < 0 && b.x1 > 0 && b.h > 2 * r + 12);
-  const bridgePin = plate ? clearest(plate.y0 + r + 3, plate.y1 - r - 3) : clearest(-12, 6);
+  const lowest = Math.min(...g.cuts.filter((c) => c.ref === 'bridge').map((c) => bbox(c.poly).y0));
+  // a bridge with routs of its own: below them, or between its parts where nothing is left below
+  const tail = g.bbox.y0 + r + 10, below = Math.min(lowest, 0) - r - 5;
+  const bridgePin = Number.isFinite(lowest) ? clearest(tail, below > tail ? below : 6) : plate ? clearest(plate.y0 + r + 3, plate.y1 - r - 3) : clearest(-12, 6);
   const neckPin = clearest(g.heelY - 30, g.heelY - 6, g.heelY - 7);
   return [bridgePin, neckPin];
 }

@@ -27,18 +27,18 @@ export default function TrussView({ design, g, setSel, edit, begin, commit }) {
   // the wood: its top, its back on the centerline, and its two sides, by distance from the nut
   const wood = useMemo(() => {
     if (!neck) return null;
-    const hd = neck.head, back = backUnder(neck), rings = hd ? hd.sections.slice(1) : [];
-    const end = hd ? Math.min(rings[rings.length - 1].p3[0][1] - g.nutY + 40, hd.length * hd.cos - 1) : 0;
-    const face = (s) => (hd && s > 0 ? hd.faceZ(g.nutY + s) - neck.top : 0);
+    const hd = neck.head, lead = neck.lead, back = backUnder(neck), rings = hd ? hd.sections.slice(1) : [];
+    const end = hd ? Math.min(rings[rings.length - 1].p3[0][1] - g.nutY + 40, lead + hd.length * hd.cos - 1) : lead;
+    const face = (s) => (hd ? hd.faceZ(g.nutY + s) - neck.top : 0);
     const half = (s) => {
-      if (s <= 0) return [-g.neckHalf(g.nutY + s), g.neckHalf(g.nutY + s)];
+      if (s <= lead) return [-g.neckHalf(g.nutY + s), g.neckHalf(g.nutY + s)];
       let a = null, b = null;
       for (const q of rings) { const p = q.p3, y = p[0][1] - g.nutY; if (y <= s) a = q; else { b = q; break; } }
       const at = (q) => [q.p3[0][0], q.p3[q.p3.length - 1][0]];
       if (a && b) { const ya = a.p3[0][1] - g.nutY, yb = b.p3[0][1] - g.nutY, t = (s - ya) / (yb - ya || 1), p = at(a), q = at(b); return [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]; }
-      if (b) { const h = g.neckHalf(g.nutY), yb = b.p3[0][1] - g.nutY, t = s / (yb || 1), q = at(b); return [-h + (q[0] + h) * t, h + (q[1] - h) * t]; }
+      if (b) { const h = g.neckHalf(neck.headY), yb = b.p3[0][1] - g.nutY, t = (s - lead) / (yb - lead || 1), q = at(b); return [-h + (q[0] + h) * t, h + (q[1] - h) * t]; }
       // past the transition: the headstock's own outline
-      const v = s / hd.cos, P = hd.poly; let x0 = Infinity, x1 = -Infinity;
+      const v = (s - lead) / hd.cos, P = hd.poly; let x0 = Infinity, x1 = -Infinity;
       for (let i = 0; i < P.length; i++) { const p = P[i], q = P[(i + 1) % P.length]; if ((p.y > v) === (q.y > v)) continue; const x = p.x + ((q.x - p.x) * (v - p.y)) / (q.y - p.y); x0 = Math.min(x0, x); x1 = Math.max(x1, x); }
       return x1 > x0 ? [x0, x1] : [0, 0];
     };
@@ -130,7 +130,7 @@ export default function TrussView({ design, g, setSel, edit, begin, commit }) {
   // a pocket that just touches the adjuster all round, to be dragged out from there: no clearance is made up
   const wrapPart = () => {
     begin();
-    const r = ad.dia / 2, far = head ? ad.y1 - (ac ? ac.boardEnd : g.nutY + (g.nut ? g.nut.boardPast : 0)) : tr.yHeel - ad.y0;
+    const r = ad.dia / 2, far = head ? ad.y1 - (ac && ac.boardEnd ? ac.boardEnd : g.nut.boardEnd) : tr.yHeel - ad.y0;
     set({ accessWidth: Math.max(ad.dia, tr.width), accessDepth: Math.max(ad.c + r, tr.depth), accessLength: Math.max(0.5, far) });
     commit();
   };

@@ -1,4 +1,5 @@
 import { filletPoly } from '../core/poly.js';
+import { NUT_THICKNESS_START } from '../data/neckprofiles.js';
 
 // The truss rod channel: a straight slot with a flat bottom down the middle of the neck's top face, cut
 // before the fretboard is glued on, for a two-way rod. With it, an optional wider pocket at the end where
@@ -15,9 +16,7 @@ import { filletPoly } from '../core/poly.js';
 //   accessWidth, accessLength, accessDepth   the pocket for the adjuster. All 0 = no pocket.
 //                 At the heel it carries on `accessLength` from the channel's end toward the end of the heel.
 //                 At the headstock it runs from the channel's end to `accessLength` past the end of the
-//                 fretboard: that is the nut line until a nut has been read from a Fretboard Designer file,
-//                 and with one, the fretboard's end past the nut (the back of the nut, or the end of its
-//                 shelf). So `accessLength` is the length of pocket left open on the headstock.
+//                 fretboard past the nut (the back of the nut, or the end of its shelf: see nutSpace). So `accessLength` is the length of pocket left open on the headstock.
 //   accessR       the radius of the pocket's corners, seen from above (0 = square)
 //   ends          'square' or 'round': the channel's ends (round = half its width, as a bit that wide leaves them)
 //   adjKind       'none', 'barrel' (a round nut turned with a key along the rod) or 'wheel' (a spoke wheel turned
@@ -76,7 +75,7 @@ export function buildTruss(design, g) {
   const accessSizes = ['accessWidth', 'accessLength', 'accessDepth'].filter((k) => t[k] > 0);
   let access = null;
   if (accessSizes.length === 3) {
-    const nut = cleanNut(design.neck.nut), boardEnd = g.nutY + (nut.thickness > 0 ? nut.boardPast : 0);
+    const boardEnd = g.nutY + nutSpace(design.neck.nut).boardPast;
     const a = t.adjust === 'heel' ? yHeel : yHead, b = t.adjust === 'heel' ? yHeel - t.accessLength : boardEnd + t.accessLength;
     const r = Math.min(t.accessR, t.accessWidth / 2, Math.abs(b - a) / 2);
     access = { poly: r > 0 ? filletPoly(rect(t.accessWidth / 2, a, b), r, 0.005) : rect(t.accessWidth / 2, a, b), r, width: t.accessWidth, length: t.accessLength, depth: t.accessDepth, y0: Math.min(a, b), y1: Math.max(a, b), ...(t.adjust === 'heel' ? {} : { boardEnd, pastNut: boardEnd - g.nutY, underBoard: boardEnd - yHead }) };
@@ -115,10 +114,10 @@ export function buildTruss(design, g) {
     get pocketUnder() {
       if (!access || !g.neck) return null;
       if (thin === undefined) {
-        const back = backUnder(g.neck), hd = g.neck.head, floor = g.neck.top - access.depth, half = access.width / 2, end = hd ? g.nutY + hd.length * hd.cos : g.nutY;
+        const back = backUnder(g.neck), hd = g.neck.head, floor = g.neck.top - access.depth, half = access.width / 2, end = g.neck.headY + (hd ? hd.length * hd.cos : 0);
         thin = null;
         for (let y = Math.max(access.y0, g.heelY); y <= Math.min(access.y1, end) + 1e-9; y += 0.5) {
-          const face = hd && y > g.nutY ? hd.faceZ(y) : g.neck.top;
+          const face = hd ? hd.faceZ(y) : g.neck.top;
           for (const x of [-half, -half / 2, 0, half / 2, half]) { const left = Math.min(floor, face) - back(x, y); if (!thin || left < thin.t) thin = { t: left, x, y, fromNut: g.nutY - y }; }
         }
       }
@@ -153,8 +152,8 @@ function buildAdjuster(t, { yHead, yHeel, access, g }) {
   let tool = null;
   const hd = g.neck && g.neck.head;
   if (hd && dir > 0 && t.adjKind === 'barrel') {
-    const end = access ? access.y1 : yHead, faceAt = (y) => (y <= g.nutY ? 0 : hd.faceZ(y) - g.neck.top);
-    let out = null; for (let y = y1; y <= g.nutY + hd.length * hd.cos; y += 0.25) if (faceAt(y) <= -c) { out = y; break; }
+    const end = access ? access.y1 : yHead, faceAt = (y) => hd.faceZ(y) - g.neck.top;
+    let out = null; for (let y = y1; y <= g.neck.headY + hd.length * hd.cos; y += 0.25) if (faceAt(y) <= -c) { out = y; break; }
     const run = end - y1;
     tool = { straight: out !== null && end >= out - 0.25, out: out === null ? null : out - g.nutY, tip: run > 0.01 ? Math.max(0, (Math.atan2(faceAt(end) + c, run) * 180) / Math.PI) : 90 };
   }
@@ -168,8 +167,8 @@ function buildAdjuster(t, { yHead, yHeel, access, g }) {
 // The nut, as the owner's Fretboard Designer makes it: cut in the fretboard, its front face on the nut
 // line (or `gap` behind a zero fret), `thickness` measured along the neck toward the headstock. `boardPast`
 // is how far the fretboard itself runs past the nut line: to the back of the nut ('flush'), or further
-// ('shelf'). Nothing is built in: the numbers come only from a Fretboard Designer build file, and until one
-// is loaded (thickness 0) no nut is drawn.
+// ('shelf'). The numbers come from the fretboard, or are typed. Until then (thickness 0) the nut still needs a
+// place to sit, so `nutSpace` allows the Fretboard Designer's own starting thickness for it, marked `assumed`.
 export const NUT_START = { thickness: 0, gap: 0, boardPast: 0, mount: 'flush', zeroFret: false };
 export function cleanNut(raw) {
   const r = raw && typeof raw === 'object' ? raw : {};
@@ -183,11 +182,20 @@ export function nutFromFretboardFile(params, k) {
   const zeroFret = !!p.zeroFret, gap = zeroFret ? num(p.nutZeroGap) * k : 0, shelf = p.nutMount === 'shelf';
   return cleanNut({ thickness, gap, zeroFret, mount: shelf ? 'shelf' : 'flush', boardPast: shelf ? num(p.spaceBeforeNut) * k : gap + thickness });
 }
-// The nut on the drawing: null until a file has been loaded. The nut and the end of the fretboard follow the
-// fretboard's edges carried on past the nut line, as the Fretboard Designer draws them.
+export function nutSpace(raw) {
+  const n = cleanNut(raw);
+  return n.thickness > 0 ? { ...n, assumed: false } : { ...cleanNut({ thickness: NUT_THICKNESS_START }), assumed: true };
+}
+// How far past the nut line the neck's top stays level, before the headstock begins: to the end of the fretboard,
+// and on by as much as the design asks for.
+export function levelPast(nk) {
+  const more = nk.head && nk.head.on ? num(nk.head.levelMore) : 0;
+  return Math.min(120, nutSpace(nk.nut).boardPast + Math.min(80, more));
+}
+// The nut on the drawing. The nut and the end of the fretboard follow the fretboard's edges carried on past the
+// nut line, as the Fretboard Designer draws them.
 export function buildNut(design, g) {
-  const n = cleanNut(design.neck.nut);
-  if (!(n.thickness > 0)) return null;
+  const n = nutSpace(design.neck.nut);
   const front = g.nutY + n.gap, back = front + n.thickness, end = g.nutY + n.boardPast;
   const at = (y) => g.neckHalf(y);
   return {

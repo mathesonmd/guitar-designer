@@ -64,7 +64,7 @@ test('a roundover too large for the outline is refused in plain words, and squar
 test('holes with no stated depth are left out and named; through holes are in', () => {
   const d = defaultDesign(); d.bridge = makeBridge('tom');
   const g = derive(d, { tol: 0.005 });
-  assert.deepEqual(holesLeftOut(g), [{ what: 'Bridge post holes', count: 2 }, { what: 'Tailpiece stud holes', count: 2 }]);
+  assert.deepEqual(holesLeftOut(g), [{ what: 'Post and stud holes', count: 2 }, { what: 'Tailpiece stud holes', count: 2 }]);
   const g0 = derive(defaultDesign(), { tol: 0.005 });
   assert.deepEqual(holesLeftOut(g0).map((l) => l.what), ['Bridge screw holes', 'String ferrule holes']);
   // the sliced solid drills the posts 20 mm deep for the picture; the CAD solid must not

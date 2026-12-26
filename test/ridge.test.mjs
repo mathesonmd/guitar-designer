@@ -36,7 +36,7 @@ test('the crest is a U: highest at its bottom on the centerline, its arms runnin
 test('every cross-section of the built neck lies on it, at the crown and across the width', () => {
   for (const kind of ['angled', 'flat']) {
     const g = make({ round: 0 }, { kind }), h = g.neck.head;
-    for (const q of [...g.neck.sections.filter((c) => c.y > g.nutY - 60), ...h.sections]) { const c = q.p3[25], want = h.backZ(c[1]) - h.centerOut(c[1] - g.nutY); assert.ok(Math.abs(c[0]) < 1e-9 && Math.abs(c[2] - want) < 1e-6, `${kind}: ${(c[1] - g.nutY).toFixed(1)} mm from the nut the crown is ${(c[2] - want).toFixed(3)} mm off`); }
+    for (const q of [...g.neck.sections.filter((c) => c.y > g.neck.headY - 60), ...h.sections]) { const c = q.p3[25], want = h.backZ(c[1]) - h.centerOut(c[1] - g.neck.headY); assert.ok(Math.abs(c[0]) < 1e-9 && Math.abs(c[2] - want) < 1e-6, `${kind}: ${(c[1] - g.neck.headY).toFixed(1)} mm from the nut the crown is ${(c[2] - want).toFixed(3)} mm off`); }
   }
 });
 

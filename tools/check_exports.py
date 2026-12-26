@@ -139,6 +139,12 @@ def vertical_runs(e):
 # (worked out here from the neck's own numbers), and at their wide ends, where the heel's rounded corners
 # begin, the walls are as far apart as the neck is wide there.
 lean = (nk['heelWidth'] - nk['nutWidth']) / 2 / nk['nutToHeel']
+NUT_START = 3.175  # the nut's thickness while the design has none of its own (1/8 in)
+def lead_of(neck):
+    '''How far past the nut line the headstock begins: the end of the fretboard, and any level stretch asked for.'''
+    nt = neck.get('nut') or {}; hd = neck.get('head') or {}
+    past = max(nt.get('boardPast', 0), nt.get('gap', 0) + nt['thickness']) if nt.get('thickness', 0) > 0 else NUT_START
+    return past, past + (hd.get('levelMore', 0) if hd.get('on') else 0)
 def taper_half(y): return (nk['nutWidth'] + (nk['heelWidth'] - nk['nutWidth']) * (nk['scale'] - y) / nk['nutToHeel']) / 2
 pocket_R = nk['heelCornerR']; heel_y = nk['scale'] - nk['nutToHeel']
 pocket_cx = taper_half(heel_y + pocket_R) - pocket_R * math.hypot(1, lean)   # center of a heel corner arc: R from the end wall and from the leaning side
@@ -417,12 +423,12 @@ for f in glob.glob(D + '/tuners-cnc-pack.zip'):
         hh, hp = parse_dxf(tz.read(hn[0]).decode())
         circles = [p for p in hp if p.get('r') and 'TUNER' in p['layer']]
         rows = [(-1, 3), (1, 3)] if tu['layout'] == '3+3' else [((1 if tu['side'] == 'treble' else -1), 6)]
-        want = [(sg * (tu['inFirst'] + (tu['inLast'] - tu['inFirst']) * k / (n - 1)), tu['first'] + k * tu['pitch']) for sg, n in rows for k in range(n)]
+        want = [(sg * (tu['inFirst'] + (tu['inLast'] - tu['inFirst']) * k / (n - 1)), lead_of(nd['neck'])[1] + tu['first'] + k * tu['pitch']) for sg, n in rows for k in range(n)]
         check(len(circles) == len(want) and all(abs(p['r'] - tu['hole'] / 2) < 1e-4 for p in circles), 'headstock file: %d tuner holes, %.2f mm across, as true circles' % (len(circles), tu['hole']))
         check(all(any(abs(p['c'][0] - x) < 1e-4 and abs(p['c'][1] - y) < 1e-4 for p in circles) for x, y in want), 'each tuner hole is where the design\'s numbers put it, measured from the nut line and the centerline')
         check(all(p['layer'] == 'THROUGH_TUNER_%.2fMM_HOLE' % tu['hole'] for p in circles), 'on a layer named with the hole\'s size')
         outl = [p for p in hp if p['layer'] == 'HEADSTOCK_OUTLINE']
-        far = max(n['y'] for n in hd['outline']['nodes'])
+        far = lead_of(nd['neck'])[1] + max(n['y'] for n in hd['outline']['nodes'])
         if outl and outl[0].get('v'):
             ys = [q[1] for q in outl[0]['v']]
             check(abs(min(ys)) < 0.05 and abs(max(ys) - far) < 0.6, 'the headstock outline stands on the nut line and is %.1f mm long' % (max(ys) - min(ys)))
@@ -451,16 +457,17 @@ for f in glob.glob(D + '/truss-cnc-pack.zip'):
             check(len(ac) == 1 and ac[0]['layer'] == 'TOP_TRUSS_ROD_ADJUSTER_POCKET_%.2fMM_WIDE_%.2fMM_DEEP' % (tr['accessWidth'], tr['accessDepth']), 'one pocket for the adjuster, on a layer named with its width and depth')
             if ac:
                 x0, x1, y0, y1 = span(ac[0])
-                nt = tn.get('nut') or {}; past = nt.get('boardPast', 0) if nt.get('thickness', 0) > 0 else 0   # the fretboard's end past the nut line
+                past = lead_of(tn)[0]   # the fretboard's end past the nut line
                 want = (-tr['fromNut'], past + tr['accessLength']) if tr['adjust'] != 'heel' else (-tr['fromNut'] - tr['length'] - tr['accessLength'], -tr['fromNut'] - tr['length'])
                 check(abs(x1 - x0 - tr['accessWidth']) < 1e-4 and abs(y0 - want[0]) < 1e-4 and abs(y1 - want[1]) < 1e-4, ('the pocket is %.2f mm wide and carries on %.2f mm from the heel end of the channel' % (x1 - x0, y1 - y0)) if tr['adjust'] == 'heel' else ('the pocket is %.2f mm wide and runs from the channel to %.2f mm past the end of the fretboard, which is %.2f mm past the nut line' % (x1 - x0, y1 - past, past)))
         ol = [p for p in npolys if p['layer'] == 'NECK_OUTLINE']
         check(len(ol) == 1, 'the neck outline is one closed path')
         if ol:
             x0, x1, y0, y1 = span(ol[0])
-            check(abs(y1) < 1e-4 and abs(y0 + tn['nutToHeel']) < 1e-4, 'the neck outline runs from the nut line to the end of the heel, %.2f mm' % (y1 - y0))
-            top = [q for q in ol[0]['v'] if abs(q[1]) < 1e-4]
-            check(len(top) == 2 and abs(abs(top[0][0] - top[1][0]) - tn['nutWidth']) < 1e-3, 'and is the nut\'s width, %.3f mm, at the nut line' % tn['nutWidth'])
+            ny = lead_of(tn)[1]; nw = tn['nutWidth'] - (tn['heelWidth'] - tn['nutWidth']) * ny / tn['nutToHeel']
+            check(abs(y1 - ny) < 1e-4 and abs(y0 + tn['nutToHeel']) < 1e-4, 'the neck outline runs from where the headstock begins to the end of the heel, %.2f mm' % (y1 - y0))
+            top = [q for q in ol[0]['v'] if abs(q[1] - ny) < 1e-4]
+            check(len(top) == 2 and abs(abs(top[0][0] - top[1][0]) - nw) < 1e-3, 'and is as wide there as the fretboard\'s edges carried on, %.3f mm' % nw)
 
 for f in glob.glob(D + '/*-cnc-vectors-inch.zip'):
     iz = zipfile.ZipFile(f)
@@ -524,12 +531,12 @@ for f in glob.glob(D + '/*-neck.step'):
     if head.get('on'):
         flat = head.get('kind') == 'flat'  # a flat headstock is level with the neck, its face stepped down
         ang = 0.0 if flat else math.radians(head['angle']); far = max(n['y'] for n in head['outline']['nodes'])
-        check(abs(min(ys) - (nk['scale'] - nk['nutToHeel'])) < 1e-4 and abs(max(ys) - (nk['scale'] + far * math.cos(ang))) < 0.6, 'it runs from the end of the heel to the tip of the headstock, %.1f mm past the nut' % (max(ys) - nk['scale']))
+        check(abs(min(ys) - (nk['scale'] - nk['nutToHeel'])) < 1e-4 and abs(max(ys) - (nk['scale'] + lead_of(nk)[1] + far * math.cos(ang))) < 0.6, 'it runs from the end of the heel to the tip of the headstock, %.1f mm past the nut' % (max(ys) - nk['scale']))
         check(abs(max(zs) - (T + nk['heelStandProud'])) < 1e-4, 'its flat top stands %.3f mm above the body' % nk['heelStandProud'])
         low = T + nk['heelStandProud'] - far * math.sin(ang) - head['thickness'] * math.cos(ang) - (head.get('drop', 0) if flat else 0)
         check(abs(min(zs) - low) < 0.6, 'the tip of the headstock hangs %.1f mm below the top: its angle and thickness are right' % (T + nk['heelStandProud'] - min(zs)))
     else:
-        check(abs(max(ys) - nk['scale']) < 1e-4 and abs(min(ys) - (nk['scale'] - nk['nutToHeel'])) < 1e-4, 'it runs from the nut (one scale length from the scale line) to the end of the heel, %.2f mm' % (max(ys) - min(ys)))
+        check(abs(max(ys) - nk['scale'] - lead_of(nk)[1]) < 1e-4 and abs(min(ys) - (nk['scale'] - nk['nutToHeel'])) < 1e-4, 'it runs from the end of the fretboard, past the nut, to the end of the heel, %.2f mm' % (max(ys) - min(ys)))
         check(abs(max(zs) - (T + nk['heelStandProud'])) < 1e-4 and abs(min(zs) - (T - nk['pocketDepth'])) < 1e-4, 'its flat top stands %.3f mm above the body and its heel sits on the pocket floor' % nk['heelStandProud'])
     heel_x = [v[0] for v in vs if v[1] < nk['scale'] - nk['nutToHeel'] + nk['pocketLength'] + 1e-6]
     hk = (nk['heelWidth'] - nk['nutWidth']) / 2 / nk['nutToHeel']; hR = nk['heelCornerR']; hy = nk['scale'] - nk['nutToHeel']
