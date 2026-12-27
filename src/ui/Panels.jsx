@@ -35,9 +35,9 @@ import { bevelPlane, bellyDish } from '../model/solid.js';
 
 const DEG = 180 / Math.PI;
 
-export default function Panels({ step, tab, go, onSaveCnc, design, g, sel, setSel, change, edit, begin, commit, onStarter, onAddGhost, onPrintSheet, onSheetPhoto, onTraceGhost, onImportFretboard, onImportPlate, solid, fretboard }) {
+export default function Panels({ step, tab, go, onSaveCnc, design, g, sel, setSel, change, edit, begin, commit, onStarter, onAddGhost, onPrintSheet, onSheetPhoto, onGuitarPhoto, onRescale, onTraceGhost, onImportFretboard, onImportPlate, solid, fretboard }) {
   const u = design.units;
-  const fileRef = useRef(null), sheetRef = useRef(null), fbRef = useRef(null);
+  const fileRef = useRef(null), sheetRef = useRef(null), guitarRef = useRef(null), fbRef = useRef(null);
   // change(fn) records one undo step
   const set = (key, patch) => change((d) => ({ ...d, [key]: { ...d[key], ...patch } }));
   const setItem = (key, id, patch) => change((d) => ({ ...d, [key]: d[key].map((q) => (q.id === id ? { ...q, ...patch } : q)) }));
@@ -197,13 +197,14 @@ export default function Panels({ step, tab, go, onSaveCnc, design, g, sel, setSe
         {design.body.wood === 'custom' && <Row label="Density"><Num value={design.body.customDensity} min={100} max={1300} step={10} suffix="kg/m³" onChange={(v) => set('body', { customDensity: v })} /></Row>}
           {weight}
         </Group>
-        <Group id="shape-ref" title="Reference outlines" hint={design.ghosts.length || ''} open={design.ghosts.length > 0 || undefined}
-          action={<><input ref={fileRef} type="file" accept=".svg,.dxf,.png,.jpg,.jpeg,.webp,image/*" hidden onChange={(e) => { if (e.target.files[0]) onAddGhost(e.target.files[0]); e.target.value = ''; }} /><input ref={sheetRef} data-k="sheet-photo" type="file" accept="image/*" hidden onChange={(e) => { if (e.target.files[0]) onSheetPhoto(e.target.files[0]); e.target.value = ''; }} /><AddMenu>
+        <Group id="shape-ref" title="Photos and outlines" hint={design.ghosts.length || ''} open={design.ghosts.length > 0 || undefined}
+          action={<><input ref={fileRef} type="file" accept=".svg,.dxf,.png,.jpg,.jpeg,.webp,image/*" hidden onChange={(e) => { if (e.target.files[0]) onAddGhost(e.target.files[0]); e.target.value = ''; }} /><input ref={sheetRef} data-k="sheet-photo" type="file" accept="image/*" hidden onChange={(e) => { if (e.target.files[0]) onSheetPhoto(e.target.files[0]); e.target.value = ''; }} /><input ref={guitarRef} data-k="guitar-photo" type="file" accept="image/*" hidden onChange={(e) => { if (e.target.files[0]) onGuitarPhoto(e.target.files[0]); e.target.value = ''; }} /><AddMenu>
+          <button role="menuitem" data-k="add-guitar-photo" onClick={() => guitarRef.current.click()}>Photo of a guitar…<small>True size from its nut, 12th fret and bridge</small></button>
           <button role="menuitem" data-k="print-sheet" onClick={onPrintSheet}>Print a grid sheet…<small>Paper to draw your own shape on</small></button>
           <button role="menuitem" onClick={() => sheetRef.current.click()}>Photo of your grid sheet…<small>Squared up to true size</small></button>
           <button role="menuitem" onClick={() => onAddGhost('builtin:tStyle')}>T-style (shop template)</button>
           <button role="menuitem" onClick={() => onAddGhost('builtin:jStyle')}>J-style (shop template)</button>
-          <button role="menuitem" onClick={() => fileRef.current.click()}>Your file…<small>SVG, DXF or any photo</small></button>
+          <button role="menuitem" onClick={() => fileRef.current.click()}>Your file…<small>SVG or DXF drawing, or a photo</small></button>
           </AddMenu></>}>
         {design.ghosts.map((gh) => (
           <div className="card" key={gh.id}>
@@ -215,18 +216,23 @@ export default function Panels({ step, tab, go, onSaveCnc, design, g, sel, setSe
             </div>
             {gh.image && (
               <div className="body">
-                <button className="btn small" data-k="trace-ink" style={{ margin: '8px 0' }} onClick={() => onTraceGhost(gh)}>Trace the black line</button>
+                <div className="acts" style={{ display: 'flex', flexWrap: 'wrap', gap: 6, margin: '8px 0' }}>
+                  {!gh.sheet && <button className="btn small" data-k="rescale" onClick={() => onRescale(gh)}>{gh.scaled ? 'Set its lines again…' : 'Scale from nut and bridge…'}</button>}
+                  {!gh.scaled && <button className="btn small" data-k="trace-ink" onClick={() => onTraceGhost(gh)}>Trace the black line</button>}
+                </div>
+                {gh.scaled && <Facts items={[['Scale length in the photo', fmtWithUnit(gh.scaled, u)]]} />}
                 <Row label="Image width" htmlFor={`gw-${gh.id}`}><Len id={`gw-${gh.id}`} units={u} value={gh.w} min={10} max={3000} onChange={(v) => setItem('ghosts', gh.id, { w: v })} /></Row>
                 <Row label="Across"><Len units={u} value={gh.x || 0} onChange={(v) => setItem('ghosts', gh.id, { x: v })} /></Row>
                 <Row label="Along"><Len units={u} value={gh.y || 0} onChange={(v) => setItem('ghosts', gh.id, { y: v })} /></Row>
                 <Row label="Rotation"><Num value={gh.rot || 0} step={0.5} digits={1} suffix="°" min={-180} max={180} onChange={(v) => setItem('ghosts', gh.id, { rot: v })} /></Row>
-                {!gh.sheet && <p className="note">Set the width to the real size of what the photo shows, then line it up with the centerline.</p>}
+                {!gh.sheet && !gh.scaled && <p className="note">Set the width to the real size of what the photo shows, then line it up with the centerline.</p>}
               </div>
             )}
             {!gh.image && <div className="body"><button className="btn small" style={{ marginTop: 8 }} onClick={() => onTraceGhost(gh)}>Use as my outline</button></div>}
           </div>
         ))}
-          {!design.ghosts.length && <p className="note">Draw on paper and bring it in, or lay a drawing under yours.</p>}
+          {!design.ghosts.length && <p className="note">Lay a photo of a guitar behind yours at true size, or draw on paper and bring that in.</p>}
+          <Tip>To copy a guitar, choose Add, then “Photo of a guitar”. Use one taken straight on, with the whole guitar in it from the nut to the end of the body.</Tip>
           <Tip>Print the grid sheet, draw your guitar on it in black marker and photograph it. The photo lands behind the guitar at true size. Then press “Trace the black line” and adjust the points: a trace can be off by about a millimeter.</Tip>
         </Group>
         <CurvesPanel design={design} g={g} sel={sel} setSel={setSel} change={change} />

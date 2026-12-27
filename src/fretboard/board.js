@@ -146,7 +146,7 @@ const endAt = (p, distance) => ({ ...p, spaceAfterLast: r6(Math.max(0, distance 
 export function changeNeck(d, key, value) {
   const std = (NECK_PRESETS[d.neck.preset] || NECK_PRESETS.custom).values || {};
   const mark = { ...d.neck, [key]: value, preset: key !== 'frets' && std[key] !== undefined && Math.abs(std[key] - value) > 1e-6 ? 'custom' : d.neck.preset };
-  if (!boardLive(d)) return { ...d, neck: mark, outline: key === 'frets' ? seatOnPocket(d.outline, mark) : d.outline };
+  if (!boardLive(d)) return { ...d, neck: mark, outline: key === 'frets' || key === 'scale' ? seatOnPocket(d.outline, mark) : d.outline };
   const set = (nk) => ({ ...d, neck: nk, outline: seatOnPocket(d.outline, nk) });
   const p = d.board, k = mmPer(p.units), nk = d.neck;
   if (key === 'scale') return changeBoard(d, { scaleTreble: r6(value / k) });

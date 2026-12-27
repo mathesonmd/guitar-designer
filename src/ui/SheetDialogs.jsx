@@ -31,7 +31,7 @@ export function PrintSheetDialog({ design, onClose, toast }) {
         <li>Lay each page over its neighbor’s dashed strip until the small crosses sit on each other, then tape. Pages 1 and 2 are the top row.</li>
         <li>Sketch in pencil. When you like the shape, go over its outline once with a black marker, all the way round so the line closes.</li>
         <li>Lay the sheet flat and photograph it from above, with all four corner targets in the picture.</li>
-        <li>Come back to Reference outlines, choose Add, then “Photo of your grid sheet”.</li>
+        <li>Come back to Photos and outlines, choose Add, then “Photo of your grid sheet”.</li>
       </ol>
       <p className="note">The grid counts from the centerline and the scale line, so what you draw lands in the same place on the guitar.</p>
     </Dialog>

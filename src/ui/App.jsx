@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react'
 import { SNAP_START, GRID_STEPS } from '../model/snap.js';
 import { LOGO } from '../assets/logo.js';
 import { defaultDesign, normalizeDesign, STARTERS, newId, SCHEMA, seatOnPocket, checkedValue } from '../model/design.js';
-import { applyBoard, boardForNeck, boardLive, changeBoard, openBuildFile, removeBoard, toUnits, cleanBoard, mmPer, whyNotOnGuitar } from '../fretboard/board.js';
+import { applyBoard, boardForNeck, boardLive, changeBoard, changeNeck, openBuildFile, removeBoard, toUnits, cleanBoard, mmPer, whyNotOnGuitar } from '../fretboard/board.js';
 import { computeDesign } from '../fretboard/engine.js';
 import BoardView from './BoardView.jsx';
 import BoardFilesDialog from './BoardFilesDialog.jsx';
@@ -40,13 +40,15 @@ import TrussView from './TrussView.jsx';
 import Model3DDialog from './Model3DDialog.jsx';
 import TemplatesView from './TemplatesView.jsx';
 import { Seg, Check, Dialog, Menu, memory } from './widgets.jsx';
-import { saveFile, readText, readDataURL, slug } from './files.js';
+import { saveFile, readText, slug } from './files.js';
 import { parseDXF, parseSVG, recenter } from './ghostImport.js';
-import { openPhoto, tracePhoto } from './sheetPhoto.js';
+import { openGuitarPhoto, openPhoto, plainPhoto, reopenPhoto, tracePhoto } from './sheetPhoto.js';
+import { PhotoScaleDialog } from './PhotoScaleDialog.jsx';
+import { linesOn } from '../core/photoscale.js';
 import { PrintSheetDialog, SheetPhotoDialog } from './SheetDialogs.jsx';
 
 const TABS = [{ value: 'design', label: 'Drawing' }, { value: 'view3d', label: '3D' }, { value: 'templates', label: 'Templates' }];
-const LAYERS = [['ghost', 'Reference outlines'], ['curves', 'Drafting curves'], ['neck', 'Neck, frets and strings'], ['hardware', 'Bridge and pickup bodies'], ['cavities', 'Cavities'], ['marks', 'Problem markers'], ['grid', 'Grid']];
+const LAYERS = [['ghost', 'Photos and outlines'], ['curves', 'Drafting curves'], ['neck', 'Neck, frets and strings'], ['hardware', 'Bridge and pickup bodies'], ['cavities', 'Cavities'], ['marks', 'Problem markers'], ['grid', 'Grid']];
 const unflat = (a) => { const p = []; for (let i = 0; i < a.length; i += 2) p.push({ x: a[i], y: a[i + 1] }); return p; };
 const BUILTIN_GHOSTS = { tStyle: { name: 'T-style (shop template)' }, jStyle: { name: 'J-style (shop template)' } };
 const readTab = () => { const h = (typeof location !== 'undefined' ? location.hash : '').replace('#', ''); return TABS.some((t) => t.value === h) ? h : 'design'; };
@@ -215,13 +217,25 @@ export default function App({ keep, setMode, onAlone }) {
         toast(`Added ${name}: ${fmtWithUnit(b.w, design.units)} × ${fmtWithUnit(b.h, design.units)}.${res.guessed ? ' The file did not say its units; inches were assumed.' : res.units === 'px' ? ' The file has no real-world units, so 96 pixels per inch was assumed.' : ''}`);
         return;
       }
-      const url = await readDataURL(arg);
-      const img = new Image();
-      await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = url; });
-      change((d) => ({ ...d, ghosts: [...d.ghosts, { id: newId('gh'), name, image: url, aspect: img.naturalHeight / img.naturalWidth, w: g.bbox.w, x: 0, y: g.bbox.cy, rot: 0, opacity: 0.5, visible: true }] }));
-      toast('Photo added. Set its real width under Body, Reference outlines, then line it up.');
+      await openScaling(arg);
     } catch (e) { toast('That file could not be read as an outline or image.'); }
   };
+
+  // A photo of a guitar: its scale length and three lines give its true size. `scaling.of` is the reference being set again.
+  const [scaling, setScaling] = useState(null);
+  const behind = (design.compensation.treble + design.compensation.bass) / 2;
+  const openScaling = async (file) => {
+    try { setScaling({ ...(await openGuitarPhoto(file)), behind, scale: design.neck.scale, name: file.name.replace(/\.[^.]+$/, '') }); toast(''); } catch (e) { toast('That photo could not be opened. If it came from an iPhone as a HEIC file, save it as a JPEG first.', 7000); }
+  };
+  const rescale = async (gh) => {
+    try { const ph = await reopenPhoto(gh), scale = gh.scaled || design.neck.scale; setScaling({ ...ph, of: gh.id, behind, scale, lines: linesOn(gh, ph.w, ph.h, scale, behind) || ph.lines, name: gh.name }); } catch (e) { toast('That photo could not be opened again.'); }
+  };
+  const putPhoto = (gh, scale) => {
+    change((d) => { const n = scale ? changeNeck(d, 'scale', scale) : d; return { ...n, ghosts: scaling.of ? n.ghosts.map((q) => (q.id === scaling.of ? { ...q, sheet: undefined, ...gh } : q)) : [...n.ghosts, { id: newId('gh'), name: scaling.name, opacity: 0.5, visible: true, ...gh }] }; });
+    setScaling(null); setShow((v) => ({ ...v, ghost: true })); if (tab !== 'design') setTab('design'); setBackNow(false); setViewCmd({ type: 'whole', n: Date.now() });
+  };
+  const useScaled = (gh, scale) => { putPhoto(gh, scale); toast(`The photo is behind the guitar at true size.${scale ? ` The design’s scale length is now ${fmtWithUnit(scale, design.units)}: check the neck’s heel and pocket against your neck.` : ''} The slider beside its name sets how faded it is.`, 9000); };
+  const useByHand = async () => { const ph = await plainPhoto(scaling); putPhoto({ ...ph, w: g.bbox.w, x: 0, y: g.bbox.cy, rot: 0 }, null); toast('Photo added. Set its real width under Body, Photos and outlines, then line it up.'); };
 
   // A photo of the printed grid sheet: find its marks, let them be checked, then put it behind the guitar at true size.
   const [photo, setPhoto] = useState(null);
@@ -352,7 +366,7 @@ export default function App({ keep, setMode, onAlone }) {
 
       <div className={'main' + (side ? ' withrail' : '')}>
         <Stages stage={stage} setStage={setStage} tab={tab} go={go} onSaveCnc={() => setDialog('model3d')} design={design} g={g} sel={sel} setSel={setSel} change={change} edit={edit} begin={begin} commit={commit} solid={stale ? null : slow.solid}
-          onStarter={() => setDialog('starter')} onAddGhost={addGhost} onPrintSheet={() => setDialog('sheet')} onSheetPhoto={addSheetPhoto} onTraceGhost={traceGhost} onImportFretboard={importFretboard} onImportPlate={importPlate} fretboard={fretboard} />
+          onStarter={() => setDialog('starter')} onAddGhost={addGhost} onPrintSheet={() => setDialog('sheet')} onSheetPhoto={addSheetPhoto} onGuitarPhoto={openScaling} onRescale={rescale} onTraceGhost={traceGhost} onImportFretboard={importFretboard} onImportPlate={importPlate} fretboard={fretboard} />
         <main className="stage">
           <div className="stagebody">
           {/* (lineView: which drawn guide line of the neck is being reshaped in place of the drawing, if any) */}
@@ -393,6 +407,7 @@ export default function App({ keep, setMode, onAlone }) {
         </Dialog>
       )}
       {dialog === 'sheet' && <PrintSheetDialog design={design} onClose={() => setDialog(null)} toast={toast} />}
+      {scaling && <PhotoScaleDialog photo={scaling} design={design} onUse={useScaled} onByHand={scaling.of ? null : useByHand} onClose={() => setScaling(null)} />}
       {photo && <SheetPhotoDialog photo={photo} units={design.units} onUse={useSheetPhoto} onClose={() => setPhoto(null)} />}
       {dialog === 'model3d' && <Model3DDialog design={design} onClose={() => setDialog(null)} toast={toast} />}
       {dialog === 'boardfiles' && live && <BoardFilesDialog p={board} set={setBoard} onClose={() => setDialog(null)} />}

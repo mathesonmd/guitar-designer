@@ -25,9 +25,9 @@ from what this app produces, so these rules carry more weight than speed.
 
 ## Before saying a change is done
 
-    npm test                  # 320 geometry and export tests (many of them build a CAD solid)
+    npm test                  # 328 geometry and export tests (many of them build a CAD solid)
     npm run build
-    node test/interact.mjs    # 63 click-through steps in headless Chromium
+    node test/interact.mjs    # 64 click-through steps in headless Chromium
     node test/viewer.mjs      # 25 checks of the claude.ai artifact build
 
 All must pass. Add a test for every new behavior and for every bug fixed. The two browser scripts need
@@ -278,6 +278,9 @@ confirmed. If the `gmsh` Python package is installed it also opens the STEP file
   reference line for shaping" (`deepest` in `templates.js`); and, for a guitar with direct mount pickups, no pickguard and rear mounted
   electronics, "guide dowels just outside the outer body contour ... a bulge out at two locations, usually ... at the centerline on the lower
   bout and the side of one of the upper horns with room for a 1/4" dowel hole. This would later be cut off the guitar": `dowelPlace: 'tabs'`.
+- Photos (27 December 2026), as he sets out to copy a boutique guitar with the app: "I need an easy way to scale it as a ghost image. How
+  about an importer that you can then tell the scale length of the guitar in the image, then place a guideline at nut, the 12th fret and
+  the bridge and it will accurately scale it and place it as a faded ghost image." README "Copying a guitar from a photo".
 - Look at the neck before sending him any change: the "Back of headstock" view in the app, and a shaded
   rendering of the saved STL itself (he judges the STL in a shiny viewer, where seams show that the app's
   picture hides). The first headstock was sent checked by numbers only.
@@ -406,7 +409,9 @@ the pickguard, add-on templates for other pickups and bridges, large labels with
 **Also built, 27 December 2026 (second round):** his logo from his own drawings, one lettering height for a set, a slot that points at the
 deepest spot of the arm and belly cuts, dowels on tabs outside the body.
 
-**Not built:** an add-on template for another neck pocket, router-base insert plugs like the one in the StewMac set, a neck template in the set, neck screws tilted to the heel's slope, a contoured heel on the neck itself, a purfling channel on the back, rounding a corner to a radius, tracing anything but the body from a photo, correcting a lens's bending; drafting curves in the 3D volute view and the truss rod view, a side view drawn over a U ridge; the Neck Angle Calculator's own page
+**Also built, 27 December 2026 (third round):** a photo of a guitar brought to true size from its scale length and three lines.
+
+**Not built:** correcting a photo for a camera tipped sideways, an add-on template for another neck pocket, router-base insert plugs like the one in the StewMac set, a neck template in the set, neck screws tilted to the heel's slope, a contoured heel on the neck itself, a purfling channel on the back, rounding a corner to a radius, tracing anything but the body from a photo, correcting a lens's bending; drafting curves in the 3D volute view and the truss rod view, a side view drawn over a U ridge; the Neck Angle Calculator's own page
 and templates, other numbers of strings on a guitar, side dots on the guitar's drawing, the fretboard's radius in the 3D picture, a carved top's
 rise in the bridge height check, bass strings, necks and bridges, EverTune T and G,
 Bigsby, Mustang and Toronado bridges, a tremolo's claw screws, set necks and angled pockets, fanned frets, left-handed bodies,
@@ -420,7 +425,7 @@ vectors only), the binding channel on the routing templates, whole-guitar balanc
 project file: the contours, the neck and headstock, the purfling and binding channels as cuts (they go in as
 guide lines), and any bit, feed or toolpath.
 
-**Never checked in the real world:** no grid sheet has been printed or photographed (the photos in the tests are made by a program); nothing has been cut on a laser or routed in wood; the files have
+**Never checked in the real world:** no grid sheet has been printed or photographed (the photos in the tests are made by a program, those of a guitar too); nothing has been cut on a laser or routed in wood; the files have
 not been opened in LightBurn, Vectric or Fusion (the owner opened a STEP file in his 3D printing slicer,
 where it measured exactly right: 326.00 x 472.74 x 44.45 mm, and the STL in Vectric Aspire 12.5, where it
 showed the same size and clean pockets, and the millimeter CNC vector files there too: layers, dotted
@@ -435,6 +440,7 @@ the saddle heights; LuthierXpert itself was never run (its website was read); th
 cloud session, not by the owner), but no toolpath or G-code has been made from one.
 
 **Waiting on the owner:**
+- The photo of a guitar (27 December 2026): whether a real one lines up, and whether its frets and one known width agree.
 - The neck heel (26 December 2026, fifth round): whether the three lines work as he pictured; whether three places for the yellow curve
   are enough; the starting numbers (16 mm deep, 18 mm lobe, set by eye from his sketch and photos); which washers he uses (StewMac's
   5/8 in recess to start) and his screw lengths; whether flat recesses suit him or he tilts them; the layer names on the back file.

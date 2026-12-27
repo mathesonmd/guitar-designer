@@ -59,6 +59,7 @@ export default function Canvas2D({ design, g, sel, setSel, edit, begin, commit, 
   const heel = heelOf(design) && g.heel && !g.heel.why ? g.heel : null, heelSel = !!(sel && sel.of === 'heel' && heel);
   const edge = g.outline; // the edge a line of this side runs to
   const of = sel && sel.of === 'head' && headOn ? 'head' : item ? sel.of : bevelSel ? 'bevel' : sec ? 'bsec' : heelSel ? 'heel' : 'body', ofId = item ? item.id : sec ? sec.id : bevelSel && onBack ? 'back' : undefined;
+  const see = show.ghost && !back && ghosts.some((gh) => gh.image && gh.visible !== false) ? 0.3 : 1; // wood is seen through while a photo is behind it
   const headY = g.neck ? g.neck.headY : g.nutY; // where the headstock begins
   const lift = of === 'head' ? headY : item ? item.y : 0, over = item ? item.x : 0;
   const cur = of === 'head' ? design.neck.head.outline : item ? item.outline : bevelSel ? bevelLine : sec ? sec.line : heelSel ? { nodes: heel.red } : design.outline;
@@ -121,6 +122,7 @@ export default function Canvas2D({ design, g, sel, setSel, edit, begin, commit, 
   useEffect(() => {
     if (!viewCmd) return;
     if (viewCmd.type === 'fit' || viewCmd.type === 'body') fit();
+    if (viewCmd.type === 'whole') frame(Math.max(-g.bbox.x0, g.bbox.x1, 0.28 * g.nutY) + 25, Math.min(g.bbox.y0, -0.3 * g.nutY) - 25, headY + (g.neck && g.neck.head ? g.neck.head.length : 0) + 30);
     if (viewCmd.type === 'head') showHead();
     if (viewCmd.type === 'neck') frame(90, g.heelY - 30, g.nutY + 25);
     if (viewCmd.type === 'focus' && viewCmd.at) setView((v) => { const s = Math.max(v.s, 2.4); return { s, tx: size.w / 2 - mirror.current * viewCmd.at.x * s, ty: size.h / 2 + viewCmd.at.y * s }; });
@@ -511,7 +513,7 @@ export default function Canvas2D({ design, g, sel, setSel, edit, begin, commit, 
 
           {/* from the back the neck runs under the body as far as its heel */}
           {back && show.neck && <path data-k="neck-behind" d={`M${-g.neckHalf(g.nutY)} ${g.nutY}L${-g.neckHalf(g.heelY)} ${g.heelY}H${g.neckHalf(g.heelY)}L${g.neckHalf(g.nutY)} ${g.nutY}Z`} fill="var(--board)" stroke="var(--bone-dim)" strokeWidth="1" {...NS} style={{ pointerEvents: 'none' }} />}
-          <path d={outlineD} fill={'var(--body)'} fillOpacity={show.ghost && !back && ghosts.some((gh) => gh.image && gh.visible !== false) ? 0.3 : 1} stroke="none" />
+          <path d={outlineD} fill={'var(--body)'} fillOpacity={see} stroke="none" />
 
           {show.cavities && g.cuts.filter((c) => c.side === 'back').map((c) => (
             <path key={c.id} d={polyD(c.poly)} data-k={cutK(c)} data-id={c.ref}
@@ -521,7 +523,7 @@ export default function Canvas2D({ design, g, sel, setSel, edit, begin, commit, 
 
           <path d={outlineD} stroke={editing && of === 'body' ? 'var(--torch)' : 'var(--bone)'} strokeWidth={editing && of === 'body' ? 1.8 : 1.6} {...NS} style={{ pointerEvents: 'none' }} />
           {levelD && <path data-k="level" d={levelD} fill="var(--body)" stroke="var(--bone)" strokeWidth="1.4" {...NS} style={{ pointerEvents: 'none' }} />}
-          {headD && <path d={headD} fill="var(--body)" stroke={editing && of === 'head' ? 'var(--torch)' : 'var(--bone)'} strokeWidth={editing && of === 'head' ? 1.8 : 1.4} {...NS} style={{ pointerEvents: 'none' }} />}
+          {headD && <path d={headD} fill="var(--body)" fillOpacity={see} stroke={editing && of === 'head' ? 'var(--torch)' : 'var(--bone)'} strokeWidth={editing && of === 'head' ? 1.8 : 1.4} {...NS} style={{ pointerEvents: 'none' }} />}
           {!back && g.nut && <path data-k="board-past-nut" d={'M' + g.nut.board.map((q) => `${q.x} ${q.y}`).join('L') + 'Z'} fill="none" stroke="var(--bone)" strokeWidth="1" opacity=".55" {...NS} style={{ pointerEvents: 'none' }} />}
           {!back && g.nut && <path data-k="nut" d={'M' + g.nut.poly.map((q) => `${q.x} ${q.y}`).join('L') + 'Z'} fill="var(--bone)" fillOpacity=".85" stroke="var(--bone)" strokeWidth="1" {...NS} style={{ pointerEvents: 'none' }} />}
           {!back && g.truss && g.truss.ready && [g.truss.channel, g.truss.access && g.truss.access.poly].filter(Boolean).map((poly, i) => <path key={'truss' + i} data-k="truss" d={'M' + poly.map((q) => `${q.x} ${q.y}`).join('L') + 'Z'} fill="none" stroke={(g.truss.under && g.truss.under.t <= 0) || g.truss.beside <= 0 ? 'var(--torch)' : 'var(--bone)'} strokeWidth="1" strokeDasharray="5 3" opacity=".8" {...NS} style={{ pointerEvents: 'none' }} />)}

@@ -9,6 +9,7 @@ import { STARTERS } from '../src/model/design.js';
 import { flattenNodes } from '../src/core/path.js';
 import { distToPoly } from '../src/core/poly.js';
 import { camera, drawn, photo } from './sheet-photo.mjs';
+import { guitarPage, SHOT } from './guitar-photo.mjs';
 
 fs.mkdirSync(out, { recursive: true });
 const dl = path.join(out, 'downloads');
@@ -282,9 +283,9 @@ await step('a photo can be added as a reference and sized to real dimensions', a
   // a 4 x 2 pixel PNG
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAYAAAB/qH1jAAAAEklEQVR4nGP8z8Dwn4EBCTAyAAAUAwEBgB0pYQAAAABJRU5ErkJggg==', 'base64');
   await page.setInputFiles('section[data-sec="shape"] input[type=file]', { name: 'sketch.png', mimeType: 'image/png', buffer: png });
-  await waitToast(/Photo added/);
+  await page.click('[data-k="ph-byhand"]'); await waitToast(/Photo added/);
   let d = await state();
-  assert(d.ghosts.length === 1 && d.ghosts[0].image.startsWith('data:image/png') && Math.abs(d.ghosts[0].aspect - 0.5) < 1e-9, 'photo stored with its proportions');
+  assert(d.ghosts.length === 1 && d.ghosts[0].image.startsWith('data:image/jpeg') && Math.abs(d.ghosts[0].aspect - 0.5) < 1e-9, 'photo stored with its proportions');
   assert(await page.locator('.stage image').count() === 1, 'photo drawn');
   const id = d.ghosts[0].id;
   await setField(`#gw-${id}`, '10');
@@ -294,6 +295,38 @@ await step('a photo can be added as a reference and sized to real dimensions', a
   near(box.w, 254, 1e-6, 'drawn width'); near(box.h, 127, 1e-6, 'drawn height keeps the proportions');
   await page.locator('section[data-sec="shape"] .card button[aria-label^="Remove"]').click();
   assert((await state()).ghosts.length === 0, 'photo removed');
+});
+
+// "tell the scale length of the guitar in the image, then place a guideline at nut, the 12th fret and the bridge and it will accurately scale it"
+await step('a photo of a guitar comes to true size from its scale length, nut, 12th fret and bridge', async () => {
+  const before = await state(), scale = 628.65, behind = (before.compensation.treble + before.compensation.bass) / 2;
+  const cam = await page.context().browser().newPage({ viewport: { width: SHOT.w, height: SHOT.h } }); await cam.setContent(guitarPage({ scale, behind }));
+  const file = path.join(out, 'guitar.jpg'); await cam.screenshot({ path: file, type: 'jpeg', quality: 92 });
+  const where = await cam.evaluate(() => Object.fromEntries([...document.querySelectorAll('[data-at]')].map((e) => { const r = e.getBoundingClientRect(); return [e.dataset.at, { x: r.x, y: r.y }]; }))); await cam.close();
+  await openSec('shape'); await page.setInputFiles('[data-k="guitar-photo"]', file); await page.waitForSelector('.photocheck.scaling');
+  await setField('#ph-scale', before.units === 'in' ? '24.75' : '628.65');
+  const on = (p) => page.evaluate(([x, y]) => { const q = new DOMPoint(x, y).matrixTransform(document.querySelector('.photocheck').getScreenCTM()); return { x: q.x, y: q.y }; }, [p.x, p.y]);
+  const ring = (k) => page.locator(`[data-line="${k}"] circle`).last().evaluate((c) => ({ x: +c.getAttribute('cx'), y: +c.getAttribute('cy') }));
+  const drag = async (k) => { const a = await on(await ring(k)), b = await on(where[k]); await page.mouse.move(a.x, a.y); await page.mouse.down(); await page.mouse.move((a.x + b.x) / 2, (a.y + b.y) / 2); await page.mouse.move(b.x, b.y); await page.mouse.up(); };
+  if (where.nut.x > where.bridge.x) await page.click('[data-k="ph-swap"]');
+  for (const k of ['nut', 'bridge', 'fret']) await drag(k);
+  await page.screenshot({ path: path.join(out, 'photo-lines.png') });
+  for (const [k, name] of [['nut', 'Nut'], ['bridge', 'Bridge'], ['fret', '12th fret']]) { await page.click(`.photobar button:text-is("${name}")`); await drag(k); if (k === 'nut') await page.screenshot({ path: path.join(out, 'photo-close.png') }); }
+  const said = await page.locator('[data-k="ph-said"]').innerText(); assert(/camera was tilted a little/.test(said), said);
+  // the wheel zooms, the arrow keys move a line by one pixel
+  const r0 = await ring('nut'); await page.locator('[data-line="nut"]').focus(); await page.keyboard.press('ArrowRight'); near((await ring('nut')).x - r0.x, 1, 1e-6, 'arrow key'); await page.keyboard.press('ArrowLeft');
+  await page.click('.photobar button:text-is("Whole photo")'); await page.click('[data-k="ph-use"]'); await waitToast(/behind the guitar at true size/);
+  const d = await state(), gh = d.ghosts[d.ghosts.length - 1]; near(d.neck.scale, scale, 0.01, 'the design took the scale length'); near(gh.scaled, scale, 0.01, 'kept with the photo');
+  assert(!/corner at the neck pocket/.test(await page.locator('.side, aside').allInnerTexts().then((t) => t.join(' '))), 'the body’s corners moved with the pocket');
+  // two brass knobs of known place, found again in the picture on the drawing
+  const knobs = await page.evaluate(async (g) => { const i = new Image(); i.src = g.image; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const x = c.getContext('2d'); x.drawImage(i, 0, 0); const D = x.getImageData(0, 0, c.width, c.height).data, per = c.width / g.w; return [[105, -55], [120, -95]].map(([X, Y]) => { let sx = 0, sy = 0, n = 0; for (let b = 0; b < c.height; b++) for (let a = 0; a < c.width; a++) { const k = (b * c.width + a) * 4, u = a / per - g.w / 2 + g.x, v = g.w * g.aspect / 2 - b / per + g.y; if (Math.hypot(u - X, v - Y) < 19 && D[k + 1] > 140) { sx += u; sy += v; n++; } } return n > 200 ? Math.hypot(sx / n - X, sy / n - Y) : 99; }); }, gh);
+  assert(Math.max(...knobs) < 2.5, `knobs land ${knobs.map((v) => v.toFixed(2)).join(' and ')} mm from their places`);
+  await settle(400); await page.screenshot({ path: path.join(out, 'photo-behind.png') });
+  // opened again, the lines are where they were left
+  await page.click('[data-k="rescale"]'); await page.waitForSelector('.photocheck.scaling'); assert(/where it belongs/.test(await page.locator('[data-k="ph-said"]').innerText()), 'reopened'); await page.click('.dialog header .btn');
+  for (let i = 0; i < 6 && JSON.stringify(await state()) !== JSON.stringify(before); i++) await page.click('button[aria-label="Undo"]');
+  assert(JSON.stringify(await state()) === JSON.stringify(before), 'undo walks all of it back');
+  return `knobs within ${Math.max(...knobs).toFixed(2)} mm`;
 });
 
 /* ------------------------------------------------------------------ units and fields */

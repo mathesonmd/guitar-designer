@@ -29,7 +29,7 @@ const LAZY = {
 export const fetched = []; // every 3D engine file the page asked for
 export async function open({ width = 1440, height = 900, file = 'dist/index.html', hash = '', init = null } = {}) {
   const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-  const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1 });
+  const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: Number(process.env.DPR) || 1 });
   const errors = [];
   page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));

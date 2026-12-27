@@ -1,6 +1,7 @@
 // The browser's half of bringing a photo in: reading its pixels, squaring it up and tracing it. The working out is in
 // src/core/marks.js and src/core/trace.js.
 import { findMarks, grayOf, matchMarks, perspective, squareUp } from '../core/marks.js';
+import { photoFrame, photoMap, firstLines } from '../core/photoscale.js';
 import { traceLine } from '../core/trace.js';
 import { MARKS, SHEET, VIEW } from '../model/gridsheet.js';
 
@@ -34,6 +35,34 @@ export function photoGhost(ph, corners, moved, bar) {
   const k = bar / SHEET.bar, round = (v) => Math.round(v * 1000) / 1000;
   return { image: c.toDataURL('image/jpeg', 0.82), aspect: s.h / s.w, w: round(VIEW.width * k), x: round((VIEW.x0 + VIEW.width / 2) * k), y: round((VIEW.y1 - VIEW.height / 2) * k), rot: 0, sheet: true };
 }
+
+// Reads a photo of a guitar, no larger than it needs to be. `url` shows it; `lines` are where its three lines start.
+export async function openGuitarPhoto(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await loaded(url), k = Math.min(1, 3200 / Math.max(img.naturalWidth, img.naturalHeight)), w = Math.round(img.naturalWidth * k), h = Math.round(img.naturalHeight * k);
+    if (!w || !h) throw new Error('empty');
+    return { url, w, h, lines: firstLines(w, h) };
+  } catch (e) { URL.revokeObjectURL(url); throw e; }
+}
+
+const asJpeg = (data, w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').putImageData(new ImageData(data, w, h), 0, 0); return c.toDataURL('image/jpeg', 0.85); };
+
+// The photo upright and at true size, as a reference for the drawing.
+export async function scaledGhost(ph, lines) {
+  const map = photoMap({ ...lines, w: ph.w, h: ph.h }), F = map && photoFrame(map, { w: ph.w, h: ph.h, scale: lines.scale }); if (!F) return null;
+  const s = squareUp(pixels(await loaded(ph.url), ph.w, ph.h), ph.w, ph.h, map.at, F), round = (v) => Math.round(v * 1000) / 1000;
+  return { image: asJpeg(s.data, s.w, s.h), aspect: s.h / s.w, w: round(s.w / F.per), x: round(F.x0 + s.w / F.per / 2), y: round(F.y1 - s.h / F.per / 2), rot: 0, scaled: round(lines.scale) };
+}
+
+// The same photo as it is, for sizing by hand. A phone's photo is made smaller, or the browser could not keep the design.
+export async function plainPhoto(ph) {
+  const k = Math.min(1, 2000 / Math.max(ph.w, ph.h)), w = Math.max(1, Math.round(ph.w * k)), h = Math.max(1, Math.round(ph.h * k));
+  return { image: asJpeg(pixels(await loaded(ph.url), w, h), w, h), aspect: ph.h / ph.w };
+}
+
+// A picture already on the drawing, opened again to set its lines.
+export async function reopenPhoto(gh) { const img = await loaded(gh.image); return { url: gh.image, w: img.naturalWidth, h: img.naturalHeight, lines: firstLines(img.naturalWidth, img.naturalHeight) }; }
 
 // Traces the black line in a photo that is on the drawing, wherever the photo has been put.
 export async function tracePhoto(gh) {

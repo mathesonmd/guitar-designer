@@ -514,7 +514,7 @@ Asked for 26 December 2026, on drawing a pickguard. `src/model/snap.js`, used by
 ## Drawing on paper: the grid sheet, the photo and the trace
 
 Asked for on 24 December 2026: a sheet to "print out, tape together and draw their design on paper, then photograph and upload",
-shown behind the guitar, with a tracing of the black marker line. Body stage, Reference outlines, Add.
+shown behind the guitar, with a tracing of the black marker line. Body stage, Photos and outlines, Add.
 
 - `src/model/gridsheet.js` is the layout, `src/export/sheet.js` the PDF: six Letter or A4 pages on their side, a 1/4 in or 5 mm
   grid counted from the centerline and the scale line, crosses that neighboring pages both print, a 6 in bar to check the
@@ -530,6 +530,27 @@ shown behind the guitar, with a tracing of the black marker line. Body stage, Re
 - Photos are read in the browser and go nowhere. The squared-up picture (2.5 pixels per millimeter) is saved in the design.
 - `test/sheet.test.mjs` uses pictures made from the layout by `test/sheet-photo.mjs`: tilted, turned, shadowed, noisy. Traced
   bodies come back within 0.8 mm, and the saved PDF itself, taped and warped by a program, within 0.4 mm. No sheet has been printed, drawn on and photographed yet.
+
+## Copying a guitar from a photo
+
+Asked for on 27 December 2026: "tell the scale length of the guitar in the image, then place a guideline at nut, the 12th fret and
+the bridge and it will accurately scale it and place it as a faded ghost image." Body stage, Photos and outlines, Add, Photo of a guitar.
+
+- `src/core/photoscale.js` is the working out. The nut and bridge lines give size and direction, for a photo lying any way round. The
+  12th fret is half a scale length from the nut, so where its line falls between the others says how far the camera was tipped along
+  the guitar. One perspective puts all three lines where they belong, and the photo is redrawn through it, upright.
+- The bridge line goes on the saddles, which is what a person can see. They sit behind the scale line by the average of the design's
+  own treble and bass compensation, and that is allowed for.
+- Nothing across the guitar is measured. Its size there comes from the size along it at the middle of the photo, which is right to the
+  cosine of the tilt: at 10 degrees, about 3 mm at the edge of a body. A camera tipped sideways, a cropped photo of a tilted guitar and
+  a lens's own bending are not corrected. The window asks for a straight-on photo and for one known width to be checked.
+- `src/ui/PhotoScaleDialog.jsx` is the window. The faint frets (3, 5, 7, 9, 15, 17) are worked out from the three lines, so they are the
+  check: if they lie on the photo's frets, the lines are right. If the photo's scale length differs from the design's, a box, on to
+  start, gives the design the same one.
+- The finished picture (at most 2.5 pixels per millimeter) is saved in the design with its scale length as `scaled`. "Set its lines
+  again" opens that picture, not the first photo. Any photo on the drawing can be scaled this way, or by hand.
+- `test/photoscale.test.mjs` has its own pinhole camera; the click-through step's photo (`test/guitar-photo.mjs`) is tilted by the
+  browser. Neither shares code with the app. No real photo has been tried.
 
 ## The truss rod channel
 
