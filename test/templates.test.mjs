@@ -5,12 +5,14 @@ import assert from 'node:assert/strict';
 import { defaultDesign, normalizeDesign, makeBridge, seatOnPocket, STARTERS } from '../src/model/design.js';
 import { derive } from '../src/model/derive.js';
 import { buildTemplates, toolOffset } from '../src/model/templates.js';
-import { dowelsOf, withAddOn, clearanceAt, isHidden } from '../src/model/dowels.js';
+import { dowelsOf, withAddOn, clearanceAt, isHidden, besideBody } from '../src/model/dowels.js';
 import { addOnName } from '../src/model/addons.js';
+import { bevelPlane, bellyDish } from '../src/model/solid.js';
+import { brandMark } from '../src/model/brand.js';
 import { startingGuard, withGuard } from '../src/model/controls.js';
 import { newHeel } from '../src/model/heel.js';
 import { runChecks } from '../src/model/checks.js';
-import { POCKET_SHEET, SCRIBE, ADDON_SHEET } from '../src/data/templates.js';
+import { POCKET_SHEET, SCRIBE, ADDON_SHEET, TAB, LETTER, DEEPEST } from '../src/data/templates.js';
 import { BRIDGES } from '../src/data/bridges.js';
 import { PICKUPS } from '../src/data/pickups.js';
 import { bbox, pointInPoly, distToPoly, minDistPolys, signedArea } from '../src/core/poly.js';
@@ -117,7 +119,6 @@ test('each opening, contour and set of holes has a label, its depth, and an arro
     }
     const said = sheet(t, 'top').labels.map((l) => l.text.join(' '));
     for (const want of [/^NECK POCKET 5\/8 IN DEEP$/, /^NECK PICKUP 3\/4 IN DEEP$/, /^BRIDGE PICKUP 3\/4 IN DEEP$/, /^DOWEL X2 1\/4 IN HOLE$/]) assert.ok(said.some((l) => want.test(l)), `${want} in ${said.join(' | ')}`);
-    assert.ok(sheet(t, 'top').labels.find((l) => /POCKET/.test(l.text.join(' '))).size >= 6, 'large lettering');
     assert.ok(g);
   }
 });
@@ -150,4 +151,70 @@ test('older files open with the new set of templates, and a choice made since is
   assert.deepEqual(old({ layout: 'one', regHoles: [], extras: [{ id: 'a', kind: 'bridge', type: 'nope' }, { id: 'b', kind: 'bridge', type: 'tom' }] }).regHoles, []);
   assert.deepEqual(old({ extras: [{ id: 'a', kind: 'bridge', type: 'nope' }, { id: 'b', kind: 'bridge', type: 'tom' }, { id: 'c', kind: 'pickup', at: 'z', type: 'custom' }] }).extras.map((e) => e.id), ['b']);
   const gone = from('doublecut'); gone.tooling.extras = [{ id: 'a', kind: 'pickup', at: 'missing', type: 'p90' }]; assert.equal(make(gone).t.sheets.length, 3, 'an add-on for a pickup that is gone is left out');
+});
+
+test('every label in a set has the same height, and all of them fit, with any bridge on any body', () => {
+  const types = Object.keys(BRIDGES);
+  for (const [i, type] of types.entries()) {
+    const d = everything(from(Object.keys(STARTERS)[i % 4])); d.bridge = makeBridge(type); if (i % 2) d.tooling.dowelPlace = 'tabs';
+    const { t } = make(d); assert.deepEqual(t.problems, [], type);
+    for (const s of t.sheets) { assert.deepEqual(s.missed, [], `${type}: ${s.id}`); assert.ok(s.labels.every((l) => l.size === LETTER.label[0]), `${type}: ${s.id}: ${s.labelHeight}`); }
+  }
+  const { t } = make(guarded()); for (const s of t.sheets) assert.equal(s.labelHeight, s.id.startsWith('plate') ? LETTER.plate[0] : LETTER.label[0], s.id);
+});
+
+test('a short slot square to the edge points at the deepest spot of the arm and belly cuts, with the depth the 3D model has there', () => {
+  for (const key of Object.keys(STARTERS)) for (const bushing of [false, true]) {
+    const d = everything(from(key)); if (bushing) d.tooling.outline = { mode: 'bushing', bit: IN / 2, bushing: (3 / 4) * IN };
+    const { g, t } = make(d), T = d.body.thickness - 3;
+    for (const [who, name, depth, turn] of [['outline', 'ARM', bevelPlane(d.contours.arm, g.outline, g.centroid, T).depth, 1], ['back', 'BELLY', bellyDish(d.contours.belly, T).depth, -1]]) {
+      const s = sheet(t, who), i = s.labels.findIndex((l) => l.text.join(' ').startsWith(`${name} CUT DEEPEST`)); assert.ok(i >= 0, `${key}: ${name} is marked`);
+      const most = Math.max(...g.outline.map((p) => depth(p.x, p.y))), slot = s.slots.slice().sort((a, b) => distToPoly(s.arrows[i].to, a, true).d - distToPoly(s.arrows[i].to, b, true).d)[0];
+      // the slot's own line, carried on to the body's edge
+      const pts = slot.map((p) => ({ x: turn * p.x, y: p.y })), c = { x: (bbox(pts).x0 + bbox(pts).x1) / 2, y: (bbox(pts).y0 + bbox(pts).y1) / 2 }, end = pts.slice().sort((a, b) => Math.hypot(b.x - c.x, b.y - c.y) - Math.hypot(a.x - c.x, a.y - c.y))[0], hit = distToPoly(c, g.outline, true);
+      near(depth(hit.x, hit.y), most, 0.05, `${key}: ${name} deepest at the edge`);
+      const l = Math.hypot(c.x - hit.x, c.y - hit.y), across = Math.abs((end.x - c.x) * (c.y - hit.y) - (end.y - c.y) * (c.x - hit.x)) / l; assert.ok(across < SCRIBE.width / 2 + 0.05, `${key}: ${name}: the slot points straight at the edge (${across.toFixed(2)})`);
+      const said = s.labels[i].text.join(' ').match(/([\d.]+|\d+\/\d+|\d+-\d+\/\d+) IN AT EDGE/); assert.ok(said, s.labels[i].text.join(' ')); near(said[1].includes('/') ? eval(said[1].replace('-', '+')) : +said[1], most / IN, 0.0006, `${key}: ${name} label`);
+      if (!bushing) assert.ok(s.items.some((q) => q.layer === 'ENGRAVE' && Math.hypot(q.line[0].x - turn * hit.x, q.line[0].y - hit.y) < 0.6), `${key}: ${name}: a line runs on to the edge`);
+    }
+  }
+  const off = from('doublecut'); off.contours.belly.on = true; off.contours.belly.x = -40; off.contours.belly.reach = 30; // stops short of the edge
+  assert.ok(!make(off).t.sheets.some((s) => s.labels.some((l) => /DEEPEST/.test(l.text.join(' '))))); assert.ok(DEEPEST.length > 15);
+});
+
+test('dowels on tabs: every template bulges round the same two holes, outside the body, and the body is otherwise untouched', () => {
+  for (const key of Object.keys(STARTERS)) for (const bushing of [false, true]) {
+    const d = everything(from(key)); d.tooling.dowelPlace = 'tabs'; if (bushing) { d.tooling.outline = { mode: 'bushing', bit: IN / 2, bushing: (3 / 4) * IN }; d.tooling.cavity = { mode: 'bushing', bit: IN / 4, bushing: (5 / 8) * IN }; }
+    d.tooling.extras = [{ id: 'x', kind: 'pickup', at: d.pickups[0].id, type: 'p90' }];
+    const { g, t } = make(d), pins = dowelsOf(d), r = d.tooling.regPin / 2, oO = toolOffset(d.tooling.outline); assert.deepEqual(t.problems, [], key);
+    assert.equal(pins[0].x, 0, 'one on the centerline'); assert.ok(pins[0].y < g.bbox.y0 && pins[1].x < 0 && pins[1].y > g.bbox.cy, `${key}: below the lower bout, and beside the bass horn`);
+    for (const p of pins) { assert.ok(!pointInPoly(p, g.outline)); near(distToPoly(p, g.outline, true).d - r, TAB.gap, 0.08, `${key}: clear of the body`); }
+    for (const s of t.sheets) {
+      const turn = s.side === 'back' ? -1 : 1, outer = outside(s); assert.equal(outer.length, 1, `${key} ${s.id}: one piece`);
+      for (const p of pins) {
+        const q = { x: turn * p.x, y: p.y }; assert.ok(s.items.some((i) => i.circle && Math.hypot(i.circle.x - q.x, i.circle.y - q.y) < 1e-6), `${key} ${s.id}: the hole`);
+        assert.ok(pointInPoly(q, outer[0]) && distToPoly(q, outer[0], true).d >= r + TAB.rim - 0.05, `${key} ${s.id}: solid round the hole`);
+      }
+    }
+    for (const p of outside(sheet(t, 'outline'))[0]) if (pins.every((q) => Math.hypot(p.x - q.x, p.y - q.y) > 60)) near(distToPoly(p, g.outline, true).d, oO, 0.02, `${key}: the rest of the edge is the body's`);
+    assert.ok(!runChecks(d, g).some((x) => /Dowel/.test(x.title)), key);
+    const more = withAddOn(d, { id: 'y', kind: 'bridge', type: 'tom' }); assert.deepEqual(dowelsOf(more), pins, 'an add-on does not move them');
+  }
+});
+
+test('a tab keeps off a rout that runs out of the tail, slides along the edge, and is flagged where it cannot work', () => {
+  const d = from('tstyle', { bridge: makeBridge('jazzmaster') }); d.tooling.dowelPlace = 'tabs'; assert.deepEqual(make(d).t.problems, []); assert.ok(Math.abs(dowelsOf(d)[0].x) > 20);
+  const e = from('jstyle'), g = derive(e); e.tooling.dowelPlace = 'tabs';
+  for (const p of [{ x: 300, y: 0 }, { x: 60, y: 0 }, { x: -200, y: -200 }, { x: -90, y: 100 }]) { const q = besideBody(e, g.outline, p); near(distToPoly(q, g.outline, true).d, e.tooling.regPin / 2 + TAB.gap, 0.3, `beside the body from ${p.x}, ${p.y}`); assert.ok(!pointInPoly(q, g.outline)); }
+  assert.equal(besideBody(e, g.outline, { x: 2, y: -300 }).x, 0, 'settles on the centerline');
+  const say = (list) => runChecks({ ...e, tooling: { ...e.tooling, regHoles: list } }, g).filter((r) => /Dowel/.test(r.title)).map((r) => r.title).join();
+  assert.match(say([{ x: 0, y: 0 }, { x: 0, y: g.mouthY + 15 }]), /1 is too close to the body.*2 is in the way of the neck pocket/); assert.match(say([{ x: 400, y: 0 }]), /stands .* off the body/);
+  assert.equal(normalizeDesign(JSON.parse(JSON.stringify(e))).tooling.dowelPlace, 'tabs'); const old = JSON.parse(JSON.stringify(e)); delete old.tooling.dowelPlace; assert.equal(normalizeDesign(old).tooling.dowelPlace, 'body');
+});
+
+test('the logo keeps its proportions in all three layouts, and small ones leave off the lines too fine to engrave', () => {
+  for (const [kind, ratio] of [['wide', 698.57 / 259.46], ['compact', 500 / 382.93], ['tall', 500 / 708.79]]) {
+    const big = brandMark(kind, 120), b = bbox(big.strokes(10, 20).flat()); near(b.x0, 10, 0.01); near(b.y0, 20, 0.01); near(b.w, 120, 0.01); near(b.h, big.h, 0.01); near(big.w / big.h, ratio, 0.02, kind);
+    const small = brandMark(kind, 20); assert.ok(small.strokes(0, 0).length < big.strokes(0, 0).length / 2); near(bbox(small.strokes(0, 0).flat()).w, 20, 0.01);
+  }
 });

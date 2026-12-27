@@ -1,5 +1,5 @@
 import { changeTuners } from '../model/tuners.js';
-import { dowelsOf } from '../model/dowels.js';
+import { besideBody, dowelsOf, onTabs, withTabs } from '../model/dowels.js';
 import { bindingColor } from '../data/binding.js';
 import React, { useRef, useState, useEffect, useLayoutEffect, useMemo, useCallback } from 'react';
 import { seatedCorner } from '../model/design.js';
@@ -31,6 +31,11 @@ export default function Canvas2D({ design, g, sel, setSel, edit, begin, commit, 
   const [view, setView] = useState({ s: 1.6, tx: 400, ty: 300 });
   const [cursor, setCursor] = useState(null);
   const drag = useRef(null), dowels = useMemo(() => dowelsOf(design), [design]);
+  const tabbed = useMemo(() => { // the edges of the dowels' tabs: what lies off the body's own edge
+    if (!onTabs(design) || !dowels.length) return null;
+    const p = withTabs(design, g.outline), off = (q) => distToPoly(q, g.outline, true).d > 0.05;
+    return p.map((a, i) => [a, p[(i + 1) % p.length]]).filter(([a, b]) => off({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 })).map(([a, b]) => `M${a.x} ${a.y}L${b.x} ${b.y}`).join('');
+  }, [design, g, dowels]);
   const [guides, setGuides] = useState([]); // the lines a dragged point has settled on
   const pointers = useRef(new Map());
   const units = design.units;
@@ -87,11 +92,11 @@ export default function Canvas2D({ design, g, sel, setSel, edit, begin, commit, 
 
   const fit = useCallback(() => {
     if (!size.w || !size.h) return;
-    const b = g.bbox;
-    const y0 = b.y0 - 18, y1 = Math.max(b.y1, g.heelY + 110) + 18, x0 = b.x0 - 18, x1 = b.x1 + 18;
+    const b = g.bbox, ears = tabbed ? dowels : [];
+    const y0 = Math.min(b.y0, ...ears.map((p) => p.y - 12)) - 18, y1 = Math.max(b.y1, g.heelY + 110) + 18, x0 = Math.min(b.x0, ...ears.map((p) => p.x - 12)) - 18, x1 = Math.max(b.x1, ...ears.map((p) => p.x + 12)) + 18;
     const s = Math.min(size.w / (x1 - x0), size.h / (y1 - y0));
     setView({ s, tx: size.w / 2 - mirror.current * ((x0 + x1) / 2) * s, ty: size.h / 2 + ((y0 + y1) / 2) * s });
-  }, [size.w, size.h, g.bbox, g.heelY]);
+  }, [size.w, size.h, g.bbox, g.heelY, tabbed, dowels]);
 
   const frame = (hw, y0, y1) => { if (!size.w || !size.h) return; const s = Math.min(size.w / (2 * hw), size.h / (y1 - y0)); setView({ s, tx: size.w / 2, ty: size.h / 2 + ((y0 + y1) / 2) * s }); };
   const showHead = () => {
@@ -311,7 +316,7 @@ export default function Canvas2D({ design, g, sel, setSel, edit, begin, commit, 
     } else if (d.kind === 'bevel') {
       edit((ds) => ({ ...ds, contours: { ...ds.contours, [d.id]: { ...ds.contours[d.id], ['x' + d.i]: w.x, ['y' + d.i]: w.y } } }), T);
     } else if (d.kind === 'reg') {
-      edit((ds) => ({ ...ds, tooling: { ...ds.tooling, regHoles: dowelsOf(ds).map((r, j) => (j === d.i ? { x: w.x, y: w.y } : r)) } }), T);
+      edit((ds) => ({ ...ds, tooling: { ...ds.tooling, regHoles: dowelsOf(ds).map((r, j) => (j === d.i ? (onTabs(ds) ? besideBody(ds, g.outline, w) : { x: w.x, y: w.y }) : r)) } }), T);
     }
   };
 
@@ -596,6 +601,7 @@ export default function Canvas2D({ design, g, sel, setSel, edit, begin, commit, 
               fill="none" {...NS} />
           ))}
           {g.washers.map((q) => <circle key={'nw' + q.i} data-k="nscrew" data-i={q.i} cx={q.x} cy={q.y} r={q.d / 2} fill={sel && sel.kind === 'nscrew' && sel.i === q.i ? 'rgba(154,160,166,.35)' : 'transparent'} stroke={sel && sel.kind === 'nscrew' && sel.i === q.i ? 'var(--torch)' : 'none'} strokeWidth="1.8" {...NS} style={{ cursor: 'move' }} />)}
+          {tabbed && <path data-k="tabs" d={tabbed} fill="none" stroke="var(--ghost)" strokeWidth="1.2" {...NS} style={{ pointerEvents: 'none' }} />}
           {dowels.map((r, i) => (
             <g key={i} data-k="reg" data-i={i} style={{ cursor: 'move' }}>
               <circle cx={r.x} cy={r.y} r={design.tooling.regPin / 2} stroke="var(--ghost)" strokeWidth="1.4" fill="rgba(111,183,255,.15)" {...NS} />

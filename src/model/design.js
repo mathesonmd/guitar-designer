@@ -297,6 +297,7 @@ export function defaultDesign() {
       cavity: { mode: 'bearing', bit: IN / 4, bushing: (5 / 8) * IN },
       kerf: 0, regPin: IN / 4, minWall: 5,
       layout: 'set',  // 'set' = cavities and body outline on templates of their own; 'one' = both on one, the pocket a notch
+      dowelPlace: 'body', // 'body' = dowel holes in the body; 'tabs' = on tabs outside it, sawn off at the end
       regHoles: null, // dowel holes: null = the app chooses the spots, a list = placed by hand, [] = none
       extras: [],     // add-on templates for other pickups and bridges (model/addons.js)
     },
@@ -376,6 +377,7 @@ export function normalizeDesign(raw) {
   const rawTool = raw.tooling || {}, spots = rawTool.regHoles;
   delete out.tooling.pocketSheet;
   out.tooling.layout = rawTool.layout === 'one' ? 'one' : 'set';
+  out.tooling.dowelPlace = rawTool.dowelPlace === 'tabs' ? 'tabs' : 'body';
   out.tooling.extras = cleanAddOns(rawTool.extras);
   out.tooling.regHoles = Array.isArray(spots) && (spots.length || rawTool.layout) ? out.tooling.regHoles.filter((r) => r && Number.isFinite(r.x) && Number.isFinite(r.y)) : null;
   if (!NECK_PRESETS[out.neck.preset]) out.neck.preset = 'custom';

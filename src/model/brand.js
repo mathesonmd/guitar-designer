@@ -1,16 +1,23 @@
-// The Black Chapel Studios logo as strokes to engrave on a template, at any width.
+// The Black Chapel Studios logo as strokes to engrave on a template, at any width, in any of its three layouts.
 import { BRAND } from '../assets/brand.js';
-import { textStrokes, textWidth } from '../core/text.js';
 
-const LOOPS = BRAND.loops.map((l) => { const p = []; for (let i = 0; i < l.length; i += 2) p.push({ x: l[i], y: l[i + 1] }); p.push(p[0]); return p; });
-const ARCH = LOOPS.filter((l) => l.every((p) => p.x < 70)), NAME = LOOPS.filter((l) => !ARCH.includes(l));
-const right = Math.max(...ARCH.flat().map((p) => p.x));
-
-// kinds: the whole logo; without its last line, which is too small to engrave below about 90 mm wide; the arch alone,
-// with the web address under it
-export function brandMark(width) {
-  if (width >= 55) return { w: width, h: (width * BRAND.h) / BRAND.w, strokes: (x, y) => scaled(width >= 90 ? LOOPS : [...ARCH, ...NAME.filter((l) => l.some((p) => p.y > 23))], width / BRAND.w, x, y) };
-  const k = width / right, t = Math.min(4, (3 * width) / textWidth('BLACK CHAPEL', 3));
-  return { w: width, h: BRAND.h * k + 1.6 * t, strokes: (x, y) => [...scaled(ARCH, k, x, y + 1.6 * t), ...textStrokes('BLACK CHAPEL', x + width / 2, y, t, 0, 'center')] };
+// Lines finer than this many mm close up when engraved, so the small lines of a small logo are left off. How wide the
+// thinnest strokes of the "Studios" line and the last line are, in each drawing's own units:
+const FINEST = 0.55, STROKE = { wide: 4.9, compact: 4.2, tall: 4.2 };
+const loop = (l) => { const p = []; for (let i = 0; i < l.length; i += 2) p.push({ x: l[i], y: l[i + 1] }); return [...p, p[0]]; };
+const parts = {};
+function drawing(kind, small) {
+  const key = kind + small;
+  if (!parts[key]) {
+    const b = BRAND[kind], loops = [...b.arch, ...b.name, ...(small ? [...b.studios, ...b.line] : [])].map(loop), all = loops.flat();
+    const x0 = Math.min(...all.map((p) => p.x)), y0 = Math.min(...all.map((p) => p.y));
+    parts[key] = { loops, x0, y0, w: Math.max(...all.map((p) => p.x)) - x0, h: Math.max(...all.map((p) => p.y)) - y0 };
+  }
+  return parts[key];
 }
-const scaled = (loops, k, x, y) => loops.map((l) => l.map((p) => ({ x: x + p.x * k, y: y + p.y * k })));
+
+// kind: 'wide' (the arch beside the name), 'compact' (above it) or 'tall' (a large arch above it)
+export function brandMark(kind, width) {
+  const d = drawing(kind, (STROKE[kind] * width) / BRAND[kind].w >= FINEST), k = width / d.w;
+  return { w: width, h: d.h * k, strokes: (x, y) => d.loops.map((l) => l.map((p) => ({ x: x + (p.x - d.x0) * k, y: y + (p.y - d.y0) * k }))) };
+}

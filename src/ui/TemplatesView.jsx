@@ -24,17 +24,23 @@ export function buildPack(design) {
 // The order of work, for the read-me.
 function howToUse(t) {
   const has = (id) => t.sheets.some((s) => s.id === id), pins = t.dowels.length > 1, back = has('back');
+  const pinWords = t.tabs ? 'Leave wood for the two tabs when you saw the blank. Drill the two dowel holes through the template into them, and right through: the back template uses the same two holes.' : null;
+  const last = t.tabs ? ['When all the routing is done, saw the two tabs off along the engraved body edge and sand that spot flush. Nothing is left of the holes.'] : [];
+  const deep = t.sheets.some((s) => s.labels.some((l) => /DEEPEST/.test(l.text.join(' ')))) ? ['Scribe the short slot marked DEEPEST too, and carry its line to the edge and square down the side of the body. Measure the depth on its label down from that face and mark it there. Draw the side reference line through that mark, up to where the dashed line meets the edge at each end, and shape to it.'] : [];
   if (t.layout === 'one') return [
     'The neck pocket is a notch in the edge of the top template. Rout it to pocket depth only. When you trim the body outline, stop at each side of the notch: following it would cut the pocket right through the body.',
-    ...(pins ? ['Drill the dowel holes through the top template into the body, and put a dowel in each to bring a template back to the same place.'] : []),
+    ...(pins ? [pinWords || 'Drill the dowel holes through the top template into the body, and put a dowel in each to bring a template back to the same place.'] : []),
+    ...deep, ...last,
   ];
   return [
     'Draw a centerline on the blank. Lay the cavity template on it, line to line, and fix it down while the blank is still oversize.',
-    ...(pins ? [`Drill the two dowel holes through the template into the blank. Put a dowel in each, so every other template goes back in the same place.${back ? ' The back template uses the same two spots: drill them right through the body to use dowels there too, or line the back template up by its edge and centerline.' : ''}`] : []),
+    ...(pins ? [pinWords ? `${pinWords} Put a dowel in each, so every other template goes back in the same place.` : `Drill the two dowel holes through the template into the blank. Put a dowel in each, so every other template goes back in the same place.${back ? ' The back template uses the same two spots: drill them right through the body to use dowels there too, or line the back template up by its edge and centerline.' : ''}`] : []),
     'Rout each opening to the depth on its label, and mark or drill the holes. For the neck pocket, start the bit in the open part past the body edge line, clear of the wood, and work in from there.',
-    'Change to the body outline template on the same dowels. Trace it, saw outside the line, and rout to the edge.',
+    `Change to the body outline template on the same dowels. Trace it, saw outside the line${t.tabs ? ', tabs and all' : ''}, and rout to the edge.`,
     ...(t.sheets.some((s) => s.slots.length) ? ['Scribe through the dashed slots with a pencil or a knife to mark where each contour starts. Where a slot would come too near an edge or a hole, the line is engraved instead: carry it across by eye.'] : []),
+    ...deep,
     ...(t.sheets.some((s) => s.id.startsWith('add-')) ? ['Use an add-on template in place of the cavity template for that one pickup or bridge, on the same dowels.'] : []),
+    ...last,
   ];
 }
 

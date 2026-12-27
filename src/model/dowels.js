@@ -2,8 +2,9 @@
 // spots, a list once the builder has moved them, and an empty list when they are switched off.
 import { derive } from './derive.js';
 import { addOnDesign } from './addons.js';
-import { bbox, circlePoly, pointInPoly, distToPoly } from '../core/poly.js';
-import { DOWEL } from '../data/templates.js';
+import { bbox, circlePoly, pointInPoly, distToPoly, convexHull } from '../core/poly.js';
+import { union, closing, intersect, largestOuter } from '../core/clip.js';
+import { DOWEL, TAB } from '../data/templates.js';
 
 // Wood between a point and the nearest hole edge, cavity edge or body edge (0 when it sits in or on one). With a guide
 // bushing the template's openings are larger than the cavities: `grow` is by how much.
@@ -81,9 +82,55 @@ const cutsOf = (design, e) => { const a = addOnDesign(design, e, 0.02); return a
 // Adds an add-on template. The dowels stay exactly where they are, so it fits templates already cut; only when the
 // new opening needs their spot is the app left to choose again.
 export function withAddOn(design, e) {
+  if (onTabs(design)) return { ...design, tooling: { ...design.tooling, extras: [...design.tooling.extras, e] } }; // clear of every opening
   const now = dowelsOf(design), g = derive(design, { tol: 0.02 }), cuts = cutsOf(design, e), least = design.tooling.regPin / 2 + 2;
   const stay = now.length > 0 && now.every((p) => clearanceAt(p, g, cuts, growth(design)) >= least);
   return { ...design, tooling: { ...design.tooling, extras: [...design.tooling.extras, e], ...(stay ? { regHoles: now } : {}) } };
+}
+
+// ---- dowels on tabs outside the body, for a guitar with nothing to hide them under (tooling.dowelPlace 'tabs') ----
+export const onTabs = (design) => design.tooling.dowelPlace === 'tabs';
+const reach = (design) => design.tooling.regPin / 2 + TAB.gap;
+
+// The spot beside the body's edge nearest to p, as far out as a tab puts its dowel. Within 4 mm of the centerline it
+// settles on it.
+export function besideBody(design, outline, p) {
+  const far = reach(design);
+  if (Math.abs(p.x) < 4) {
+    const b = bbox(outline), up = p.y > b.cy ? 1 : -1;
+    let y = up > 0 ? b.y1 + far + 1 : b.y0 - far - 1;
+    while (Math.abs(y - b.cy) > 1 && !pointInPoly({ x: 0, y }, outline) && distToPoly({ x: 0, y: y - up * 0.05 }, outline, true).d >= far) y -= up * 0.05;
+    return { x: 0, y: Math.round(y * 100) / 100 };
+  }
+  const q = distToPoly(p, outline, true), out = !pointInPoly(p, outline), k = out ? 1 : -1;
+  let nx = (p.x - q.x) * k, ny = (p.y - q.y) * k, l = Math.hypot(nx, ny);
+  if (l < 1e-6) { nx = q.x; ny = 0; l = Math.abs(q.x) || 1; }
+  return { x: Math.round((q.x + (nx / l) * far) * 100) / 100, y: Math.round((q.y + (ny / l) * far) * 100) / 100 };
+}
+
+// One at the bottom of the lower bout, on the centerline or as near it as a rout that runs off the edge there allows; one at the side of the bass horn: where the upper body is widest.
+function autoTabs(design, g, extra = []) {
+  const b = g.bbox, line = g.outline.flatMap((p, i) => { const q = g.outline[(i + 1) % g.outline.length], n = Math.max(1, Math.ceil(Math.hypot(q.x - p.x, q.y - p.y))); return Array.from({ length: n }, (_, k) => ({ x: p.x + ((q.x - p.x) * k) / n, y: p.y + ((q.y - p.y) * k) / n })); });
+  const upper = line.filter((p) => p.x < 0 && p.y > b.cy), wide = (p) => line.every((q) => q.x > p.x - 1e-6 || Math.abs(q.y - p.y) > 20);
+  const side = upper.filter(wide).sort((p, q) => p.x - q.x)[0] || upper.sort((p, q) => p.x - q.x)[0];
+  const need = design.tooling.regPin / 2 + TAB.rim + 3 + growth(design), cuts = [...g.cuts, ...extra].map((c) => c.poly);
+  const clear = (p) => cuts.every((c) => !pointInPoly(p, c) && distToPoly(p, c, true).d >= need);
+  let low = null;
+  for (let x = 0; x <= 120 && !low; x += 5) for (const s of [-1, 1]) { const p = besideBody(design, g.outline, { x: s * x, y: b.y0 - 20 }); if (!low && clear(p)) low = p; }
+  return [low || besideBody(design, g.outline, { x: 0, y: b.y0 - 20 }), besideBody(design, g.outline, { x: side.x - 5, y: side.y })];
+}
+
+// The body's outline with its tabs. `more` is added round the hole (what a guide bushing takes off the template's edge).
+export function withTabs(design, outline, more = 0) {
+  if (!onTabs(design)) return outline;
+  let all = outline;
+  for (const p of dowelsOf(design)) {
+    const r = design.tooling.regPin / 2 + TAB.rim + more, q = distToPoly(p, outline, true);
+    const disc = (c, R) => circlePoly(c.x, c.y, R, 0.004), tab = convexHull([...disc(p, r), ...disc(q, r)]), room = convexHull([...disc(p, r + 2 * TAB.fillet), ...disc(q, r + 2 * TAB.fillet)]);
+    const both = union([all, tab]);
+    all = largestOuter(union(both, intersect(closing(both, TAB.fillet, 0.004), [room]))) || all;
+  }
+  return all;
 }
 
 const CHOSEN = new WeakMap();
@@ -92,7 +139,8 @@ export function dowelsOf(design) {
   if (design.tooling.regHoles) return design.tooling.regHoles;
   if (!CHOSEN.has(design)) {
     const g = derive(design, { tol: 0.02 });
-    CHOSEN.set(design, autoDowels(design, g, design.tooling.extras.flatMap((e) => cutsOf(design, e))));
+    const more = design.tooling.extras.flatMap((e) => cutsOf(design, e));
+    CHOSEN.set(design, onTabs(design) ? autoTabs(design, g, more) : autoDowels(design, g, more));
   }
   return CHOSEN.get(design);
 }

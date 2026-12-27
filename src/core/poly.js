@@ -96,6 +96,15 @@ export function minDistPolys(a, b) {
   return best;
 }
 
+export function convexHull(pts) {
+  const p = pts.slice().sort((a, b) => a.x - b.x || a.y - b.y), half = (l) => {
+    const h = [];
+    for (const q of l) { while (h.length > 1 && (h[h.length - 1].x - h[h.length - 2].x) * (q.y - h[h.length - 2].y) - (h[h.length - 1].y - h[h.length - 2].y) * (q.x - h[h.length - 2].x) <= 0) h.pop(); h.push(q); }
+    return h.slice(0, -1);
+  };
+  return [...half(p), ...half(p.reverse())];
+}
+
 export const translate = (p, dx, dy) => p.map((q) => ({ x: q.x + dx, y: q.y + dy }));
 export const mirrorX = (p) => p.map((q) => ({ x: -q.x, y: q.y })).reverse();
 export function rotate(p, ang, cx = 0, cy = 0) {

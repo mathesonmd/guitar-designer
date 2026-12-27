@@ -6,7 +6,8 @@ import { intersect, offset, opening, closing, difference, regionArea, loops, lar
 import { pointInPoly, minDistPolys, distToPoly, bbox, densify } from '../core/poly.js';
 import { bevelDepthAt } from './backside.js';
 import { WASHER_PLACES } from '../data/washers.js';
-import { dowelsOf } from './dowels.js';
+import { dowelsOf, onTabs } from './dowels.js';
+import { TAB } from '../data/templates.js';
 import { unverifiedNeckKeys, neckBasis, neckHalfAt, POCKET_SNAP, isVerified } from './design.js';
 import { methodWords } from './fretboard.js';
 import { fmtWithUnit } from '../core/units.js';
@@ -328,9 +329,16 @@ export function runChecks(design, g, solid) {
 
   /* ---- dowel holes ---- */
   const pins = dowelsOf(design), grow = tool.cavity.mode === 'bushing' ? Math.max(0, (tool.cavity.bushing - tool.cavity.bit) / 2) : 0; // (a bushing makes the openings larger)
-  const rp = tool.regPin / 2;
+  const rp = tool.regPin / 2, far = rp + TAB.gap;
   pins.forEach((r, i) => {
     const name = `Dowel hole ${i + 1}`;
+    if (onTabs(design)) { // on a tab outside the body: the app sets it beside the edge, but the body may have changed since
+      const off = pointInPoly(r, g.outline) ? 0 : distToPoly(r, g.outline, true).d;
+      if (off < far - 0.5) out.push({ level: 'warn', at: r, title: `${name} is too close to the body`, detail: `Its tab leaves ${L(TAB.gap)} between the hole and the body’s edge, so sawing it off does not reach the hole. Drag the dowel along the edge and it settles there.` });
+      else if (off > far + 10) out.push({ level: 'warn', at: r, title: `${name} stands ${L(off)} off the body`, detail: 'The body has changed since it was placed. Drag it back to the edge, or let the app choose the spots.' });
+      if (r.y > g.heelY - 5 && Math.abs(r.x) < g.pocketHalf(g.heelY) + grow + rp + 5) out.push({ level: 'warn', at: r, title: `${name} is in the way of the neck pocket`, detail: 'The cavity template is open there. Drag the dowel round to the side of a horn.' });
+      return;
+    }
     const cut = g.cuts.find((c) => !['pickupPart', 'bridgePart', 'cover'].includes(c.kind) && pointInPoly(r, c.poly));
     const near = g.cuts.find((c) => !['pickupPart', 'bridgePart', 'cover'].includes(c.kind) && distToPoly(r, c.poly, true).d < rp + 2 + grow);
     const hole = g.holes.find((h) => Math.hypot(h.x - r.x, h.y - r.y) < h.d / 2 + rp + 2);

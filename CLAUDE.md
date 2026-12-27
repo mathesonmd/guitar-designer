@@ -25,9 +25,9 @@ from what this app produces, so these rules carry more weight than speed.
 
 ## Before saying a change is done
 
-    npm test                  # 315 geometry and export tests (many of them build a CAD solid)
+    npm test                  # 320 geometry and export tests (many of them build a CAD solid)
     npm run build
-    node test/interact.mjs    # 62 click-through steps in headless Chromium
+    node test/interact.mjs    # 63 click-through steps in headless Chromium
     node test/viewer.mjs      # 25 checks of the claude.ai artifact build
 
 All must pass. Add a test for every new behavior and for every bug fixed. The two browser scripts need
@@ -272,6 +272,12 @@ confirmed. If the `gmsh` Python package is installed it also opens the STEP file
   is a belly or arm cut or bevels, I put small 1/8" cut out dashes so you can scribe them on the guitar body through the template." Built
   that day; README "Template conventions". He sent a photo of a StewMac set as a pattern only: copy none of its artwork. Dowels must never
   move by themselves once a template may have been cut from them. After a change, look at all four bodies with every contour on.
+- His next word on them, the same day, with his logo as three SVG drawings (`src/assets/logo`): "make the lettering for the labels a little smaller
+  so it can always fit and be consistent" (one height for the whole set, `LETTER`); "scribe a line pointing to the deepest spot it would
+  be cut had it been cut perfectly true to the 3D model so they can mark the side of the guitar at that point and draw their side
+  reference line for shaping" (`deepest` in `templates.js`); and, for a guitar with direct mount pickups, no pickguard and rear mounted
+  electronics, "guide dowels just outside the outer body contour ... a bulge out at two locations, usually ... at the centerline on the lower
+  bout and the side of one of the upper horns with room for a 1/4" dowel hole. This would later be cut off the guitar": `dowelPlace: 'tabs'`.
 - Look at the neck before sending him any change: the "Back of headstock" view in the app, and a shaded
   rendering of the saved STL itself (he judges the STL in a shiny viewer, where seams show that the app's
   picture hides). The first headstock was sent checked by numbers only.
@@ -397,6 +403,9 @@ yellow from the side; the body's end rounding out under the neck as part of its 
 **Also built, 27 December 2026:** the routing templates as he makes them: an enclosed neck pocket, a separate outline template, dowels under
 the pickguard, add-on templates for other pickups and bridges, large labels with arrows, his logo, scribing slots.
 
+**Also built, 27 December 2026 (second round):** his logo from his own drawings, one lettering height for a set, a slot that points at the
+deepest spot of the arm and belly cuts, dowels on tabs outside the body.
+
 **Not built:** an add-on template for another neck pocket, router-base insert plugs like the one in the StewMac set, a neck template in the set, neck screws tilted to the heel's slope, a contoured heel on the neck itself, a purfling channel on the back, rounding a corner to a radius, tracing anything but the body from a photo, correcting a lens's bending; drafting curves in the 3D volute view and the truss rod view, a side view drawn over a U ridge; the Neck Angle Calculator's own page
 and templates, other numbers of strings on a guitar, side dots on the guitar's drawing, the fretboard's radius in the 3D picture, a carved top's
 rise in the bridge height check, bass strings, necks and bridges, EverTune T and G,
@@ -456,8 +465,8 @@ cloud session, not by the owner), but no toolpath or G-code has been made from o
   heel or nut width should move the margins, as it does; whether this page should replace the standalone one
   (`#fretboard`); whether the Neck Angle Calculator's own page should come here too.
 - The templates (27 December 2026): whether the cavity template's neck end is the shape he likes; dash length and spacing (25 mm and 12 mm,
-  assumed); whether the lettering is large enough; whether his dowels go through the body, which the back template needs to use them;
-  a larger or vector copy of his logo (ours is traced from a picture 338 pixels wide).
+  assumed); whether 4.5 mm lettering is the size he wants; the tabs' size (6 mm beside the hole, 9 mm round it, assumed) and whether they
+  sit where he puts his; whether dowels in the body go right through, which the back template needs to use them.
 - How ordering a cut template should work.
 - Whether the demo copies of the app work for him (the artifact, and `dist/index.html` opened from disk).
 - The headstock: whether the tongue matches his photos, whether the two drawn lines (side view, tongue

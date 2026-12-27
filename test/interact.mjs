@@ -447,6 +447,23 @@ await step('two dowel holes are on the drawing from the start, can be dragged, k
   return 'dowels at y = ' + first.map((p) => p.y).join(' and ') + ' mm';
 });
 
+await step('dowels can go on tabs outside the body: drawn, slid along the edge, on every template in the pack, and put back', async () => {
+  await openSec('routing'); await page.click('.seg[aria-label="Where the dowels go"] button:has-text("On tabs outside it")');
+  await tab('Drawing');
+  const spots = () => page.locator('.stage [data-k="reg"] circle').evaluateAll((l) => l.map((c) => ({ x: +c.getAttribute('cx'), y: +c.getAttribute('cy') })));
+  const first = await spots(); near(first[0].x, 0, 1e-6, 'one on the centerline'); assert(await page.locator('.stage [data-k="tabs"]').count() === 1, 'the tabs are drawn');
+  assert(!(await findings()).some((x) => /Dowel/.test(x.title)), 'both are clear');
+  await page.screenshot({ path: path.join(out, 'dowel-tabs.png') });
+  await dragWorld(first[1], { x: first[1].x - 25, y: first[1].y - 25 }); await settle(700);
+  const moved = await spots(); assert(moved[1].y < first[1].y - 8 && Math.abs(moved[1].x - first[1].x) < 20, `it settles beside the edge: ${JSON.stringify(moved[1])}`);
+  assert(!(await findings()).some((x) => /Dowel/.test(x.title)), 'still clear');
+  await tab('Templates'); await settle(1500); await page.screenshot({ path: path.join(out, 'templates-tabs.png') });
+  const [d] = await Promise.all([page.waitForEvent('download', { timeout: 40000 }), page.click('.tbar button:has-text("Save template pack")')]);
+  await d.saveAs(path.join(dl, d.suggestedFilename().replace('.zip', '-tabs.zip')));
+  await openSec('routing'); await page.click('.seg[aria-label="Where the dowels go"] button:has-text("In the body")');
+  const t = (await state()).tooling; assert(t.dowelPlace === 'body' && t.regHoles === null, 'put back');
+});
+
 /* ------------------------------------------------------------------ body and 3D */
 await step('body thickness, bevels and wood change the weight; the 3D view draws', async () => {
   await openSec('body');
@@ -1111,6 +1128,7 @@ await step('add-on templates for another pickup and another bridge, on the same 
   for (let i = 0; i < 2; i++) await page.locator('[data-k="addon"] button').first().click();
   assert((await state()).tooling.extras.length === 0, 'removed');
   await tab('Drawing');
+  await page.click('.facepick button:text-is("Front")'); // turning the belly cut on had turned the drawing to the back
 });
 
 await step('a design saves to a file and opens again exactly; a wrong file is refused', async () => {

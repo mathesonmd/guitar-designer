@@ -29,7 +29,7 @@ import { NECK_HOW, PRESET_HOW, BACK_HOW, BRIDGE_HOW, BRIDGE_PARAM_HOW, PICKUP_HO
 import { setSymmetric } from '../core/path.js';
 import { fmtWithUnit, fmtLen, unitLabel } from '../core/units.js';
 import { toolOffset } from '../model/templates.js';
-import { dowelsOf, isHidden, withAddOn } from '../model/dowels.js';
+import { dowelsOf, isHidden, onTabs, withAddOn } from '../model/dowels.js';
 import { addOnName, pickupPlace } from '../model/addons.js';
 import { bevelPlane, bellyDish } from '../model/solid.js';
 
@@ -654,12 +654,16 @@ export default function Panels({ step, tab, go, onSaveCnc, design, g, sel, setSe
         <Group id="out-pins" title="Dowel holes" check={{ checked: dowels.length > 0, onChange: (v) => change((d) => ({ ...d, tooling: { ...d.tooling, regHoles: v ? null : [] } })) }}>
         {!dowels.length && <Tip>Turn this on for two holes that every template shares, so each one goes back in the same place on the wood.</Tip>}
         {dowels.length > 0 && <>
+          <Row label="Placed" wide>
+            <Seg wide label="Where the dowels go" value={onTabs(design) ? 'tabs' : 'body'} onChange={(v) => change((d) => ({ ...d, tooling: { ...d.tooling, dowelPlace: v, regHoles: null } }))}
+              options={[{ value: 'body', label: 'In the body' }, { value: 'tabs', label: 'On tabs outside it' }]} />
+          </Row>
           <Row label="Dowel diameter" basis={<Basis kind="shop" text="Use the diameter of the dowels or pins you have." />}><Len units={u} value={tool.regPin} min={1} max={15} onChange={(v) => change((d) => ({ ...d, tooling: { ...d.tooling, regPin: v } }))} /></Row>
-          <p className="note" data-k="dowel-note">{dowels.every((q) => isHidden(q, g)) ? (g.plates.length ? 'Both will be hidden by the hardware or pickguard.' : 'Both will be hidden by the hardware.') : dowels.some((q) => isHidden(q, g)) ? 'One will be hidden. Plug the other, or drag it under something that covers it.' : 'Neither is under a pickguard or the bridge. Plug them, or drag them under something that covers them.'}</p>
+          <p className="note" data-k="dowel-note">{onTabs(design) ? 'The body keeps two tabs until everything is routed. Saw them off last.' : dowels.every((q) => isHidden(q, g)) ? (g.plates.length ? 'Both will be hidden by the hardware or pickguard.' : 'Both will be hidden by the hardware.') : dowels.some((q) => isHidden(q, g)) ? 'One will be hidden. Plug the other, or drag it under something that covers it.' : 'Neither is under a pickguard or the bridge. Plug them, drag them under something that covers them, or put them on tabs outside the body.'}</p>
           {tab !== 'design' && <button className="btn small" onClick={() => go('design')}>Move them on the drawing</button>}
           {tool.regHoles && <button className="btn small" onClick={() => change((d) => ({ ...d, tooling: { ...d.tooling, regHoles: null } }))}>Let the app choose the spots</button>}
           {!tool.regHoles && <button className="btn small" onClick={() => change((d) => ({ ...d, tooling: { ...d.tooling, regHoles: dowelsOf(d) } }))}>Keep these spots</button>}
-          <Tip>Drag the two blue crosshairs to spots that hardware or a pickguard will cover. Once you have cut a template, press Keep these spots, so later ones match it.</Tip>
+          <Tip>{onTabs(design) ? 'Use a blank with room for both tabs. Drag a blue crosshair along the edge to move its tab, away from the neck pocket.' : 'Drag the two blue crosshairs to spots that hardware or a pickguard will cover. With no pickguard to hide them, choose tabs.'} Once you have cut a template, press Keep these spots, so later ones match it.</Tip>
         </>}
         </Group>
         <Group id="out-extra" title="Add-on templates" defaultOpen={tool.extras.length > 0}>

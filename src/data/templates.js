@@ -16,3 +16,14 @@ export const ADDON_SHEET = { side: POCKET_SHEET.side, dowel: 15, corner: 12 };
 // outline is still to be routed; how close together two may sit; and the spread past which more gains nothing and only
 // makes the add-on templates larger (all assumed).
 export const DOWEL = { show: 3, inset: 8, apart: 90, spread: 180 };
+
+// Dowels on tabs outside the body: the solid left between the hole and the body's edge, round the rest of the hole, and
+// the radius where the tab's sides run into the body, large enough for a 3/4 in bit to follow (all assumed).
+export const TAB = { gap: 6, rim: 9, fillet: 10 };
+
+// Lettering heights. Every label in a set has one height, the first of these at which all of them fit; the title blocks
+// have one of their own, and so do the small patterns for pickguards and plates (all assumed).
+export const LETTER = { label: [4.5, 4, 3.5, 3], plate: [3, 2.6, 2.2], title: [3, 2.6, 2.2, 2] };
+
+// The short slot that points at the deepest spot on the edge of an arm or belly cut, and the least depth worth one (assumed).
+export const DEEPEST = { length: 22, least: 0.5 };

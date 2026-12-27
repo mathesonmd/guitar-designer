@@ -190,6 +190,23 @@ if sets:
     check(all(slot(e) for e in dashes) and (len(dashes) > 0) == bool(sd['contours']['arm']['on']), 'the outline template has no openings but %d scribing slots, each 1/8 in wide' % len(dashes))
     check(sum(1 for q in sp if not q['closed'] and len(q['v']) == 2 and abs(q['v'][0][1] - q['v'][1][1]) < 1e-9 and abs(abs(q['v'][1][0] - q['v'][0][0]) - 50.8) < 1e-6) == 3, 'each of the three has a 2 in bar')
 
+# ---------- dowels on tabs outside the body ----------
+eared = glob.glob(D + '/*template-pack-tabs.zip')
+if eared:
+    zt = zipfile.ZipFile(eared[0]); tn = zt.namelist()
+    td = json.loads(zt.read([n for n in tn if n.endswith('.json')][0]))
+    _, tp = parse_dxf(zt.read([n for n in tn if n.endswith('.dxf')][0]).decode())
+    tc = [(p, expand(p)) for p in tp if p['closed']]
+    to = sorted([e for p, e in tc if p['layer'] == 'CUT_OUTSIDE'], key=lambda e: bbox(e)[0])
+    pin = td['tooling']['regPin']; holes = []
+    for e in to:
+        b = bbox(e); hs = sorted([p['c'] for p, q in tc if p.get('circle') and abs(2 * p['r'] - pin) < 1e-4 and b[0] < p['c'][0] < b[2] and b[1] < p['c'][1] < b[3]], key=lambda q: q[1])
+        holes.append(hs)
+        rim = min(min(math.dist(h, v) for v in e) for h in hs) - pin / 2
+        check(len(hs) == 2 and rim > 8.9, 'tabs: two dowel holes with %.1f mm of template round them' % rim)
+    gaps = [(h[1][0] - h[0][0], h[1][1] - h[0][1]) for h in holes]
+    check(all(abs(abs(a[0]) - abs(gaps[0][0])) < 0.01 and abs(a[1] - gaps[0][1]) < 0.01 for a in gaps), 'tabs: the two holes are the same distance apart on every template (%.2f across, %.2f along)' % (abs(gaps[0][0]), gaps[0][1]))
+
 # ---------- SVG vs DXF ----------
 m = re.search(r'width="([\d.]+)mm" height="([\d.]+)mm" viewBox="0 0 ([\d.]+) ([\d.]+)"', svg_text)
 W, H = float(m.group(3)), float(m.group(4))

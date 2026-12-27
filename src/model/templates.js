@@ -9,16 +9,16 @@
 //   guide bushing:      the cut lands (bushing - bit) / 2 away from the template edge, so a cavity
 //                       opening is made that much larger and a body outline that much smaller.
 import { offset, offsetLine, difference, union, closing, intersect, largestOuter } from '../core/clip.js';
-import { bbox, bboxOfMany, pointInPoly, circlePoly, distToPoly, minDistPolys, signedArea, roundRect, translate } from '../core/poly.js';
+import { bbox, bboxOfMany, pointInPoly, circlePoly, distToPoly, minDistPolys, signedArea, roundRect, translate, convexHull } from '../core/poly.js';
 import { textStrokes, textWidth } from '../core/text.js';
 import { fmtLen, fractionLabel, MM_PER_IN } from '../core/units.js';
 import { bevelPlane, bellyDish } from './solid.js';
 import { unverifiedNeckKeys } from './design.js';
-import { dowelsOf } from './dowels.js';
+import { dowelsOf, onTabs, withTabs } from './dowels.js';
 import { addOnDesign, addOnName, pickupPlace } from './addons.js';
 import { makePlacer } from './placer.js';
 import { brandMark } from './brand.js';
-import { POCKET_SHEET, SCRIBE, ADDON_SHEET } from '../data/templates.js';
+import { POCKET_SHEET, SCRIBE, ADDON_SHEET, LETTER, DEEPEST } from '../data/templates.js';
 
 export const toolOffset = (t) => (t.mode === 'bushing' ? (t.bushing - t.bit) / 2 : 0);
 
@@ -41,8 +41,9 @@ export function buildTemplates(design, g) {
   if (tool.cavity.mode === 'bushing' && oCav <= 0) problems.push('Cavities: the guide bushing must be larger than the bit.');
   const one = tool.layout === 'one';
 
-  // the edge that guides the router round the body
-  const edgeRegion = oOut > 0 ? offset(g.outline, -oOut, 0.004) : [{ outer: g.outline, holes: [] }];
+  // the edge that guides the router round the body, and round the tabs when the dowels are on tabs outside it
+  const tabs = onTabs(design) && dowelsOf(design).length > 0, withEars = withTabs(design, g.outline, Math.max(0, oOut));
+  const edgeRegion = oOut > 0 ? offset(withEars, -oOut, 0.004) : [{ outer: withEars, holes: [] }];
   const edge = largestOuter(edgeRegion);
   if (!edge) problems.push('The body outline is too small for this bushing setup.');
   else if (edgeRegion.length > 1) problems.push('Body outline: part of the body is too narrow for this bushing and bit, so the template would lose it. Use a smaller bushing, or a bearing-guided bit.');
@@ -52,12 +53,12 @@ export function buildTemplates(design, g) {
 
   // o: { id, name, tag, side, cuts, holes, lines, marks, scribe, notes, outer, toolLines, pins, checks }
   // Everything is turned over first for a back sheet, so all that follows works in the sheet's own coordinates.
-  function makeSheet(o) {
+  function makeSheet(o, size, problems, first = []) {
     const { id, name, side } = o, flip = side === 'back';
     const T = flip ? (p) => ({ ...p, x: -p.x }) : (p) => p, P = flip ? (p) => p.map(T).reverse() : (p) => p;
     const items = [], features = [], labels = [];
     const outer0 = o.outer && P(o.outer);
-    if (!outer0) return { id, name, side, items, bbox: bbox(g.outline), legend: [], features, labels, slots: [], legendBox: null, brandBox: null, textHeight: 0, unverified };
+    if (!outer0) return { id, name, side, items, bbox: bbox(g.outline), legend: [], features, labels, slots: [], legendBox: null, brandBox: null, textHeight: 0, labelHeight: 0, missed: [], unverified };
     const engrave = (line) => items.push({ type: 'engrave', layer: 'ENGRAVE', line });
     const inside = (poly) => { const hole = k > 0 ? largestOuter(offset(poly, -k, 0.004)) : poly; if (hole) items.push({ type: 'cut', layer: 'CUT_INSIDE', poly: hole }); return !!hole; };
 
@@ -81,12 +82,18 @@ export function buildTemplates(design, g) {
     let solid = allHoles.length ? difference(sheet, allHoles.map((h) => circlePoly(h.x, h.y, h.d / 2, 0.05))) : sheet;
 
     // dashed slots to scribe a contour's line through; where one would leave a thin wall the line is engraved instead
-    const slots = [], engraved = [], r = SCRIBE.width / 2;
-    const scribe = (o.scribe || []).map((s) => ({ ...s, line: P(s.line) }));
+    const slots = [], engraved = [], toEdge = [], r = SCRIBE.width / 2;
+    const scribe = (o.scribe || []).map((s) => ({ ...s, line: s.point ? s.line.map(T) : P(s.line) }));
     if (scribe.length) {
       const room = offset(solid, -(r + SCRIBE.wall), 0.02), okAt = (p) => room.some((e) => pointInPoly(p, e.outer) && !e.holes.some((h) => pointInPoly(p, h)));
       for (const s of scribe) {
         const pts = evenly(s.line, 0.5, s.closed); s.made = [];
+        if (s.point) { // one short slot square to the edge, and a line on from it to the edge itself
+          const first = Math.max(0, pts.findIndex(okAt)), start = Math.max(0, oOut > 0 ? pts.findIndex(solidAt) : 0);
+          const slot = pts.slice(first).every(okAt) && largestOuter(offsetLine([pts[first], pts[pts.length - 1]], r, 0.004));
+          if (slot && !slots.some((q) => closer(q, slot, SCRIBE.wall)) && inside(slot)) { slots.push(slot); s.made.push(slot); toEdge.push([pts[start], pts[Math.max(start, pts.findIndex((p) => pointInPoly(p, slot)) - 1)]]); } else toEdge.push([pts[start], pts[pts.length - 1]]);
+          continue;
+        }
         for (const run of runsOf(pts, okAt, s.closed)) {
           if (!run.ok) { engraved.push(run.pts); continue; }
           for (const dash of dashes(run.pts, s.closed && run.pts.length > pts.length)) {
@@ -102,29 +109,27 @@ export function buildTemplates(design, g) {
     // ---- lettering: each opening, then each contour, then each set of holes, gets a label with an arrow to it ----
     const placer = makePlacer(solid, 3);
     const arrows = [];
-    const label = (text, target, sizes, others = []) => {
-      const near = nearest(target), mid = target.length === 1 ? bbox(target[0]) : null;
+    const label = (text, target, others = []) => {
+      const near = nearest(target), all = bboxOfMany(target), mid = target.length === 1 ? bbox(target[0]) : null;
       let made = null;
-      for (const size of sizes) {
-        for (const lines of layouts(text)) {
-          const big = lines.map((_, i) => (i > lines.length - text.length ? size * 0.86 : size)), w = Math.max(...lines.map((str, i) => textWidth(str, big[i]))), h = big.reduce((a, b) => a + b * 1.5, 0) - size * 0.5;
-          const spot = placer.best(w, h, (x, y, top) => {
-            const from = clampTo(near({ x: x + w / 2, y: y + h / 2 }), x, y, w, h), to = near(from), len = Math.hypot(to.x - from.x, to.y - from.y);
-            // near, off the centerline, and pointing at the middle of the opening's side rather than a corner
-            const aside = mid ? Math.min(Math.abs(to.x - mid.cx), Math.abs(to.y - mid.cy)) * 0.3 : 0;
-            const c = Math.abs(len - 12) + aside + (x < 3 && x + w > -3 ? 30 : 0) + (lines.length - text.length) * 4
-              + (others.some((q) => gapTo(q, x, y, w, h) < len + 4) ? 25 : 0); // and not as near to another opening, which it could be read as naming
-            if (len < 9 || len > 130 || c >= top) return Infinity;
-            for (let t = 0; t < len - 3; t += 1.5) { const p = { x: from.x + ((to.x - from.x) * t) / len, y: from.y + ((to.y - from.y) * t) / len }; if (!placer.onSheet(p) || placer.isTaken(p)) return Infinity; }
-            return c;
-          });
-          if (spot && (!made || spot.c + (sizes[0] - size) * 8 < made.c)) made = { ...spot, c: spot.c + (sizes[0] - size) * 8, lines, big, w, h, size };
-        }
-        if (made && made.c < 45) break; // a smaller size is only tried for a label that would sit far away
+      for (const lines of layouts(text)) {
+        const w = Math.max(...lines.map((str) => textWidth(str, size))), h = (lines.length * 1.5 - 0.5) * size;
+        const spot = placer.best(w, h, (x, y, top) => {
+          const least = gapTo(all, x, y, w, h); if (least > 130 || least - 12 >= top) return Infinity; // too far to be worth measuring
+          const from = clampTo(near({ x: x + w / 2, y: y + h / 2 }), x, y, w, h), to = near(from), len = Math.hypot(to.x - from.x, to.y - from.y);
+          // near, off the centerline, and pointing at the middle of the opening's side rather than a corner
+          const aside = mid ? Math.min(Math.abs(to.x - mid.cx), Math.abs(to.y - mid.cy)) * 0.3 : 0;
+          const c = Math.abs(len - 12) + aside + (x < 3 && x + w > -3 ? 30 : 0) + (lines.length - text.length) * 4
+            + (others.some((q) => gapTo(q, x, y, w, h) < len + 4) ? 25 : 0); // and not as near to another opening, which it could be read as naming
+          if (len < 9 || len > 130 || c >= top) return Infinity;
+          for (let t = 0; t < len - 3; t += 1.5) { const p = { x: from.x + ((to.x - from.x) * t) / len, y: from.y + ((to.y - from.y) * t) / len }; if (!placer.onSheet(p) || placer.isTaken(p)) return Infinity; }
+          return c;
+        });
+        if (spot && (!made || spot.c < made.c)) made = { ...spot, lines, w, h };
       }
       if (!made) return false;
       let y = made.y + made.h;
-      made.lines.forEach((str, i) => { y -= made.big[i]; textStrokes(str, made.x + made.w / 2, y, made.big[i], 0, 'center').forEach(engrave); y -= made.big[i] * 0.5; });
+      for (const str of made.lines) { y -= size; textStrokes(str, made.x + made.w / 2, y, size, 0, 'center').forEach(engrave); y -= size * 0.5; }
       const from = clampTo(near({ x: made.x + made.w / 2, y: made.y + made.h / 2 }), made.x, made.y, made.w, made.h), to = near(from), len = Math.hypot(to.x - from.x, to.y - from.y), ux = (to.x - from.x) / len, uy = (to.y - from.y) / len;
       const a = { x: from.x + ux * 1.5, y: from.y + uy * 1.5 }, tip = { x: to.x - ux * 0.8, y: to.y - uy * 0.8 };
       engrave([a, tip]);
@@ -132,28 +137,29 @@ export function buildTemplates(design, g) {
       placer.claim({ x0: made.x - 2, y0: made.y - 2, x1: made.x + made.w + 2, y1: made.y + made.h + 2 },
         ...Array.from({ length: Math.ceil(len / 3) + 1 }, (_, i) => Math.min(len, i * 3)).map((t) => ({ x0: from.x + ux * t - 2, y0: from.y + uy * t - 2, x1: from.x + ux * t + 2, y1: from.y + uy * t + 2 })));
       arrows.push({ from: a, to: tip });
-      labels.push({ text: made.lines, size: made.size, box: { x0: made.x, y0: made.y, x1: made.x + made.w, y1: made.y + made.h }, tip });
+      labels.push({ text: made.lines, size, box: { x0: made.x, y0: made.y, x1: made.x + made.w, y1: made.y + made.h }, tip });
       return true;
     };
-    const missed = [];
-    const tell = (words, text, target, sizes, others) => { features.push(words); if (!label(text, target, sizes, others)) missed.push(words); };
+    const missed = [], todo = []; // (told of in order; put down with any that found no room before going first)
+    const tell = (words, text, target, others) => { features.push(words); todo.push({ words, text, target, others }); };
     for (const c of cuts.slice().sort((a, b) => Math.abs(signedArea(b.open)) - Math.abs(signedArea(a.open)))) {
       const deep = `${lenLabel(c.depth, u)} ${c.through ? 'thick' : 'deep'}`;
-      tell(`${c.label}: ${deep}`, [(c.short || c.label).toUpperCase(), ...(o.pins === false ? [] : [deep.toUpperCase()])], [evenly(c.open, 3, true)], o.pins === false ? [4, 3] : [10, 8, 7, 6, 5, 4], cuts.filter((q) => q !== c).map((q) => bbox(q.open)));
+      tell(`${c.label}: ${deep}`, [(c.short || c.label).toUpperCase(), ...(o.pins === false ? [] : [deep.toUpperCase()])], [evenly(c.open, 3, true)], cuts.filter((q) => q !== c).map((q) => bbox(q.open)));
     }
-    for (const s of scribe) { features.push(s.words); const to = s.made.length ? s.made.map((q) => evenly(q, 3, true)) : [evenly(s.line, 3, s.closed).filter(solidAt)]; if (to[0].length && !label(s.text.map((q) => q.toUpperCase()), to, [6, 5, 4])) missed.push(s.words); }
+    for (const s of scribe) { const to = s.made.length ? s.made.map((q) => evenly(q, 3, true)) : [evenly(s.line, 3, s.closed).filter(solidAt)]; const words = s.words || s.text.join(' '); if (s.words) features.push(words); if (to[0].length) todo.push({ words, text: s.text.map((q) => q.toUpperCase()), target: to }); }
     for (const h of groupHoles(allHoles)) {
       const n = h.pts.length > 1 ? ` x${h.pts.length}` : '', size = `${lenLabel(h.d, u)} hole${h.depth ? `, ${lenLabel(h.depth, u)} deep` : ''}`;
-      tell(`${h.label}${n}: ${size}`, [`${h.short || h.label}${n}`.toUpperCase(), size.toUpperCase()], h.pts.map((p) => circlePoly(p.x, p.y, p.d / 2, 0.1)), [5, 4, 3.2, 2.6]);
+      tell(`${h.label}${n}: ${size}`, [`${h.short || h.label}${n}`.toUpperCase(), size.toUpperCase()], h.pts.map((p) => circlePoly(p.x, p.y, p.d / 2, 0.1)));
     }
+
+    for (const q of [...todo.filter((q) => first.includes(q.words)), ...todo.filter((q) => !first.includes(q.words))]) if (!label(q.text, q.target, q.others)) missed.push(q.words);
 
     // The title block: what this template is, the routing setup, anything to check, and two bars to measure.
     const title = (design.name || 'Untitled').toUpperCase(), short = title.length > 30 ? title.slice(0, 28) + '...' : title;
     const setup = o.toolLines || [`Outline: ${toolLabel(tool.outline, u)}`, `Cavities: ${toolLabel(tool.cavity, u)}`];
     const checkText = unverified.length && o.checks ? `CHECK before cutting: ${unverified.map((key) => CHECK_TEXT[key] || key).join(', ')}` : null;
     let lines = [], th = 0, spot = null, W = 0, H = 0;
-    for (const size of [3.6, 3.2, 2.8, 2.4, 2.0]) {
-      th = size;
+    for (th of LETTER.title) {
       W = Math.max(56, textWidth(short, th), textWidth(o.tag, th * 1.7), ...setup.map((str) => textWidth(str, th)));
       lines = [short, ...setup, ...[...(o.notes || []), ...(flip ? ['Lay it on the back of the body, this side up'] : []), ...missed, ...(checkText ? [checkText] : [])].flatMap((str) => wrapText(str, W, th))];
       W += 1; H = lines.length * th * 1.62 + th * 3 + 14;
@@ -177,8 +183,9 @@ export function buildTemplates(design, g) {
 
     // the logo, as large as the room allows, off the centerline unless that would make it small
     let brandBox = null;
-    for (const [w, across] of [[130, 0], [115, 0], [100, 0], [90, 0], [75, 0], [100, 1], [75, 1], [55, 0], [55, 1], [32, 0], [24, 0], [18, 1], [13, 1]]) {
-      const m = brandMark(w), at = placer.best(m.w, m.h, (x, y) => (!across && x < 3 && x + m.w > -3 ? Infinity : Math.abs(y + m.h / 2 - placer.box.cy) * 0.3 + Math.abs(x + m.w / 2) * 0.1));
+    for (const [kind, w, across] of [['wide', 130, 0], ['compact', 90, 0], ['wide', 110, 0], ['compact', 74, 0], ['wide', 90, 0], ['tall', 60, 0], ['compact', 90, 1], ['wide', 90, 1], ['compact', 60, 0], ['compact', 60, 1],
+      ['wide', 65, 0], ['tall', 42, 0], ['compact', 42, 0], ['compact', 42, 1], ['tall', 30, 0], ['wide', 40, 0], ['compact', 26, 0], ['compact', 26, 1], ['tall', 18, 0], ['tall', 18, 1], ['tall', 13, 1]]) {
+      const m = brandMark(kind, w), at = placer.best(m.w, m.h, (x, y) => (!across && x < 3 && x + m.w > -3 ? Infinity : Math.abs(y + m.h / 2 - placer.box.cy) * 0.3 + Math.abs(x + m.w / 2) * 0.1));
       if (!at) continue;
       m.strokes(at.x, at.y).forEach(engrave);
       brandBox = { x0: at.x, y0: at.y, x1: at.x + m.w, y1: at.y + m.h };
@@ -193,27 +200,51 @@ export function buildTemplates(design, g) {
     guide(evenly([{ x: 0, y: sb.y0 - 5 }, { x: 0, y: sb.y1 + 5 }], 0.5), true);
     if (o.pins !== false) guide(evenly([{ x: -22, y: 0 }, { x: 22, y: 0 }], 0.5), true);
     for (const m of o.marks || []) guide(evenly(P(m), 0.5, true));
+    if (tabs && !o.marks && o.pins !== false) { // where the tabs come off
+      const by = dowels.map(T), edgeLine = evenly(P(g.outline), 0.5, true);
+      for (const run of runsInside(edgeLine, (p) => by.some((q) => Math.hypot(p.x - q.x, p.y - q.y) < 60))) guide(run);
+    }
     for (const m of engraved) guide(m);
+    toEdge.forEach(engrave);
 
     const polys = items.filter((i) => i.type === 'cut').map((i) => i.poly);
-    return { id, name, side, items, bbox: bboxOfMany(polys), legend: spot ? [o.tag, ...lines] : [], features: [...features, ...(o.notes || [])], labels, arrows, slots, legendBox, brandBox, textHeight: spot ? th : 0, unverified };
+    return { id, name, side, items, bbox: bboxOfMany(polys), legend: spot ? [o.tag, ...lines] : [], features: [...features, ...(o.notes || [])], labels, arrows, slots, legendBox, brandBox, textHeight: spot ? th : 0, labelHeight: size, missed, unverified };
   }
 
   // ---- lines to carry over to the wood ----
   const ca = design.contours.arm, maxDrop = design.body.thickness - 3;
   const arm = bevelPlane(ca, g.outline, g.centroid, maxDrop), dish = bellyDish(design.contours.belly, maxDrop);
   const topLines = [], backLines = [];
+  // where the cut runs deepest at the body's edge, as a short line square to the edge to scribe and carry down the side
+  const deepest = (name, depth) => {
+    const at = evenly(g.outline, 1, true).slice(0, -1).map((p) => ({ ...p, d: depth(p.x, p.y) })), top = Math.max(...at.map((p) => p.d));
+    if (top < DEEPEST.least) return null;
+    // (along a level stretch, its middle)
+    const n = at.length, from = at.findIndex((p, i) => p.d > top - 0.01 && at[(i + n - 1) % n].d <= top - 0.01);
+    let len = 0; while (from >= 0 && len < n && at[(from + len) % n].d > top - 0.01) len++;
+    const i = from < 0 ? 0 : (from + (len >> 1)) % n, p = at[i], a = at[(i + n - 2) % n], b = at[(i + 2) % n], l = Math.hypot(b.x - a.x, b.y - a.y);
+    let nx = -(b.y - a.y) / l, ny = (b.x - a.x) / l;
+    if (!pointInPoly({ x: p.x + nx, y: p.y + ny }, g.outline)) { nx = -nx; ny = -ny; }
+    const long = DEEPEST.length + oOut;
+    return { depth: top, mark: { point: true, line: [{ x: p.x, y: p.y }, { x: p.x + nx * long, y: p.y + ny * long }], text: [`${name} deepest`, `${lenLabel(top, u)} at edge`] } };
+  };
   const atEdge = (mm) => `${lenLabel(mm, u)} deep at edge`;
   if (arm) {
-    topLines.push({ line: arm.ends, text: ['Arm cut', atEdge(arm.drop)],
-      words: `Arm cut: ${arm.roll >= 0.99 ? 'rolled' : arm.crown > 0 ? 'curved' : 'flat'}, from the line to ${lenLabel(arm.drop, u)} deep at the edge${arm.blend > 0 ? `, crease rounded to a ${lenLabel(arm.blend, u)} radius` : ''}${arm.fade > 0 ? `, running out over ${lenLabel(arm.fade, u)} at each end` : ''}` });
+    const low = deepest('Arm cut', arm.depth);
+    if (low) topLines.push(low.mark);
+    topLines.push({ line: arm.ends, text: ['Arm cut', 'Starts here'],
+      words: `Arm cut: ${arm.roll >= 0.99 ? 'rolled' : arm.crown > 0 ? 'curved' : 'flat'}, from the line to ${lenLabel(low ? low.depth : arm.drop, u)} deep at the edge${low ? ', where the short line points' : ''}${arm.blend > 0 ? `, crease rounded to a ${lenLabel(arm.blend, u)} radius` : ''}${arm.fade > 0 ? `, running out over ${lenLabel(arm.fade, u)} at each end` : ''}` });
   }
   const bevels = (e, list) => {
     if (e && e.deepest > 0 && !e.crosses) list.push({ line: e.innerPoly, closed: true, text: ['Edge bevel', `Up to ${lenLabel(e.deepest, u)} deep`], words: `Edge bevel: from the line to ${lenLabel(e.deepest, u)} deep at the edge where it is deepest` });
   };
   const parts = (all, list) => { for (const e of all) if (e.deepest > 0 && !e.crosses && !e.heel) for (const v of e.views) list.push({ line: v.line, text: ['Bevel section', atEdge(e.deepest)], words: `Bevel section: from the line to ${lenLabel(e.deepest, u)} deep at the edge` }); };
   bevels(g.bevelEdge, topLines); parts(g.bevelParts, topLines);
-  if (dish) backLines.push({ line: dish.ellipse(1, 180), closed: true, text: ['Belly cut', atEdge(dish.drop)], words: `Belly cut: a shallow cone, inside the curve, ${lenLabel(dish.drop, u)} deep at the edge${dish.blend > 0 ? `, rim rounded to a ${lenLabel(dish.blend, u)} radius` : ''}` });
+  if (dish) {
+    const low = deepest('Belly cut', dish.depth), mid = pointInPoly(dish, g.outline) && (!low || dish.drop - low.depth > 0.5);
+    if (low) backLines.push(low.mark);
+    backLines.push({ line: dish.ellipse(1, 180), closed: true, text: ['Belly cut', 'Starts here'], words: `Belly cut: a shallow cone, inside the curve, ${low ? `${lenLabel(low.depth, u)} deep at the edge where the short line points` : 'short of the edge'}${mid ? `, ${lenLabel(dish.drop, u)} deep at its middle` : ''}${dish.blend > 0 ? `, rim rounded to a ${lenLabel(dish.blend, u)} radius` : ''}` });
+  }
   const heel = g.backParts.find((e) => e.heel && e.deepest > 0 && !e.crosses);
   if (heel) for (const v of heel.views) backLines.push({ line: v.line, text: ['Neck heel', atEdge(heel.deepest)], words: `Neck heel: carve from the line to ${lenLabel(heel.deepest, u)} deep at the edge. Drill the washer recesses first` });
   bevels(g.backEdge, backLines); parts(g.backParts, backLines);
@@ -230,54 +261,70 @@ export function buildTemplates(design, g) {
   // (a neck screw with a washer has the washer's recess here instead: its own hole is drilled from the top)
   const backHoles = g.holes.filter((h) => h.side === 'back' || (h.side === 'through' && h.kind !== 'through' && !(h.kind === 'neckscrew' && g.washers.length)));
   const cavityOnly = [`Cavities: ${toolLabel(tool.cavity, u)}`], outlineOnly = [`Outline: ${toolLabel(tool.outline, u)}`];
-  const body = one ? edge : g.outline; // the back template also trims the body in the one-template layout
-  const sheets = [];
+  const body = one ? edge : withEars; // the back template also trims the body in the one-template layout
+  const specs = [], sawOff = tabs ? ['Saw the tabs off at the line when all is routed'] : [];
 
-  if (one) sheets.push(makeSheet({ id: 'top', name: 'Top template', tag: 'TOP', checks: true, side: 'top', outer: edge, cuts: topCuts, holes: topHoles, scribe: topLines }));
+  if (one) specs.push({ id: 'top', name: 'Top template', tag: 'TOP', checks: true, side: 'top', outer: edge, cuts: topCuts, holes: topHoles, scribe: topLines, notes: sawOff });
   else {
-    const enclosed = pocketTab(design, g, oCav);
-    sheets.push(makeSheet({ id: 'top', name: 'Cavity template', tag: 'TOP CAVITIES', checks: true, side: 'top', outer: enclosed.outer, toolLines: cavityOnly, holes: topHoles, marks: [g.outline],
-      cuts: topCuts.map((c) => (c.kind === 'pocket' ? { ...c, poly: g.pocketTo(enclosed.top) } : c)), notes: ['Neck pocket: start the bit past the body edge line, clear of the wood'] }));
-    sheets.push(makeSheet({ id: 'outline', name: 'Body outline template', tag: 'BODY OUTLINE', side: 'top', outer: edge, toolLines: outlineOnly, cuts: [], holes: [], scribe: topLines, notes: ['Rout the cavities first, then this'] }));
+    const enclosed = pocketTab(design, g, oCav, withEars);
+    specs.push({ id: 'top', name: 'Cavity template', tag: 'TOP CAVITIES', checks: true, side: 'top', outer: enclosed.outer, toolLines: cavityOnly, holes: topHoles, marks: [g.outline],
+      cuts: topCuts.map((c) => (c.kind === 'pocket' ? { ...c, poly: g.pocketTo(enclosed.top) } : c)), notes: ['Neck pocket: start the bit past the body edge line, clear of the wood'] });
+    specs.push({ id: 'outline', name: 'Body outline template', tag: 'BODY OUTLINE', side: 'top', outer: edge, toolLines: outlineOnly, cuts: [], holes: [], scribe: topLines, notes: ['Rout the cavities first, then this', ...sawOff] });
   }
-  if (backCuts.length || backHoles.length || backLines.length) sheets.push(makeSheet({ id: 'back', name: 'Back template', tag: 'BACK', checks: backHoles.some((h) => h.kind === 'neckscrew' || h.kind === 'washer'), side: 'back', outer: body, cuts: backCuts, holes: backHoles, scribe: backLines, toolLines: one ? undefined : cavityOnly }));
-  if (coverCuts.length) sheets.push(makeSheet({ id: 'cover', name: 'Cover recess template', tag: 'BACK, COVER RECESS', side: 'back', outer: body, cuts: coverCuts, holes: [], toolLines: cavityOnly }));
+  if (backCuts.length || backHoles.length || backLines.length) specs.push({ id: 'back', name: 'Back template', tag: 'BACK', checks: backHoles.some((h) => h.kind === 'neckscrew' || h.kind === 'washer'), side: 'back', outer: body, cuts: backCuts, holes: backHoles, scribe: backLines, toolLines: one ? undefined : cavityOnly });
+  if (coverCuts.length) specs.push({ id: 'cover', name: 'Cover recess template', tag: 'BACK, COVER RECESS', side: 'back', outer: body, cuts: coverCuts, holes: [], toolLines: cavityOnly });
 
   // a deeper step inside a bridge's rout has a template of its own, to go on after the first
-  const steps = (from, id, outer) => { for (const c of from.filter((q) => q.kind === 'bridgePart')) sheets.push(makeSheet({ id: id + c.id.replace(':', '-'), name: `${c.label} template`, tag: `${c.side === 'back' ? 'BACK, ' : ''}${c.label.toUpperCase()}`, side: c.side, outer: outer || body, cuts: [c], holes: [], toolLines: cavityOnly })); };
+  const steps = (from, id, outer) => { for (const c of from.filter((q) => q.kind === 'bridgePart')) specs.push({ id: id + c.id.replace(':', '-'), name: `${c.label} template`, tag: `${c.side === 'back' ? 'BACK, ' : ''}${c.label.toUpperCase()}`, side: c.side, outer: outer || body, cuts: [c], holes: [], toolLines: cavityOnly }); };
   steps(g.cuts, '');
 
   // the add-on templates: one other pickup or bridge each, on the same dowels
   for (const e of tool.extras) {
     const a = addOnDesign(design, e, 0.005); if (!a) continue;
     const what = addOnName(design, e), all = [...a.cuts.map((c) => c.poly), ...a.holes.map((h) => circlePoly(h.x, h.y, h.d / 2, 0.5))];
-    const outer = addOnOuter(all, dowels, tool.regPin);
+    const outer = addOnOuter(all, dowels, tool.regPin, tabs);
     if (!outer) continue;
     for (const side of ['top', 'back']) {
       const cs = a.cuts.filter((c) => c.side === side && !['pickupPart', 'bridgePart', 'cover'].includes(c.kind)).map((c) => (e.kind === 'pickup' ? { ...c, short: pickupPlace(design, e.at) } : c));
       const hs = a.holes.filter((h) => h.side === side || h.side === 'through');
-      if (cs.length || (side === 'top' && hs.length)) sheets.push(makeSheet({ id: `add-${e.id}${side === 'back' ? '-back' : ''}`, name: `${what}, add-on${side === 'back' ? ' for the back' : ''}`, tag: `${side === 'back' ? 'BACK, ' : ''}${what.toUpperCase()}`, side, outer, cuts: cs, holes: hs, marks: [g.outline], toolLines: cavityOnly }));
+      if (cs.length || (side === 'top' && hs.length)) specs.push({ id: `add-${e.id}${side === 'back' ? '-back' : ''}`, name: `${what}, add-on${side === 'back' ? ' for the back' : ''}`, tag: `${side === 'back' ? 'BACK, ' : ''}${what.toUpperCase()}`, side, outer, cuts: cs, holes: hs, marks: [g.outline], toolLines: cavityOnly });
     }
     steps(a.cuts, `add-${e.id}-`, outer);
   }
 
   // a pattern for each pickguard or control plate, at its finished edge like the others
   g.plates.forEach((p, i) => {
-    sheets.push(makeSheet({ id: `plate${i + 1}`, name: `${p.name} pattern`, tag: p.name.toUpperCase(), side: 'top', outer: p.outer,
+    specs.push({ id: `plate${i + 1}`, name: `${p.name} pattern`, tag: p.name.toUpperCase(), side: 'top', outer: p.outer,
       cuts: p.open.map((o, j) => ({ id: `${p.id}:${j}`, kind: 'opening', label: o.what, poly: o.poly, depth: p.thickness, through: true })),
-      holes: p.holes.map((h) => ({ x: h.x, y: h.y, d: h.d, label: h.what, kind: 'plate' })), toolLines: [`${lenLabel(p.thickness, u)} thick`, `Openings: ${toolLabel(tool.cavity, u)}`], pins: false }));
+      holes: p.holes.map((h) => ({ x: h.x, y: h.y, d: h.d, label: h.what, kind: 'plate' })), toolLines: [`${lenLabel(p.thickness, u)} thick`, `Openings: ${toolLabel(tool.cavity, u)}`], pins: false });
   });
 
-  return { sheets, problems: [...new Set(problems)], offsets: { outline: oOut, cavity: oCav, kerf: tool.kerf || 0 }, unverified, dowels, layout: one ? 'one' : 'set' };
+  // Every label in the set has one height: the largest at which all of them find room. The small patterns for pickguards
+  // and plates have one of their own, so a crowded little plate does not shrink the lettering everywhere else.
+  const letter = (list, sizes) => {
+    for (const size of sizes) {
+      const said = [], made = list.map((o) => {
+        const mine = [], a = makeSheet(o, size, mine);
+        const b = a.missed.length ? makeSheet(o, size, [], a.missed) : a; // once more, the ones left over going first
+        said.push(...mine); return b.missed.length < a.missed.length ? b : a;
+      });
+      if (size === sizes[sizes.length - 1] || made.every((s) => !s.missed.length)) { problems.push(...said); return made; }
+    }
+    return [];
+  };
+  const done = [...letter(specs.filter((o) => o.pins !== false), LETTER.label), ...letter(specs.filter((o) => o.pins === false), LETTER.plate)];
+  const sheets = specs.map((o) => done.find((s) => s.id === o.id));
+
+  return { sheets, problems: [...new Set(problems)], offsets: { outline: oOut, cavity: oCav, kerf: tool.kerf || 0 }, unverified, dowels, tabs: tabs && dowels.length > 0, layout: one ? 'one' : 'set' };
 }
 
 // The cavity template's edge: the body, with its neck end carried past the body so the pocket's opening is closed all
 // round and the router stands on template on every side. `top` is how far up the opening runs.
-function pocketTab(design, g, grow) {
+function pocketTab(design, g, grow, body) {
   const S = POCKET_SHEET, mouth = g.mouthY !== null && g.mouthY !== undefined ? g.mouthY : g.heelY + design.neck.pocketLength;
   const top = mouth + S.runout, half = Math.max(g.pocketHalf(g.heelY), g.pocketHalf(top)) + grow + S.side, low = g.heelY - 5;
   const tab = [{ x: -half, y: low }, { x: half, y: low }, { x: half, y: top + grow + S.rim }, { x: -half, y: top + grow + S.rim }];
-  const both = union([g.outline, tab]);
+  const both = union([body, tab]);
   // fill the notches beside the horns, but leave the rest of the body's edge exactly as it is
   const filled = intersect(closing(both, S.fill, 0.01), [[{ x: -2000, y: low - 60 }, { x: 2000, y: low - 60 }, { x: 2000, y: 2000 }, { x: -2000, y: 2000 }]]);
   const outer = largestOuter(union(both, filled));
@@ -285,9 +332,11 @@ function pocketTab(design, g, grow) {
 }
 
 // The edge of an add-on template: room for the router round the new opening, and both dowels.
-function addOnOuter(polys, dowels, pin) {
+function addOnOuter(polys, dowels, pin, tabs) {
   if (!polys.length) return null;
   const A = ADDON_SHEET, c = bboxOfMany(polys), d = dowels.map((p) => ({ x0: p.x - A.dowel - pin / 2, x1: p.x + A.dowel + pin / 2, y0: p.y - A.dowel - pin / 2, y1: p.y + A.dowel + pin / 2 }));
+  // (dowels outside the body are far apart: only the shape stretched round them all, not a sheet as large as the guitar)
+  if (tabs) return convexHull([...translate(roundRect(c.x1 - c.x0 + 2 * A.side, c.y1 - c.y0 + 2 * A.side, A.corner, 0.005), (c.x0 + c.x1) / 2, (c.y0 + c.y1) / 2), ...dowels.flatMap((p) => circlePoly(p.x, p.y, A.dowel + pin / 2, 0.005))]);
   const b = [{ x0: c.x0 - A.side, x1: c.x1 + A.side, y0: c.y0 - A.side, y1: c.y1 + A.side }, ...d];
   const x0 = Math.min(...b.map((q) => q.x0)), x1 = Math.max(...b.map((q) => q.x1)), y0 = Math.min(...b.map((q) => q.y0)), y1 = Math.max(...b.map((q) => q.y1));
   return translate(roundRect(x1 - x0, y1 - y0, A.corner, 0.005), (x0 + x1) / 2, (y0 + y1) / 2);

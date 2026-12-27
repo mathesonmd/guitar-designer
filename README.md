@@ -38,7 +38,7 @@ The browser scripts need Playwright with Chromium installed; it is not listed in
 | `src/fretboard` | The Fretboard Designer's own calculations and file writers, and what joins them to the neck |
 | `src/ui` | The React interface (see "The screen", below) |
 | `test` | Unit tests, the browser click-through, and the viewer check |
-| `tools` | `make_shop_data.mjs` regenerates `src/data/shop.js` from the class-template DXF geometry; `import_fretboard.mjs` regenerates `src/fretboard/engine.js`; `trace_logo.py` regenerates `src/assets/brand.js` from the logo picture; `check_exports.py` independently measures saved files |
+| `tools` | `make_shop_data.mjs` regenerates `src/data/shop.js` from the class-template DXF geometry; `import_fretboard.mjs` regenerates `src/fretboard/engine.js`; `import_logo.py` regenerates `src/assets/brand.js` from the logo drawings in `src/assets/logo`; `check_exports.py` independently measures saved files |
 
 All geometry is in millimeters. x = 0 is the centerline (+x is the treble side, seen from the front
 with the neck up). y = 0 is the scale line: exactly one scale length from the nut. +y points to the neck.
@@ -104,17 +104,23 @@ template geometry as JSON; those files are not part of this folder.
 **Dowels** (`dowels.js`): two holes at the same spots on every template. `tooling.regHoles` is null while the app chooses, a list
 once dragged or kept, empty when off; always ask `dowelsOf(design)`. It looks under a pickguard or control plate first, far
 enough apart and near the centerline, then on the centerline (under the bridge plate, below the neck pocket).
+`tooling.dowelPlace: 'tabs'` puts them outside the body instead, for a guitar with nothing to hide them under: one below the lower
+bout on the centerline, one at the side of the bass horn (`autoTabs`). Every template's edge, the outline's too, then bulges round
+each (`withTabs`), so the routed body keeps the tabs until they are sawn off at the engraved body edge. Dragging one slides it
+along the edge (`besideBody`). An add-on template is the shape stretched round its opening and both dowels.
 
 **Add-on templates** (`addons.js`, `tooling.extras`): one other pickup or bridge on a small template with the same dowels and
 centerline. It is the same guitar with that part swapped, so its openings are the ones the part would get if it were chosen.
 Adding one fixes the dowels where they are, unless its opening needs the spot.
 
 **Lettering** (`placer.js`): each opening, contour and set of holes has a label with its depth or size and an arrow. Labels go on
-solid template, clear of everything, in the largest size that lands near enough. One that finds no room is listed in the title
-block. The logo (`brand.js`) goes on every template as large as the room allows.
+solid template, clear of everything. Every label in a set has one height (`LETTER`): 4.5 mm, or the next size down at which all of them
+find room; pickguard and plate patterns have one of their own. One with no room even at the smallest is listed in the title block.
+The logo (`brand.js`) goes on every template, in whichever of its three layouts (`src/assets/logo`) fits largest.
 
 **Scribing slots**: the lines of the arm cut, belly cut, bevels, bevel sections and heel are 1/8 in dashed slots on
-`CUT_INSIDE`. Where a slot would come within 3 mm of an edge, a hole or another slot, the line is engraved instead.
+`CUT_INSIDE`. The arm and belly cuts also get one short slot square to the edge where the cut runs deepest there (`deepest`, read from
+the same depth functions as the 3D model), labeled with that depth, to carry down the side of the body. Where a slot would come within 3 mm of an edge, a hole or another slot, the line is engraved instead.
 
 ## Files for CNC
 
