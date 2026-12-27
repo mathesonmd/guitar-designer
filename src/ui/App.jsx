@@ -16,6 +16,7 @@ import { PICKUPS } from '../data/pickups.js';
 import { BRIDGES } from '../data/bridges.js';
 import { WOODS, BEVEL_SECTION_START } from '../data/parts.js';
 import { WASHERS, HEEL_START } from '../data/washers.js';
+import { POCKET_SHEET, SCRIBE, ADDON_SHEET, DOWEL } from '../data/templates.js';
 import { SOURCES, BASIS_LABEL } from '../data/sources.js';
 import { SETUP_START, SADDLE_HEIGHTS } from '../data/setup.js';
 import { NUT_THICKNESS_START, TUNER_START, NECK_PROFILES, NECK_PROFILE_BASIS } from '../data/neckprofiles.js';
@@ -446,7 +447,10 @@ function SourcesDialog({ design, onClose }) {
       <p>{key(NECK_PROFILE_BASIS[0])} {Object.values(NECK_PROFILES).map((q) => `${q.label}: ${q.note}`).join(' ')} {src(NECK_PROFILE_BASIS[1])}</p>
       <h4>Router bushings, pins and control cavities</h4>
       <p>{key('published')} The bushing sizes on offer are those of the common Porter-Cable-style sets: 5/16, 3/8, 7/16, 1/2, 5/8, 3/4 and 51/64 in. {src('amana')}</p>
-      <p>{key('shop')} The Black Chapel templates use 1/4 in alignment pins, and rout the controls 1.5 in deep in a 1.75 in body: a new back cavity starts at the body’s thickness minus 1/4 in. A rounded fretboard end starts at the 1/4 in corner of the T-style neck template. {src('shop')}</p>
+      <p>{key('shop')} The Black Chapel templates use 1/4 in alignment pins (the dowel holes here start at that size), and rout the controls 1.5 in deep in a 1.75 in body: a new back cavity starts at the body’s thickness minus 1/4 in. A rounded fretboard end starts at the 1/4 in corner of the T-style neck template. {src('shop')}</p>
+      <h4>Routing templates</h4>
+      <p>{key('shop')} The cavity template runs {fmtWithUnit(POCKET_SHEET.runout, u)} past the body at the neck pocket, with {fmtWithUnit(POCKET_SHEET.rim, u)} of rim beyond that and {fmtWithUnit(POCKET_SHEET.side, u)} of template at each side, as the Black Chapel J-style neck pocket template does. The scribing slots are 1/8 in wide, the builder’s own practice. {src('shop')}</p>
+      <p>{key('assumed')} The scribing dashes are about {fmtWithUnit(SCRIBE.dash, u)} long and {fmtWithUnit(SCRIBE.gap, u)} apart, at least {fmtWithUnit(SCRIBE.wall, u)} from any edge. The curve beside the neck pocket has a {fmtWithUnit(POCKET_SHEET.fill, u)} radius. An add-on template keeps {fmtWithUnit(ADDON_SHEET.side, u)} round its opening and {fmtWithUnit(ADDON_SHEET.dowel, u)} round each dowel. A dowel hole keeps {fmtWithUnit(DOWEL.show, u)} from any opening or hole.</p>
       <h4>Headstock, volute, contours and channels</h4>
       <p>{key('assumed')} Until the guitar has a fretboard, the nut is {fmtWithUnit(NUT_THICKNESS_START, u)} thick, the Black Chapel Fretboard Designer’s own starting value. The neck stays level under it. Measure your nut.</p>
       <p>{key('assumed')} The headstock outlines and the starting pickguards are original shapes drawn for this app by eye, not copied from any maker. A bevel section starts {fmtWithUnit(BEVEL_SECTION_START.width, u)} wide and {fmtWithUnit(BEVEL_SECTION_START.drop, u)} deep, coming in over {fmtWithUnit(BEVEL_SECTION_START.taper, u)} at each end. The headstock’s angle, thickness and transition, the volute, the fullness of the neck’s back, the blend into the heel, the body’s contours, and the binding and purfling channels all begin at starting values with no published source. No truss rod size is built in, because rods differ by maker.</p>

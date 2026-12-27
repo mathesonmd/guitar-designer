@@ -1,4 +1,5 @@
 import { changeTuners } from '../model/tuners.js';
+import { dowelsOf } from '../model/dowels.js';
 import { bindingColor } from '../data/binding.js';
 import React, { useRef, useState, useEffect, useLayoutEffect, useMemo, useCallback } from 'react';
 import { seatedCorner } from '../model/design.js';
@@ -29,7 +30,7 @@ export default function Canvas2D({ design, g, sel, setSel, edit, begin, commit, 
   const size = useSize(wrap);
   const [view, setView] = useState({ s: 1.6, tx: 400, ty: 300 });
   const [cursor, setCursor] = useState(null);
-  const drag = useRef(null);
+  const drag = useRef(null), dowels = useMemo(() => dowelsOf(design), [design]);
   const [guides, setGuides] = useState([]); // the lines a dragged point has settled on
   const pointers = useRef(new Map());
   const units = design.units;
@@ -310,7 +311,7 @@ export default function Canvas2D({ design, g, sel, setSel, edit, begin, commit, 
     } else if (d.kind === 'bevel') {
       edit((ds) => ({ ...ds, contours: { ...ds.contours, [d.id]: { ...ds.contours[d.id], ['x' + d.i]: w.x, ['y' + d.i]: w.y } } }), T);
     } else if (d.kind === 'reg') {
-      edit((ds) => ({ ...ds, tooling: { ...ds.tooling, regHoles: ds.tooling.regHoles.map((r, j) => (j === d.i ? { x: w.x, y: w.y } : r)) } }), T);
+      edit((ds) => ({ ...ds, tooling: { ...ds.tooling, regHoles: dowelsOf(ds).map((r, j) => (j === d.i ? { x: w.x, y: w.y } : r)) } }), T);
     }
   };
 
@@ -595,7 +596,7 @@ export default function Canvas2D({ design, g, sel, setSel, edit, begin, commit, 
               fill="none" {...NS} />
           ))}
           {g.washers.map((q) => <circle key={'nw' + q.i} data-k="nscrew" data-i={q.i} cx={q.x} cy={q.y} r={q.d / 2} fill={sel && sel.kind === 'nscrew' && sel.i === q.i ? 'rgba(154,160,166,.35)' : 'transparent'} stroke={sel && sel.kind === 'nscrew' && sel.i === q.i ? 'var(--torch)' : 'none'} strokeWidth="1.8" {...NS} style={{ cursor: 'move' }} />)}
-          {(design.tooling.regHoles || []).map((r, i) => (
+          {dowels.map((r, i) => (
             <g key={i} data-k="reg" data-i={i} style={{ cursor: 'move' }}>
               <circle cx={r.x} cy={r.y} r={design.tooling.regPin / 2} stroke="var(--ghost)" strokeWidth="1.4" fill="rgba(111,183,255,.15)" {...NS} />
               <path d={`M${r.x - 5} ${r.y}H${r.x + 5}M${r.x} ${r.y - 5}V${r.y + 5}`} stroke="var(--ghost)" strokeWidth="1" {...NS} />

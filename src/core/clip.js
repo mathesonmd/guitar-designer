@@ -63,6 +63,15 @@ export function offset(x, delta, arcTol = 0.005) {
   return treeToRegion(tree);
 }
 
+// A slot of half-width r along an open line, with round ends (what a cutter of radius r leaves).
+export function offsetLine(line, r, arcTol = 0.005) {
+  const co = new ClipperLib.ClipperOffset(2, arcTol * SCALE);
+  co.AddPath(line.map((p) => ({ X: Math.round(p.x * SCALE), Y: Math.round(p.y * SCALE) })), ClipperLib.JoinType.jtRound, ClipperLib.EndType.etOpenRound);
+  const tree = new ClipperLib.PolyTree();
+  co.Execute(tree, r * SCALE);
+  return treeToRegion(tree);
+}
+
 // Morphological opening: removes everything a disk of radius r cannot fit into (what a cutter of
 // that radius can reach from inside). Closing is the same idea from the outside.
 export const opening = (x, r, arcTol) => (r > 0 ? offset(offset(x, -r, arcTol), r, arcTol) : union(x, []));

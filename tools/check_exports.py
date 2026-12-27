@@ -114,9 +114,10 @@ check(all(p['layer'] == 'CUT_INSIDE' for p in closed if p.get('circle')) and len
 from collections import Counter
 cnt = Counter(circles); print('  holes by diameter (mm):', dict(sorted(cnt.items())))
 nk = design['neck']
-pins = len(design['tooling'].get('regHoles') or [])
+spots = design['tooling'].get('regHoles')
+pins = 2 if spots is None else len(spots)  # None: the app chooses two
 check(cnt.get(round(nk['screwBodyHole'], 4), 0) == 4, 'four neck screw holes at 3/16 in (4.763 mm): on the back sheet only, since the top sheet has the pocket notch there')
-check(cnt.get(round(design['tooling']['regPin'], 4), 0) == 2 * pins, '%d alignment pin holes at 1/4 in on each of the two sheets' % pins)
+check(cnt.get(round(design['tooling']['regPin'], 4), 0) == 2 * pins, '%d dowel holes at 1/4 in on each of the two sheets' % pins)
 check(cnt.get(3.18, 0) == 9, 'six string holes and three bridge screw marks at 3.18 mm')
 check(cnt.get(round(5 / 16 * IN, 4), 0) == 6, 'six ferrule holes at 5/16 in on the back')
 check(cnt.get(9.525, 0) == 2 and cnt.get(12.7, 0) == 1, 'two pot holes at 3/8 in and one toggle hole at 1/2 in')
@@ -164,6 +165,30 @@ b = bbox(outs[0]); print('  template outline size: %.2f x %.2f mm (%.3f x %.3f i
 hl = [abs(p['v'][1][0] - p['v'][0][0]) for p in polys if not p['closed'] and len(p['v']) == 2 and abs(p['v'][0][1] - p['v'][1][1]) < 1e-9]
 long_bars = sum(1 for l in hl if abs(l - 100) < 1e-6 or abs(l - 50) < 1e-6); inch_bars = sum(1 for l in hl if abs(l - 50.8) < 1e-6)
 check(long_bars >= 2 and inch_bars == 2, 'each sheet has a metric bar (exactly 100 or 50 mm) and a 2 in bar (exactly 50.8 mm)')
+
+# ---------- the set: cavities and outline on templates of their own ----------
+sets = glob.glob(D + '/*template-pack-set.zip')
+if sets:
+    zs = zipfile.ZipFile(sets[0]); sn = zs.namelist()
+    sd = json.loads(zs.read([n for n in sn if n.endswith('.json')][0]))
+    _, sp = parse_dxf(zs.read([n for n in sn if n.endswith('.dxf')][0]).decode())
+    sc = [(p, expand(p)) for p in sp if p['closed']]
+    so = sorted([e for p, e in sc if p['layer'] == 'CUT_OUTSIDE'], key=lambda e: bbox(e)[0])
+    check(len(so) == 3, 'the set has three template outlines: cavities, body outline, back')
+    inside = lambda e, box: box[0] - 1 < bbox(e)[0] and bbox(e)[2] < box[2] + 1
+    boxes = [bbox(e) for e in so]
+    dow = [sorted([(p['c'][0] - bx[0], p['c'][1] - bx[1]) for p, e in sc if p.get('circle') and abs(2 * p['r'] - sd['tooling']['regPin']) < 1e-4 and inside(e, bx)], key=lambda q: q[1]) for bx in boxes]
+    check(all(len(q) == 2 for q in dow), 'two dowel holes on each of the three')
+    w = boxes[1][2] - boxes[1][0]
+    check(max(abs(a - b) for p, q in zip(dow[0], dow[1]) for a, b in zip(p, q)) < 0.05 and max(max(abs(w - a[0] - b[0]), abs(a[1] - b[1])) for a, b in zip(dow[1], dow[2])) < 0.05, 'the dowels sit in the same place on the body on every template (turned over on the back one)')
+    pk = max((e for p, e in sc if p['layer'] == 'CUT_INSIDE' and inside(e, boxes[0])), key=lambda e: bbox(e)[3] - bbox(e)[1]); pb = bbox(pk)
+    far = min(pb[0] - boxes[0][0], boxes[0][2] - pb[2], boxes[0][3] - pb[3])
+    check(far > 16.9 and pb[3] - pb[1] > 120, 'the neck pocket is a closed opening %.1f x %.1f mm, with %.1f mm of template or more round it' % (pb[2] - pb[0], pb[3] - pb[1], far))
+    around = lambda e: sum(math.dist(e[i], e[(i + 1) % len(e)]) for i in range(len(e)))
+    slot = lambda e, w=IN / 8: abs(area(e) - ((around(e) - math.pi * w) / 2 * w + math.pi * w * w / 4)) < 0.02 * area(e)  # a round-ended slot 1/8 in wide
+    dashes = [e for p, e in sc if p['layer'] == 'CUT_INSIDE' and not p.get('circle') and inside(e, boxes[1])]
+    check(all(slot(e) for e in dashes) and (len(dashes) > 0) == bool(sd['contours']['arm']['on']), 'the outline template has no openings but %d scribing slots, each 1/8 in wide' % len(dashes))
+    check(sum(1 for q in sp if not q['closed'] and len(q['v']) == 2 and abs(q['v'][0][1] - q['v'][1][1]) < 1e-9 and abs(abs(q['v'][1][0] - q['v'][0][0]) - 50.8) < 1e-6) == 3, 'each of the three has a 2 in bar')
 
 # ---------- SVG vs DXF ----------
 m = re.search(r'width="([\d.]+)mm" height="([\d.]+)mm" viewBox="0 0 ([\d.]+) ([\d.]+)"', svg_text)

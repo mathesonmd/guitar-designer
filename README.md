@@ -38,7 +38,7 @@ The browser scripts need Playwright with Chromium installed; it is not listed in
 | `src/fretboard` | The Fretboard Designer's own calculations and file writers, and what joins them to the neck |
 | `src/ui` | The React interface (see "The screen", below) |
 | `test` | Unit tests, the browser click-through, and the viewer check |
-| `tools` | `make_shop_data.mjs` regenerates `src/data/shop.js` from the class-template DXF geometry; `import_fretboard.mjs` regenerates `src/fretboard/engine.js`; `check_exports.py` independently measures saved files |
+| `tools` | `make_shop_data.mjs` regenerates `src/data/shop.js` from the class-template DXF geometry; `import_fretboard.mjs` regenerates `src/fretboard/engine.js`; `trace_logo.py` regenerates `src/assets/brand.js` from the logo picture; `check_exports.py` independently measures saved files |
 
 All geometry is in millimeters. x = 0 is the centerline (+x is the treble side, seen from the front
 with the neck up). y = 0 is the scale line: exactly one scale length from the nut. +y points to the neck.
@@ -91,6 +91,30 @@ template geometry as JSON; those files are not part of this folder.
 - Back sheets are mirrored so they read correctly lying on the back of the body.
 - Round holes are written as true circles. Long straight edges are kept exactly; curves are fitted with
   lines and arcs to within 0.01 mm.
+
+**The set** (`src/model/templates.js`, the owner's own method): `tooling.layout` is `set` to start.
+
+- *Cavity template*: neck pocket, pickups, controls, bridge holes. Its neck end is carried past the body, so the pocket is closed
+  all round and the bit starts off the wood; the body's real edge is engraved underneath. The sizes are his J-style template's
+  (`src/data/templates.js`). Below the pocket its edge is the body's own.
+- *Body outline template*: the outside shape, with nothing cut in it but dowels and scribing slots. Only this one takes the
+  outline's bushing offset. *Back template*, cover recesses, deeper bridge steps and plate patterns follow as needed.
+- `layout: 'one'` is the earlier way: cavities and outline on one template, the pocket a notch in its edge.
+
+**Dowels** (`dowels.js`): two holes at the same spots on every template. `tooling.regHoles` is null while the app chooses, a list
+once dragged or kept, empty when off; always ask `dowelsOf(design)`. It looks under a pickguard or control plate first, far
+enough apart and near the centerline, then on the centerline (under the bridge plate, below the neck pocket).
+
+**Add-on templates** (`addons.js`, `tooling.extras`): one other pickup or bridge on a small template with the same dowels and
+centerline. It is the same guitar with that part swapped, so its openings are the ones the part would get if it were chosen.
+Adding one fixes the dowels where they are, unless its opening needs the spot.
+
+**Lettering** (`placer.js`): each opening, contour and set of holes has a label with its depth or size and an arrow. Labels go on
+solid template, clear of everything, in the largest size that lands near enough. One that finds no room is listed in the title
+block. The logo (`brand.js`) goes on every template as large as the room allows.
+
+**Scribing slots**: the lines of the arm cut, belly cut, bevels, bevel sections and heel are 1/8 in dashed slots on
+`CUT_INSIDE`. Where a slot would come within 3 mm of an edge, a hole or another slot, the line is engraved instead.
 
 ## Files for CNC
 

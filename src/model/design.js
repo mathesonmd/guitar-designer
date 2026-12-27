@@ -1,6 +1,7 @@
 // The design document: everything a guitar design is made of, in millimeters.
 // Frame: x = 0 on the centerline (+x = treble side, as seen from the front with the neck up),
 // y = 0 on the scale line (exactly one scale length from the nut), +y toward the neck.
+import { cleanAddOns } from './addons.js';
 import { cleanCurves } from './curves.js';
 import { cleanRest } from './push.js';
 import { makePart, makePlate, makeChannel } from './controls.js';
@@ -295,8 +296,9 @@ export function defaultDesign() {
       outline: { mode: 'bearing', bit: IN / 2, bushing: (5 / 8) * IN },
       cavity: { mode: 'bearing', bit: IN / 4, bushing: (5 / 8) * IN },
       kerf: 0, regPin: IN / 4, minWall: 5,
-      pocketSheet: 'top', // 'top' = a notch in the top template; 'own' = a separate neck pocket template
-      regHoles: [],
+      layout: 'set',  // 'set' = cavities and body outline on templates of their own; 'one' = both on one, the pocket a notch
+      regHoles: null, // dowel holes: null = the app chooses the spots, a list = placed by hand, [] = none
+      extras: [],     // add-on templates for other pickups and bridges (model/addons.js)
     },
     ghosts: [],
     rest: {},   // an outline a drafting curve is pushing, as it was before (model/shaping.js)
@@ -370,8 +372,12 @@ export function normalizeDesign(raw) {
     outline: { ...d.tooling.outline, ...((raw.tooling || {}).outline || {}) },
     cavity: { ...d.tooling.cavity, ...((raw.tooling || {}).cavity || {}) },
   };
-  out.tooling.pocketSheet = out.tooling.pocketSheet === 'own' ? 'own' : 'top';
-  out.tooling.regHoles = Array.isArray(out.tooling.regHoles) ? out.tooling.regHoles.filter((r) => r && Number.isFinite(r.x) && Number.isFinite(r.y)) : [];
+  // (a file from before the templates came as a set has no layout, and its dowels were off unless it lists some)
+  const rawTool = raw.tooling || {}, spots = rawTool.regHoles;
+  delete out.tooling.pocketSheet;
+  out.tooling.layout = rawTool.layout === 'one' ? 'one' : 'set';
+  out.tooling.extras = cleanAddOns(rawTool.extras);
+  out.tooling.regHoles = Array.isArray(spots) && (spots.length || rawTool.layout) ? out.tooling.regHoles.filter((r) => r && Number.isFinite(r.x) && Number.isFinite(r.y)) : null;
   if (!NECK_PRESETS[out.neck.preset]) out.neck.preset = 'custom';
   const rawBase = raw.neck && raw.neck.base;
   out.neck.base = rawBase && rawBase !== 'custom' && NECK_PRESETS[rawBase] ? rawBase : out.neck.preset !== 'custom' ? out.neck.preset : 'fender21';

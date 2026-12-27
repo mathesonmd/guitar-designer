@@ -86,7 +86,7 @@ test('a screw can be moved, its hole and its washer with it; the files name ever
   const back = buildCncVectors(d, g).files.find((f) => f.side === 'back'), names = back.layers.map((l) => l.name);
   assert.ok(names.some((n) => /^BACK_NECK_HEEL_CONTOUR_AREA_UP_TO_12\.00MM_DEEP/.test(n)), names.join(' '));
   for (const q of g.washers) assert.ok(names.includes(`BACK_NECK_SCREW_WASHER_RECESS_15.88MM_HOLE_${q.floor.toFixed(2)}MM_DEEP`), names.join(' '));
-  const sheet = buildTemplates(d, g).sheets.find((q) => q.id === 'back'); assert.ok(sheet, 'a back template'); assert.ok(JSON.stringify(sheet.legend || sheet).includes('washer recess'), 'its legend names the recesses');
+  const sheet = buildTemplates(d, g).sheets.find((q) => q.id === 'back'); assert.ok(sheet, 'a back template'); assert.ok(sheet.features.join(' ').includes('washer recess'), 'it names the recesses');
 });
 
 test('the checks name a heel cut too deep, a screw too long and a washer off the neck', () => {

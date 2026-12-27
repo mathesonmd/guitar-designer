@@ -6,6 +6,7 @@ import { intersect, offset, opening, closing, difference, regionArea, loops, lar
 import { pointInPoly, minDistPolys, distToPoly, bbox, densify } from '../core/poly.js';
 import { bevelDepthAt } from './backside.js';
 import { WASHER_PLACES } from '../data/washers.js';
+import { dowelsOf } from './dowels.js';
 import { unverifiedNeckKeys, neckBasis, neckHalfAt, POCKET_SNAP, isVerified } from './design.js';
 import { methodWords } from './fretboard.js';
 import { fmtWithUnit } from '../core/units.js';
@@ -325,24 +326,21 @@ export function runChecks(design, g, solid) {
     else out.push({ level: 'ok', ref: 'bridge', title: `The outer strings sit ${L(mNut)} inside the fretboard’s edge at the nut and ${L(mLast)} at the last fret`, detail: 'No least distance is built in. The Fretboard Designer starts with 0.118 in (3 mm) at each edge.' });
   }
 
-  /* ---- alignment pins and the neck pocket template ---- */
-  const pins = tool.regHoles || [];
+  /* ---- dowel holes ---- */
+  const pins = dowelsOf(design), grow = tool.cavity.mode === 'bushing' ? Math.max(0, (tool.cavity.bushing - tool.cavity.bit) / 2) : 0; // (a bushing makes the openings larger)
   const rp = tool.regPin / 2;
   pins.forEach((r, i) => {
-    const name = `Alignment pin hole ${i + 1}`;
+    const name = `Dowel hole ${i + 1}`;
     const cut = g.cuts.find((c) => !['pickupPart', 'bridgePart', 'cover'].includes(c.kind) && pointInPoly(r, c.poly));
-    const near = g.cuts.find((c) => !['pickupPart', 'bridgePart', 'cover'].includes(c.kind) && distToPoly(r, c.poly, true).d < rp + 2);
+    const near = g.cuts.find((c) => !['pickupPart', 'bridgePart', 'cover'].includes(c.kind) && distToPoly(r, c.poly, true).d < rp + 2 + grow);
     const hole = g.holes.find((h) => Math.hypot(h.x - r.x, h.y - r.y) < h.d / 2 + rp + 2);
     if (!pointInPoly(r, g.outline)) out.push({ level: 'warn', at: r, title: `${name} is off the body`, detail: 'Drag it onto the body.' });
-    else if (cut) out.push({ level: 'warn', at: r, title: `${name} sits in the ${low(cut.label)}`, detail: 'A template has an opening there, so it cannot carry the pin hole. Drag the pin to solid wood.' });
-    else if (hole) out.push({ level: 'warn', at: r, title: `${name} runs into a ${low(hole.label)} hole`, detail: `The two holes would be less than ${L(2)} apart. Drag the pin clear.` });
-    else if (near) out.push({ level: 'warn', at: r, title: `${name} is too close to the ${low(near.label)}`, detail: `Less than ${L(2)} of wood would be left between them. Drag the pin clear.` });
+    else if (cut) out.push({ level: 'warn', at: r, title: `${name} sits in the ${low(cut.label)}`, detail: 'A template has an opening there, so it cannot carry the dowel hole. Drag the dowel to solid wood.' });
+    else if (hole) out.push({ level: 'warn', at: r, title: `${name} runs into a ${low(hole.label)} hole`, detail: `The two holes would be less than ${L(2)} apart. Drag the dowel clear.` });
+    else if (near) out.push({ level: 'warn', at: r, title: `${name} is too close to the ${low(near.label)}`, detail: `Less than ${L(2)} of template would be left between them. Drag the dowel clear.` });
     else if (distToPoly(r, g.outline, true).d < rp + 3) out.push({ level: 'warn', at: r, title: `${name} is too close to the body edge`, detail: 'Drag it inward.' });
   });
-  if (pins.length === 1) out.push({ level: 'note', title: 'One alignment pin cannot stop a template turning', detail: 'Use two pins, spaced well apart.' });
-  if (tool.pocketSheet === 'own' && pins.length < 2) {
-    out.push({ level: 'note', ref: 'pocket', title: 'The neck pocket template has no alignment pins', detail: 'It can be lined up by the engraved centerline and the engraved body edge. For a positive fit, turn on alignment pin holes under Export.' });
-  }
+  if (pins.length === 1) out.push({ level: 'note', title: 'One dowel cannot stop a template turning', detail: 'Use two, spaced well apart.' });
 
   /* ---- the body's corners at the neck pocket ---- */
   if (!design.outline.symmetric) {

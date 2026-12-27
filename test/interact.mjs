@@ -428,21 +428,23 @@ await step('guide-bushing mode shows the offset; a bushing smaller than the bit 
   await settle(600);
 });
 
-await step('alignment pins appear on the drawing, can be dragged, and are flagged when they land on a part', async () => {
-  await openSec('routing');
-  await page.locator('section[data-sec="routing"] label.check:has-text("Alignment pin holes") input').check();
+await step('two dowel holes are on the drawing from the start, can be dragged, kept or handed back, and are flagged on a part', async () => {
   await tab('Drawing');
-  let d = await state();
-  assert(d.tooling.regHoles.length === 2, 'two pins');
-  assert(await page.locator('.stage [data-k="reg"]').count() === 2, 'two crosshairs');
-  assert(!(await findings()).some((x) => /Alignment pin/.test(x.title)), 'starting spots are clear');
-  const r = d.tooling.regHoles[0];
-  await dragWorld(r, { x: 0, y: 40 });
+  assert((await state()).tooling.regHoles === null, 'the app chooses the spots');
+  const spots = () => page.locator('.stage [data-k="reg"] circle').evaluateAll((l) => l.map((c) => ({ x: +c.getAttribute('cx'), y: +c.getAttribute('cy') })));
+  const first = await spots();
+  assert(first.length === 2, 'two crosshairs');
+  assert(!(await findings()).some((x) => /Dowel/.test(x.title)), 'starting spots are clear');
+  await dragWorld(first[0], { x: 0, y: 40 });
   await settle(700);
-  assert((await findings()).some((x) => x.level === 'warn' && /Alignment pin hole 1 sits in the humbucker/.test(x.title)), 'pin in a cavity is flagged');
-  await page.click('button[aria-label="Undo"]');
-  await settle(600);
-  return 'pins at y = ' + d.tooling.regHoles.map((p) => p.y).join(' and ') + ' mm';
+  const d = await state(); near(d.tooling.regHoles[0].y, 40, 0.6, 'dragged'); near(d.tooling.regHoles[1].y, first[1].y, 1e-6, 'the other stayed');
+  assert((await findings()).some((x) => x.level === 'warn' && /Dowel hole 1 sits in the humbucker/.test(x.title)), 'a dowel in a cavity is flagged');
+  await openSec('routing'); await tab('Drawing'); await openSec('routing');
+  await page.click('button:has-text("Let the app choose the spots")'); assert((await state()).tooling.regHoles === null, 'handed back');
+  await page.click('button:has-text("Keep these spots")'); assert(JSON.stringify((await state()).tooling.regHoles) === JSON.stringify(first), 'kept');
+  await page.click('button[aria-label="Undo"]'); await page.click('button[aria-label="Undo"]'); await page.click('button[aria-label="Undo"]');
+  await settle(600); assert((await state()).tooling.regHoles === null, 'undone');
+  return 'dowels at y = ' + first.map((p) => p.y).join(' and ') + ' mm';
 });
 
 /* ------------------------------------------------------------------ body and 3D */
@@ -483,6 +485,14 @@ await step('body thickness, bevels and wood change the weight; the 3D view draws
 let files = {};
 await step('template files download: pack, SVG, PDF (Letter and A4) and DXF', async () => {
   await tab('Templates'); await settle(1500);
+  const names = async () => (await page.locator('.sheetwrap svg text').allTextContents()).join('|');
+  assert(await names() === 'Cavity template|Body outline template|Back template', 'sheets: ' + await names());
+  await page.screenshot({ path: path.join(out, 'templates-set.png') });
+  const set = await saveDownload(() => page.click('.tbar button:has-text("Save template pack")'));
+  fs.renameSync(set, set.replace('.zip', '-set.zip'));
+  // and everything on one template, the pocket a notch in its edge: the rest of the files are of that one
+  await openSec('routing'); await page.click('.seg[aria-label="Templates to make"] button:has-text("All in one")'); await tab('Templates'); await settle(1500);
+  assert(await names() === 'Top template|Back template', 'sheets: ' + await names());
   await page.screenshot({ path: path.join(out, 'templates-notch.png') });
   files.zip = await saveDownload(() => page.click('.tbar button:has-text("Save template pack")'));
   fs.renameSync(files.zip, files.zip.replace('.zip', '-notch.zip')); files.zip = files.zip.replace('.zip', '-notch.zip');
@@ -495,6 +505,7 @@ await step('template files download: pack, SVG, PDF (Letter and A4) and DXF', as
   await settle(600);
   files.dxf = await saveDownload(() => page.click('.tbar button:text-is("DXF")'));
   for (const [k, p] of Object.entries(files)) assert(fs.statSync(p).size > 2000, `${k} is ${fs.statSync(p).size} bytes`);
+  await page.click('.seg[aria-label="Templates to make"] button:has-text("Cavities and outline apart")');
   return Object.entries(files).map(([k, p]) => `${path.basename(p)} ${(fs.statSync(p).size / 1024).toFixed(0)} KB`).join(' · ');
 });
 
@@ -1077,18 +1088,29 @@ await step('the template preview zooms with the wheel, pans with a drag and refi
   assert(Math.abs(v3[2] - v0[2]) < 1e-6 && Math.abs(v3[0] - v0[0]) < 1e-6, 'double-click shows everything again');
 });
 
-await step('a separate neck pocket template adds a third sheet', async () => {
-  await tab('Drawing');
-  await openSec('routing');
-  await page.click('section[data-sec="routing"] .seg[aria-label="Neck pocket template"] button:has-text("Its own template")');
+await step('add-on templates for another pickup and another bridge, on the same dowels; contours add slots to scribe through', async () => {
+  await tab('Drawing'); await openSec('routing');
+  const spots = () => page.locator('.stage [data-k="reg"] circle').evaluateAll((l) => l.map((c) => [+c.getAttribute('cx'), +c.getAttribute('cy')]).join());
+  const was = await spots(), place = await page.locator('#addon-place option').allTextContents();
+  assert(place.join('|') === 'Neck pickup|Middle pickup|Bridge pickup', 'places: ' + place.join('|'));
+  await page.selectOption('#addon-place', { label: 'Middle pickup' }); await page.selectOption('#addon-pickup', 'p90');
+  assert(await spots() === was, 'the dowels stay where they were');
+  await page.selectOption('#addon-bridge', 'tom');
+  const d = await state(); assert(d.tooling.extras.map((e) => e.type).join() === 'p90,tom', 'two add-ons');
+  const loops = () => page.locator('.sheetwrap svg path[stroke="var(--ghost)"]').count();
   await tab('Templates'); await settle(1500);
-  const names = await page.locator('.sheetwrap svg text').allTextContents();
-  assert(names.join('|') === 'Top template|Neck pocket template|Back template', 'sheets: ' + names.join('|'));
-  await page.screenshot({ path: path.join(out, 'templates-own-pocket.png') });
-  files.zipOwn = await saveDownload(() => page.click('.tbar button:has-text("Save template pack")'));
-  fs.renameSync(files.zipOwn, files.zipOwn.replace('.zip', '-own-pocket.zip')); files.zipOwn = files.zipOwn.replace('.zip', '-own-pocket.zip');
+  const names = await page.locator('.sheetwrap svg text').allTextContents(), before = await loops();
+  assert(names.length === 5 && /middle pickup, add-on$/.test(names[3]) && /add-on$/.test(names[4]), 'sheets: ' + names.join('|'));
+  await page.screenshot({ path: path.join(out, 'templates-addons.png') });
+  const belly = page.locator('section[data-sec="body"] label.check:has-text("Belly cut") input');
+  // the belly cut turned on, or off if it was on already, and then put back
+  await openSec('body'); const on = await belly.isChecked(); await belly.setChecked(!on);
+  await tab('Templates'); await settle(1500); const more = ((await loops()) - before) * (on ? -1 : 1); assert(more >= 5, `the belly cut has ${more} slots`);
+  await openSec('body'); await belly.setChecked(on);
+  await openSec('routing');
+  for (let i = 0; i < 2; i++) await page.locator('[data-k="addon"] button').first().click();
+  assert((await state()).tooling.extras.length === 0, 'removed');
   await tab('Drawing');
-  await page.click('section[data-sec="routing"] .seg[aria-label="Neck pocket template"] button:has-text("Notch in the top template")');
 });
 
 await step('a design saves to a file and opens again exactly; a wrong file is refused', async () => {

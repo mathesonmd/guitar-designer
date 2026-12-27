@@ -1,7 +1,7 @@
 import { drawnLine } from '../model/bevelline.js';
 import { distToPoly, pointInPoly } from '../core/poly.js';
 import { BINDING_MATERIALS } from '../data/binding.js';
-import React, { useRef } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { Group, Tip, TipArea, Facts, AddMenu, MenuGroup } from './panelkit.jsx';
 import ControlsPanel from './ControlsPanel.jsx';
 import BevelSections from './BevelSections.jsx';
@@ -15,7 +15,7 @@ import { PICKUPS, PICKUP_FAMILIES } from '../data/pickups.js';
 import { WOODS, BITS, BUSHINGS, BUSHING_LABELS } from '../data/parts.js';
 import { TUNER_START, TUNER_LAYOUTS } from '../data/neckprofiles.js';
 import { TRUSS_START, NUT_START, cleanNut } from '../model/truss.js';
-import { makeBridge, makePickup, neckBasis, makeNeckBack, makeHeadstock, makeSideLine, makeTongueLine, makeRidge, seatOnPocket, saddleRange } from '../model/design.js';
+import { newId, makeBridge, makePickup, neckBasis, makeNeckBack, makeHeadstock, makeSideLine, makeTongueLine, makeRidge, seatOnPocket, saddleRange } from '../model/design.js';
 import { setRidgePoint, addRidgePoint, removeRidgePoint, ridgeApart, ridgePoints, ridgePointName, RIDGE_LIMITS } from './ridgeEdit.js';
 import { tunersAligned, changeTuners, pickShape, untouchedShape } from '../model/tuners.js';
 import { unmirrored } from '../model/bevelsections.js';
@@ -28,7 +28,9 @@ import { NECK_PROFILES, NECK_PROFILE_BASIS } from '../data/neckprofiles.js';
 import { NECK_HOW, PRESET_HOW, BACK_HOW, BRIDGE_HOW, BRIDGE_PARAM_HOW, PICKUP_HOW, SETUP_HOW, SADDLE_HOW } from '../data/howto.js';
 import { setSymmetric } from '../core/path.js';
 import { fmtWithUnit, fmtLen, unitLabel } from '../core/units.js';
-import { toolOffset, defaultRegHoles } from '../model/templates.js';
+import { toolOffset } from '../model/templates.js';
+import { dowelsOf, isHidden, withAddOn } from '../model/dowels.js';
+import { addOnName, pickupPlace } from '../model/addons.js';
 import { bevelPlane, bellyDish } from '../model/solid.js';
 
 const DEG = 180 / Math.PI;
@@ -48,6 +50,9 @@ export default function Panels({ step, tab, go, onSaveCnc, design, g, sel, setSe
   const live = fretboard.live;
   const bdef = BRIDGES[design.bridge.type];
   const tool = design.tooling;
+  const dowels = useMemo(() => dowelsOf(design), [design]);
+  const [addAt, setAddAt] = useState('');
+  const addExtra = (e) => change((d) => withAddOn(d, { id: newId('ad'), ...e }));
   const setTool = (which, patch) => change((d) => ({ ...d, tooling: { ...d.tooling, [which]: { ...d.tooling[which], ...patch } } }));
 
   const basisFor = (key) => {
@@ -571,7 +576,7 @@ export default function Panels({ step, tab, go, onSaveCnc, design, g, sel, setSe
                     {!back && eb.on && eb.purfling && <Row label="Purfling depth" htmlFor="pf-d" basis={strip('Measure the height of your purfling strip.')}><Len id="pf-d" units={u} value={eb.purflingDepth} min={0.3} max={design.body.thickness - 3} onChange={(v) => setE({ purflingDepth: v })} /></Row>}
                     {!back && eb.on && eb.purfling && <Tip>Cut this groove from the CNC vectors. It runs just inside the bevel’s inner line, all the way around.</Tip>}
                     {!back && eb.on && eb.purfling && <p className="note">The purfling channel is not in the saved 3D model.</p>}
-                    {eb.on && <Tip>Carve this by hand, or cut it from the 3D model: the routing templates leave it out.{back ? '' : ' It takes the place of the binding channel, so turn it off if you want binding.'}</Tip>}
+                    {eb.on && <Tip>Carve this by hand, or cut it from the 3D model. The routing templates have dashed slots to scribe its inner line through.{back ? '' : ' It takes the place of the binding channel, so turn it off if you want binding.'}</Tip>}
                   </Group>
                 );
               })}
@@ -615,7 +620,7 @@ export default function Panels({ step, tab, go, onSaveCnc, design, g, sel, setSe
               })()}
               </Group>
               <HeelPanel design={design} g={g} sel={sel} setSel={setSel} change={change} edit={edit} begin={begin} commit={commit} />
-              {(a.on || b.on) && <p className="note pad">Contours are carved by hand. The templates carry the guide lines and the depths to work to.</p>}
+              {(a.on || b.on) && <p className="note pad">Contours are carved by hand. The templates have dashed slots to scribe the lines through, and the depths to work to.</p>}
             </>
           );
         })()}
@@ -637,22 +642,46 @@ export default function Panels({ step, tab, go, onSaveCnc, design, g, sel, setSe
         {toolRows('outline', 'Body outline')}
         {toolRows('cavity', 'Cavities and neck pocket')}
         </Group>
-        <Group id="out-pocket" title="Neck pocket template">
+        <Group id="out-pocket" title="Templates to make" defaultOpen>
         <Row label="Made as" wide>
-          <Seg wide label="Neck pocket template" value={tool.pocketSheet === 'own' ? 'own' : 'top'} onChange={(v) => change((d) => ({ ...d, tooling: { ...d.tooling, pocketSheet: v } }))}
-            options={[{ value: 'top', label: 'Notch in the top template' }, { value: 'own', label: 'Its own template' }]} />
+          <Seg wide label="Templates to make" value={tool.layout} onChange={(v) => change((d) => ({ ...d, tooling: { ...d.tooling, layout: v } }))}
+            options={[{ value: 'set', label: 'Cavities and outline apart' }, { value: 'one', label: 'All in one' }]} />
         </Row>
-        <Tip>{tool.pocketSheet === 'own'
-          ? 'Cut this template as well as the top one. Its opening runs past the body’s edge, so your router stays supported as the bit leaves the pocket.'
-          : 'When you trim the body outline, stop at each side of the notch: following it would cut the pocket right through the body.'}</Tip>
+        <Tip>{tool.layout === 'one'
+          ? 'When you trim the body outline, stop at each side of the neck pocket’s notch: following it would cut the pocket right through the body.'
+          : 'Rout the cavities first. Start the bit for the neck pocket in the open part past the body, then change to the outline template on the same dowels.'}</Tip>
         </Group>
-        <Group id="out-pins" title="Alignment pin holes" check={{ checked: (tool.regHoles || []).length > 0, onChange: (v) => change((d) => ({ ...d, tooling: { ...d.tooling, regHoles: v ? defaultRegHoles(d, g) : [] } })) }}>
-                {!(tool.regHoles || []).length && <Tip>Turn this on to put pins through the templates into the wood, so every template goes back in the same place.</Tip>}
-        {(tool.regHoles || []).length > 0 && <>
-          <Row label="Pin diameter" basis={<Basis kind="shop" text="Use the diameter of the pins or dowels you have." />}><Len units={u} value={tool.regPin} min={1} max={15} onChange={(v) => change((d) => ({ ...d, tooling: { ...d.tooling, regPin: v } }))} /></Row>
-          {tab !== 'design' && <button className="btn small" onClick={() => go('design')}>Place them on the drawing</button>}
-          <Tip>Drag the two blue crosshairs to spots that hardware, a pickguard or the fretboard will cover, with solid template around them.</Tip>
+        <Group id="out-pins" title="Dowel holes" check={{ checked: dowels.length > 0, onChange: (v) => change((d) => ({ ...d, tooling: { ...d.tooling, regHoles: v ? null : [] } })) }}>
+        {!dowels.length && <Tip>Turn this on for two holes that every template shares, so each one goes back in the same place on the wood.</Tip>}
+        {dowels.length > 0 && <>
+          <Row label="Dowel diameter" basis={<Basis kind="shop" text="Use the diameter of the dowels or pins you have." />}><Len units={u} value={tool.regPin} min={1} max={15} onChange={(v) => change((d) => ({ ...d, tooling: { ...d.tooling, regPin: v } }))} /></Row>
+          <p className="note" data-k="dowel-note">{dowels.every((q) => isHidden(q, g)) ? (g.plates.length ? 'Both will be hidden by the hardware or pickguard.' : 'Both will be hidden by the hardware.') : dowels.some((q) => isHidden(q, g)) ? 'One will be hidden. Plug the other, or drag it under something that covers it.' : 'Neither is under a pickguard or the bridge. Plug them, or drag them under something that covers them.'}</p>
+          {tab !== 'design' && <button className="btn small" onClick={() => go('design')}>Move them on the drawing</button>}
+          {tool.regHoles && <button className="btn small" onClick={() => change((d) => ({ ...d, tooling: { ...d.tooling, regHoles: null } }))}>Let the app choose the spots</button>}
+          {!tool.regHoles && <button className="btn small" onClick={() => change((d) => ({ ...d, tooling: { ...d.tooling, regHoles: dowelsOf(d) } }))}>Keep these spots</button>}
+          <Tip>Drag the two blue crosshairs to spots that hardware or a pickguard will cover. Once you have cut a template, press Keep these spots, so later ones match it.</Tip>
         </>}
+        </Group>
+        <Group id="out-extra" title="Add-on templates" defaultOpen={tool.extras.length > 0}>
+          <Row label="For a pickup" htmlFor="addon-pickup" wide>
+            {design.pickups.length > 1 && <select aria-label="Where the pickup goes" id="addon-place" value={design.pickups.some((p) => p.id === addAt) ? addAt : design.pickups[0].id} onChange={(e) => setAddAt(e.target.value)}>
+              {design.pickups.slice().sort((a, b) => b.y - a.y).map((p) => <option key={p.id} value={p.id}>{pickupPlace(design, p.id)}</option>)}
+            </select>}
+            <select id="addon-pickup" value="" disabled={!design.pickups.length} onChange={(e) => e.target.value && addExtra({ kind: 'pickup', at: design.pickups.some((p) => p.id === addAt) ? addAt : design.pickups[0].id, type: e.target.value })}>
+              <option value="">{design.pickups.length ? 'Add…' : 'No pickups yet'}</option>
+              {PICKUP_FAMILIES.map(([name, keys]) => <optgroup key={name} label={name}>{keys.filter((k) => k !== 'custom').map((k) => <option key={k} value={k}>{PICKUPS[k].label.replace(' pickup', '')}</option>)}</optgroup>)}
+            </select>
+          </Row>
+          <Row label="For a bridge" htmlFor="addon-bridge" wide>
+            <select id="addon-bridge" value="" onChange={(e) => e.target.value && addExtra({ kind: 'bridge', type: e.target.value })}>
+              <option value="">Add…</option>
+              {BRIDGE_FAMILIES.map(([name, keys]) => <optgroup key={name} label={name}>{keys.filter((k) => k !== 'none').map((k) => <option key={k} value={k}>{BRIDGES[k].label}</option>)}</optgroup>)}
+            </select>
+          </Row>
+          {tool.extras.map((e) => <div className="row" key={e.id} data-k="addon"><span>{e.kind === 'pickup' && !design.pickups.some((p) => p.id === e.at) ? `${PICKUPS[e.type].label}: its pickup is gone, so it is left out` : addOnName(design, e)}</span>
+            <button className="btn small" aria-label={`Remove ${addOnName(design, e)}`} onClick={() => change((d) => ({ ...d, tooling: { ...d.tooling, extras: d.tooling.extras.filter((q) => q.id !== e.id) } }))}>Remove</button></div>)}
+          {tool.extras.length > 0 && !dowels.length && <p className="note">Turn on the dowel holes above, or these have nothing to line up on.</p>}
+          <Tip>Pick another pickup or bridge you may want in this body. Each gets a small template of its own that sits on the same dowels.</Tip>
         </Group>
         <Group id="out-more" title="Kerf and wall thickness">
         <Row label="Laser kerf" htmlFor="kerf" basis={<Basis kind="assumed" text="Cut a test square, measure how much smaller it comes out than it was drawn, and type that here. Leave it at 0 to cut on the line." />}><Len id="kerf" units={u} value={tool.kerf} min={0} max={2} onChange={(v) => change((d) => ({ ...d, tooling: { ...d.tooling, kerf: v } }))} /></Row>

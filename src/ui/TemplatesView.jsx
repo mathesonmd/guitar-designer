@@ -21,6 +21,23 @@ export function buildPack(design) {
   return { g, templates, prep };
 }
 
+// The order of work, for the read-me.
+function howToUse(t) {
+  const has = (id) => t.sheets.some((s) => s.id === id), pins = t.dowels.length > 1, back = has('back');
+  if (t.layout === 'one') return [
+    'The neck pocket is a notch in the edge of the top template. Rout it to pocket depth only. When you trim the body outline, stop at each side of the notch: following it would cut the pocket right through the body.',
+    ...(pins ? ['Drill the dowel holes through the top template into the body, and put a dowel in each to bring a template back to the same place.'] : []),
+  ];
+  return [
+    'Draw a centerline on the blank. Lay the cavity template on it, line to line, and fix it down while the blank is still oversize.',
+    ...(pins ? [`Drill the two dowel holes through the template into the blank. Put a dowel in each, so every other template goes back in the same place.${back ? ' The back template uses the same two spots: drill them right through the body to use dowels there too, or line the back template up by its edge and centerline.' : ''}`] : []),
+    'Rout each opening to the depth on its label, and mark or drill the holes. For the neck pocket, start the bit in the open part past the body edge line, clear of the wood, and work in from there.',
+    'Change to the body outline template on the same dowels. Trace it, saw outside the line, and rout to the edge.',
+    ...(t.sheets.some((s) => s.slots.length) ? ['Scribe through the dashed slots with a pencil or a knife to mark where each contour starts. Where a slot would come too near an edge or a hole, the line is engraved instead: carry it across by eye.'] : []),
+    ...(t.sheets.some((s) => s.id.startsWith('add-')) ? ['Use an add-on template in place of the cavity template for that one pickup or bridge, on the same dowels.'] : []),
+  ];
+}
+
 export function readme(design, templates, prep) {
   const u = design.units, o = templates.offsets;
   const L = (mm) => fmtWithUnit(mm, u);
@@ -35,9 +52,7 @@ export function readme(design, templates, prep) {
       ? `2. These neck numbers have not been confirmed against a real neck and are engraved as CHECK notes: ${templates.unverified.map((k) => ({ nutToHeel: 'nut to end of heel', nutWidth: 'nut width', heelCornerR: 'heel corner radius', screwFromHeelEnd: 'neck screw position', boardPastHeel: 'fretboard overhang' }[k] || k)).join(', ')}. Measure them before cutting.`
       : '2. Check the neck and hardware you will use against the template before cutting.',
     '3. Make a test cut in scrap. These templates have been checked in software, not on a router.',
-    templates.pocketSheet === 'own'
-      ? '4. The neck pocket has its own template. Its opening runs past the body edge so the bit can leave the pocket. Line it up by the alignment pins if you use them, or by the engraved centerline and the engraved body edge.'
-      : '4. The neck pocket is a notch in the edge of the top template. Rout it to pocket depth only. When you trim the body outline, stop at each side of the notch: following it would cut the pocket right through the body.',
+    ...howToUse(templates).map((t, i) => `${i + 4}. ${t}`),
     '',
     'FILES',
     '  *.dxf   for CAM and laser software (R12; arcs are arcs and round holes are circles)',
@@ -146,8 +161,8 @@ export default function TemplatesView({ design, toast }) {
         </div>
         <div className="legendkey">
           <span><i style={{ background: 'var(--torch)' }} />Cut last: template outline</span>
-          <span><i style={{ background: 'var(--ghost)' }} />Cut first: openings and holes</span>
-          <span><i style={{ background: 'var(--bone-dim)' }} />Engrave: centerline, labels, scale bar</span>
+          <span><i style={{ background: 'var(--ghost)' }} />Cut first: openings, holes and scribing slots</span>
+          <span><i style={{ background: 'var(--bone-dim)' }} />Engrave: centerline, labels, logo, scale bar</span>
         </div>
         <div style={{ flexBasis: '100%', color: 'var(--bone-dim)', fontSize: 11.5, lineHeight: 1.55 }}>
           <span title={prep.sheets.map((s) => s.name).join(', ')}>{prep.sheets.map((s) => `${s.name}: ${fmtWithUnit(s.w, design.units)} × ${fmtWithUnit(s.h, design.units)}`).join('   ·   ')}</span>

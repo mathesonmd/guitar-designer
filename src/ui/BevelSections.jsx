@@ -71,7 +71,7 @@ export default function BevelSections({ design, g, sel, setSel, change }) {
         );
       })}
       {list.some((s) => s.side !== 'back') && design.body.binding.on && !design.body.edgeBevel.on && <p className="note">The binding channel runs through these sections. End your binding where a section begins.</p>}
-      {list.length > 0 && <Tip>Carve these by hand, or cut them from the 3D model: the routing templates leave them out.</Tip>}
+      {list.length > 0 && <Tip>Carve these by hand, or cut them from the 3D model. The routing templates have dashed slots to scribe a separate cut’s line, or the bevel’s own line, through.</Tip>}
     </Group>
   );
 }
