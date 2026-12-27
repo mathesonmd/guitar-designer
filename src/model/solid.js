@@ -245,7 +245,7 @@ export function buildLayers(design, g) {
   const T = design.body.thickness;
   const { top: rT, back: rB } = edgeRounds(design);
   const bind = g.binding || null;
-  const edges = [...bevelsOf(g).map((e) => ({ e, back: false })), ...backBevelsOf(g).map((e) => ({ e, back: true }))];
+  const edges = [...bevelsOf(g).map((e) => ({ e, back: false })), ...backBevelsOf(g).filter((e) => !e.field).map((e) => ({ e, back: true }))], heel = (g.backParts || []).find((e) => e.field && e.deepest > 0) || null;
   const base = toRegion([g.outline]);
   const arm = bevelPlane(design.contours.arm, g.outline, g.centroid, T - 3);
   const dish = bellyDish(design.contours.belly, T - 3);
@@ -269,7 +269,7 @@ export function buildLayers(design, g) {
   const add = (z) => { if (z > 1e-6 && z < T - 1e-6) zs.add(Math.round(z * 1e4) / 1e4); };
   for (const r of removed) { add(r.z0); add(r.z1); }
   if (bind) add(T - bind.depth);
-  for (const { e, back } of edges) for (let i = 0, N = e.heel ? HEEL_STEPS : EDGE_STEPS; i <= N; i++) { const v = (e.deepest * i) / N; add(back ? v : T - v); }
+  for (const { e, back } of edges) for (let i = 0; i <= EDGE_STEPS; i++) { const v = (e.deepest * i) / EDGE_STEPS; add(back ? v : T - v); }
   // (a drawn cross-section can run out nearly level at the edge: more slices just short of each depth it has there)
   for (const { e, back } of edges) if (e.cuts) { const ends = [...new Set(e.lines.map((k, i) => (k >= 0 && e.depths[i] > 0.5 ? Math.round(e.depths[i] * 10) / 10 : 0)))].filter(Boolean); for (const d of ends) for (const f of [0.004, 0.012, 0.025, 0.045, 0.07, 0.1]) add(back ? d * (1 - f) : T - d * (1 - f)); }
   // (a section blended in much shallower than the rest gets steps of its own, or its slope would show as terraces)
@@ -281,6 +281,7 @@ export function buildLayers(design, g) {
   if (rT > 0.05) for (let i = 0; i <= ROUND_STEPS; i++) { const th = (i / ROUND_STEPS) * (Math.PI / 2); const z = T - rT + rT * Math.sin(th); topBand.push({ z, th }); add(z); }
   if (rB > 0.05) for (let i = 0; i <= ROUND_STEPS; i++) { const th = (i / ROUND_STEPS) * (Math.PI / 2); const z = rB - rB * Math.sin(th); backBand.push({ z, th }); add(z); }
   if (arm) for (let z = T - arm.drop; z < T; z += BEVEL_STEP) add(z);
+  if (heel) for (let i = 1; i <= HEEL_STEPS; i++) add((heel.deepest * i) / HEEL_STEPS);
   if (dish) for (let z = dish.drop; z > 0; z -= DISH_STEP) add(z);
   const levels = [...zs].sort((a, b) => a - b);
 
@@ -305,7 +306,7 @@ export function buildLayers(design, g) {
     } else if (rB > 0.05 && zm < rB) {
       const th0 = Math.asin(Math.min(1, Math.max(0, (rB - z0) / rB))), th1 = Math.asin(Math.min(1, Math.max(0, (rB - z1) / rB)));
       inset = rB * (1 - Math.cos((th0 + th1) / 2));
-      tag.round = { th0, th1, dir: -1, inset };
+      tag.round = { th0, th1, dir: -1, inset, r: rB };
     }
     // the binding channel is a square ledge: above its floor the body is narrower by the channel's width
     if (bind && zm > T - bind.depth) inset = Math.max(inset, bind.width);
@@ -335,6 +336,8 @@ export function buildLayers(design, g) {
       region = difference(region, [dish.outlineAt(zm)]); // the cone narrows as it rises into the body
       tag.dish = { z: zm };
     }
+    // the neck heel: everywhere its surface is deeper than this slice (heelfield.js)
+    if (heel && zm < heel.deepest) { const gone = heel.field.region(zm); if (gone.length) region = difference(region, gone); tag.heel = { z: zm, z0, z1 }; }
     const active = removed.filter((r) => zm > r.z0 && zm < r.z1).map((r) => r.poly);
     if (active.length && region.length) region = difference(region, active);
     const c = regionCentroid(region);
@@ -347,7 +350,7 @@ export function buildLayers(design, g) {
   const density = design.body.wood === 'custom' ? design.body.customDensity : wood.density;
   const mass = V * density * 1e-9; // mm^3 * kg/m^3 -> kg
   return {
-    T, rT, rB, arm, dish, layers,
+    T, rT, rB, arm, dish, heel: heel && heel.field, layers,
     volume: V, mass, density,
     center: V > 0 ? { x: mx / V, y: my / V, z: mz / V } : { x: 0, y: 0, z: T / 2 },
   };

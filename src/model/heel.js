@@ -179,10 +179,13 @@ function work(design, h) {
   // yellow: the depth at green and the curve down to it, from the three places, running out to nothing at the two ends
   const V = SPOTS.map((k) => heelAt(h, k)), X = SPOTS.map((k) => at[k]), over = (s, f) => { const i = s < X[1] ? 0 : 1, t = ease((s - X[i]) / (X[i + 1] - X[i])); return f(V[i]) + (f(V[i + 1]) - f(V[i])) * t; };
   const run = [Math.min(HEEL_START.taper, X[0]), Math.min(HEEL_START.taper, Lg - X[2])];
-  let depth = outer.map((_, i) => (i > z ? 0 : over(list[i].s, (v) => v.drop) * ease(list[i].s / run[0]) * ease((Lg - list[i].s) / run[1]))), cuts = outer.map((_, i) => safeCut([0, 1, 2, 3].map((q) => over(i > z ? (i - z) * 2 < N - z ? Lg : 0 : list[i].s, (v) => v.cut[q]))));
+  let depth = outer.map((_, i) => (i > z ? 0 : over(list[i].s, (v) => v.drop) * ease(list[i].s / run[0]) * ease((Lg - list[i].s) / run[1])));
   let spot = outer.map((_, i) => (i <= z && list[i].spot) || null), widths = outer.map((o, i) => (i > z ? 0 : Math.hypot(inner[i].x - o.x, inner[i].y - o.y)));
-  if (!E.ccw) { outer = turned(outer); inner = turned(inner); depth.reverse(); cuts.reverse(); spot.reverse(); widths.reverse(); }
-  return { ends, red, given: got.given, len: { t: len('t'), b: len('b') }, outer: outer.map((q) => ({ ...q, from: -1 })), inner, widths, depth, cuts, spot, spots: Object.fromEntries(SPOTS.map((k) => [k, spot.indexOf(k)])), green: m.g };
+  if (!E.ccw) { outer = turned(outer); inner = turned(inner); depth.reverse(); spot.reverse(); widths.reverse(); }
+  return { ends, red, given: got.given, len: { t: len('t'), b: len('b') }, outer: outer.map((q) => ({ ...q, from: -1 })), inner, widths, depth, spot, spots: Object.fromEntries(SPOTS.map((k) => [k, spot.indexOf(k)])), green: m.g,
+    // for the surface itself (heelfield.js): both lines as points, each with how far along green it belongs, and the depth and curve there
+    body: poly, rim: Array.from({ length: Math.ceil(Lg) + 1 }, (_, i, _a, v = (Lg * i) / Math.ceil(Lg)) => ({ ...E.A.point(from + v), s: v })), foot: Array.from({ length: Math.ceil(Lr) + 1 }, (_, i, _a, r = Math.min((Lr * i) / Math.ceil(Lr), Lr - 1e-6)) => ({ ...B.point(r), s: read(m.r, m.s, r) })), Lg, at,
+    dropAt: (v) => over(v, (q) => q.drop) * ease(v / run[0]) * ease((Lg - v) / run[1]), cutAt: (v) => safeCut([0, 1, 2, 3].map((q) => over(v, (w) => w.cut[q]))), pairs: Object.fromEntries(SPOTS.map((k) => [k, { a: B.point(read(m.s, m.r, at[k])), o: E.A.point(from + at[k]) }])) };
 }
 
 // ---- changes ----

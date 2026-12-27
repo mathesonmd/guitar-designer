@@ -25,7 +25,7 @@ from what this app produces, so these rules carry more weight than speed.
 
 ## Before saying a change is done
 
-    npm test                  # 301 geometry and export tests (many of them build a CAD solid)
+    npm test                  # 305 geometry and export tests (many of them build a CAD solid)
     npm run build
     node test/interact.mjs    # 62 click-through steps in headless Chromium
     node test/viewer.mjs      # 25 checks of the claude.ai artifact build
@@ -260,6 +260,10 @@ confirmed. If the `gmsh` Python package is installed it also opens the STEP file
   the yellow lines would describe the curvature when seen from the side." Built as exactly those three lines (README "Neck heel contour").
   Never give green points of its own, or the back an outline of its own: that is what fell apart. A line stops, it never tangles. After any
   change, drag it hard on all four bodies (`test/heelshape.test.mjs`), build them (`test/heelsolid.test.mjs`), and look at the 3D view.
+- His next word on it, the same day: "It's a lot better. We are on the right track. However, when I try the Shape it in 3D mode it gets all
+  weird again", with a ragged green line and a crease beside the neck. The surface is now one settled skin (`heelfield.js`; README). Do not go
+  back to joining green to red with straight lines. The tests had allowed the depth along green to be 5 mm out: measure smoothness, not only
+  that nothing crosses.
 - Look at the neck before sending him any change: the "Back of headstock" view in the app, and a shaded
   rendering of the saved STL itself (he judges the STL in a shiny viewer, where seams show that the app's
   picture hides). The first headstock was sent checked by numbers only.
@@ -378,6 +382,8 @@ countersunk washers, each recessed to its own depth below the contour.
 
 **Also built, 26 December 2026 (fifth round):** the neck heel rebuilt around his three lines: green on the outline, red across the back,
 yellow from the side; the body's end rounding out under the neck as part of its outline.
+
+**Also built, 26 December 2026 (sixth round):** the heel's surface as one smooth skin, the same in the 3D views, the slices and the CAD solid.
 
 **Not built:** neck screws tilted to the heel's slope, a contoured heel on the neck itself, a purfling channel on the back, rounding a corner to a radius, tracing anything but the body from a photo, correcting a lens's bending; drafting curves in the 3D volute view and the truss rod view, a side view drawn over a U ridge; the Neck Angle Calculator's own page
 and templates, other numbers of strings on a guitar, side dots on the guitar's drawing, the fretboard's radius in the 3D picture, a carved top's

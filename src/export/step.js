@@ -232,6 +232,22 @@ function edgeBevelTools(rc, oc, g, T, e, smoothBevel, pieces = 1) {
   });
 }
 
+// A solid's volume, worked out finely enough for a face made of thousands of small patches.
+function measured(rc, oc, shape) {
+  const props = new oc.GProp_GProps(); oc.BRepGProp.VolumeProperties(shape.wrapped, props, 1e-4, false, false); const v = props.Mass(); props.delete(); return v;
+}
+
+// What the neck heel's contour takes off: everything under one smooth face, the very surface the pictures are made from (its control
+// heights, model/heelfield.js, with the ends of the B-spline brought to its edges).
+function heelTool(rc, oc, f) {
+  const P = f.nx + 2, ends = (n) => { const l = [[[0, 1 / 6], [1, 4 / 6], [2, 1 / 6]], [[1, 2 / 3], [2, 1 / 3]]]; for (let i = 2; i < n; i++) l.push([[i, 1]]); return [...l, [[n - 1, 1 / 3], [n, 2 / 3]], [[n - 1, 1 / 6], [n, 4 / 6], [n + 1, 1 / 6]]]; };
+  const U = ends(f.nx), V = ends(f.ny), pts = new oc.NCollection_Array2_gp_Pnt(1, U.length, 1, V.length);
+  U.forEach((us, a) => V.forEach((vs, b) => { let x = 0, y = 0, z = 0; for (const [i, p] of us) for (const [j, q] of vs) { x += p * q * (i - 1); y += p * q * (j - 1); z += p * q * f.poles[j * P + i]; } const p = new oc.gp_Pnt(f.x0 + x * f.H, f.y0 + y * f.H, z); pts.SetValue(a + 1, b + 1, p); p.delete(); }));
+  const knots = (n) => { const k = new oc.NCollection_Array1_double(1, n), m = new oc.NCollection_Array1_int(1, n); for (let i = 1; i <= n; i++) { k.SetValue(i, i - 1); m.SetValue(i, i === 1 || i === n ? 4 : 1); } return [k, m]; }, [ku, mu] = knots(f.nx), [kv, mv] = knots(f.ny);
+  const face = new oc.BRepBuilderAPI_MakeFace(new oc.Geom_BSplineSurface(pts, ku, kv, mu, mv, 3, 3), 1e-6), down = new oc.gp_Vec(0, 0, -60), solid = rc.cast(new oc.BRepPrimAPI_MakePrism(face.Face(), down).Shape());
+  oc.BRepLib.OrientClosedSolid(solid.wrapped); return solid;
+}
+
 // The body as a CAD solid. `expectVolume` is the volume the sliced solid gives for the same body: the
 // engine can return a wrong solid with no error at all, and comparing volumes is how that is caught.
 //   - If a rolled edge bevel is the cause, the bevel is rebuilt from flat strips (`bevelStrips` in the
@@ -319,23 +335,30 @@ function buildOnce(rc, oc, design, g, { roundovers = true, pockets = true, smoot
   // A section can be too small for the whole body's volume to show that it went wrong, so what each cut takes off is
   // compared with what it takes off the sliced solid.
   const onTop = bevelsOf(g), onBack = backBevelsOf(g), bevels = [...onTop, ...onBack];
+  // (The engine's quick way of measuring is out by several percent of the cut on a face as finely drawn as the neck heel's, so a body
+  // with a heel is measured its slower way, which was checked against the sliced solid and against a mesh.)
+  const heel = onBack.some((e) => e.field), volume = (shape) => (heel ? measured(rc, oc, shape) : rc.measureVolume(shape));
   let strips = !smoothBevel && bevels.some((e) => e.rolled);
   if (bevels.length) {
     const bare = { ...g, cuts: [], holes: [], purfling: null, binding: null, bevelEdge: null, bevelParts: [], backEdge: null, backParts: [] }, flat = { ...design, contours: { arm: {}, belly: {} }, body: { ...design.body, roundTopOn: roundovers && design.body.roundTopOn, roundBackOn: onBack.length > 0 && roundovers && design.body.roundBackOn } };
     const sliced = (k) => buildLayers(flat, { ...bare, bevelParts: onTop.slice(0, k), backParts: onBack.slice(0, Math.max(0, k - onTop.length)) }).volume;
     let before = sliced(0);
     bevels.forEach((e, k) => {
-      const was = rc.measureVolume(body), after = sliced(k + 1), due = before - after;
+      const was = volume(body), after = sliced(k + 1), due = before - after;
       let next = null, why = null;
       // Cut plainly; then with surfaces a hair apart counted as touching (the cutter was sometimes left out altogether
       // without it: a T-style with its bevel line drawn, December 2026); then a rolled one in flat strips.
       for (const [f, smooth, pieces] of [[fuzz, smoothBevel, 1], [1e-4, smoothBevel, 1], [1e-3, smoothBevel, 1], [0, smoothBevel, 3], [0, smoothBevel, 14], [1e-4, smoothBevel, 14], ...(e.rolled && smoothBevel ? [[0, false, 1], [1e-4, false, 1], [0, false, 3]] : [])]) {
         try {
+          if (e.field) { // the neck heel: one smooth face
+            const tool = heelTool(rc, oc, e.field), tried = cutAll(rc, oc, body, [tool], f), gone = was - volume(tried);
+            if (Math.abs(gone - due) <= Math.max(60, 0.01 * due)) { next = tried; break; } continue;
+          }
           const tried = edgeBevelTools(rc, oc, g, T, e, smooth, pieces).map((t) => (k < onTop.length ? t : t.mirror('XY', [0, 0, T / 2]))).reduce((sofar, t) => {
-            const had = rc.measureVolume(sofar); // (a piece that comes out impossible is cut again with a little more give)
-            for (const give of pieces > 1 ? [f, f + 1e-4, f + 1e-3] : [f]) { const r = cutAll(rc, oc, sofar, [t], give), off = had - rc.measureVolume(r); if (pieces === 1 || (off > -1 && off < due + 60)) return r; }
+            const had = volume(sofar); // (a piece that comes out impossible is cut again with a little more give)
+            for (const give of pieces > 1 ? [f, f + 1e-4, f + 1e-3] : [f]) { const r = cutAll(rc, oc, sofar, [t], give), off = had - volume(r); if (pieces === 1 || (off > -1 && off < due + 60)) return r; }
             throw new Error('piece');
-          }, body), gone = was - rc.measureVolume(tried);
+          }, body), gone = was - volume(tried);
           if (Math.abs(gone - due) <= Math.max(60, 0.02 * due)) { next = tried; if (!smooth) strips = true; break; }
         } catch (err) { if (err.message !== 'piece') why = err; if (e.crosses) break; }
       }
@@ -389,7 +412,7 @@ function buildOnce(rc, oc, design, g, { roundovers = true, pockets = true, smoot
   const valid = checker.IsValid();
   checker.delete();
   if (!valid) throw new Error('The 3D model came out with a flaw the engine could not repair, so it was not saved. Try leaving the edge roundovers out of the model.');
-  return { shape: body, volume: rc.measureVolume(body), valid, leftOut: pockets ? holesLeftOut(g) : [], roundTop: rT, roundBack: rB, ...(squareEdges ? { squareEdges: true } : {}), ...(strips ? { bevelStrips: true } : {}) };
+  return { shape: body, volume: volume(body), valid, leftOut: pockets ? holesLeftOut(g) : [], roundTop: rT, roundBack: rB, ...(squareEdges ? { squareEdges: true } : {}), ...(strips ? { bevelStrips: true } : {}) };
 }
 
 // The STEP file as text. Units are millimeters; z = 0 is the back face.

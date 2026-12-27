@@ -9,16 +9,15 @@
 // from the front, like everything else on the drawing.
 import { pointInPoly, distToPoly } from '../core/poly.js';
 import { bellyDish } from './solid.js';
-import { buildHeel } from './heel.js';
 
 export const isBack = (s) => !!s && s.side === 'back';
 
 export function asBack(design) {
-  const { outline, body } = design, own = outline.nodes.some((n) => n.bw !== undefined || n.bd !== undefined), heel = buildHeel(design);
+  const { outline, body } = design, own = outline.nodes.some((n) => n.bw !== undefined || n.bd !== undefined);
   return {
     ...design,
     outline: own ? { ...outline, nodes: outline.nodes.map(({ bw, bd, ...n }) => n) } : outline, // (those are the top bevel's)
-    body: { ...body, edgeBevel: { ...body.backBevel, purfling: false }, bevelSections: (body.bevelSections || []).filter(isBack).map(({ side, ...s }) => s), carve: heel && !heel.why ? heel : null }, // (carve: the neck heel's contour, heel.js)
+    body: { ...body, edgeBevel: { ...body.backBevel, purfling: false }, bevelSections: (body.bevelSections || []).filter(isBack).map(({ side, ...s }) => s) },
   };
 }
 // Where each side keeps its bevel, in the design and in what is worked out from it.
@@ -27,6 +26,7 @@ export const bevelKeys = (back) => (back ? { store: 'backBevel', made: 'backEdge
 const STEPS = 48;
 // How deep a bevel goes at a place on the body: its shapes at even depths, and between two of them in proportion.
 export function bevelDepthAt(e, T, p) {
+  if (e.field) return pointInPoly(p, e.area[0]) || distToPoly(p, e.area[0]).d < 0.05 ? Math.max(0, e.field.depth(p.x, p.y)) : 0; // (the neck heel, heelfield.js)
   if (!(e.deepest > 0) || !pointInPoly(p, e.samples.map((s) => s.b))) return 0;
   const cache = e.cached || (e.cached = new Map()), shape = (k) => { if (!cache.has(k)) cache.set(k, e.shapeAt(T - (e.deepest * k) / STEPS)); return cache.get(k); };
   const out = (k) => !pointInPoly(p, shape(k));

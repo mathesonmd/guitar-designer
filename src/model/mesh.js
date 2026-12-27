@@ -11,9 +11,11 @@ const cw = (p) => (signedArea(p) > 0 ? p.slice().reverse() : p);
 export function buildBodyMesh(solid, outline) {
   const pos = [], nor = [];
   const idx = new EdgeIndex(outline, 12);
-  const { layers, arm, dish, T } = solid;
+  const { layers, arm, dish, heel, T } = solid;
   const push = (x, y, z, nx, ny, nz) => { pos.push(x, y, z); nor.push(nx, ny, nz); };
 
+  const seen = [new Map(), new Map()]; // (most points are asked about several times over)
+  const NEAR = 0.12; // the same for the neck heel, whose level curves are read off a grid
   const ON = 6e-3; // how close a slice edge must sit to a contour's own depth to count as part of it
 
   for (let k = 0; k < layers.length; k++) {
@@ -42,6 +44,8 @@ export function buildBodyMesh(solid, outline) {
             A0 = A1 = arm.normal(a.x, a.y); B0 = B1 = arm.normal(b.x, b.y); done = true;
           } else if (tag.dish && Math.abs(dish.depth(a.x, a.y) - tag.dish.z) < ON && Math.abs(dish.depth(b.x, b.y) - tag.dish.z) < ON) {
             A0 = A1 = dish.normal(a.x, a.y); B0 = B1 = dish.normal(b.x, b.y); done = true;
+          } else if (tag.heel && [a, mid, b].every((p) => onHeel(p, tag))) {
+            A0 = A1 = backNormal(a, tag); B0 = B1 = backNormal(b, tag); done = true;
           } else if (tag.edges && (on = tag.edges.map((e) => [edgeNormal(a, e, 'low'), edgeNormal(b, e, 'low'), edgeNormal(a, e, 'high'), edgeNormal(b, e, 'high')]).find((v) => v.every(Boolean)))) {
             [A0, B0, A1, B1] = on; done = true;
           } else if (tag.round && Math.abs(idx.nearest(mid.x, mid.y).d - tag.round.inset) < 0.06) {
@@ -80,10 +84,9 @@ export function buildBodyMesh(solid, outline) {
         const area = (b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y);
         if (Math.abs(area) < 1e-9) continue;
         if ((area > 0) !== (dir > 0)) [b, c] = [c, b];
-        for (const p of [a, b, c]) {
-          const nn = capNormal(p, dir, ntag);
-          push(p.x, p.y, z, nn[0], nn[1], nn[2]);
-        }
+        const put = (tri) => { for (const p of tri) { const nn = capNormal(p, dir, ntag); push(p.x, p.y, z, nn[0], nn[1], nn[2]); } };
+        // (the steps of the neck heel come out as long slivers, and the skin turns along them: they are halved until its shading shows no streaks)
+        if (dir < 0 && ntag.heel) halved([a, b, c], (tri) => { const n = tri.filter((p) => inHeel(p, dir, ntag)); if (!n.length) return Infinity; const r = n.filter((p) => backNormal(p, ntag).round).length; return r && r < 3 ? 0.7 : 1.6; }, put); else put([a, b, c]);
       }
     }
   }
@@ -105,11 +108,31 @@ export function buildBodyMesh(solid, outline) {
     return [(o.x / run) * (e.dz / l), (o.y / run) * (e.dz / l), (e.dir * run) / l];
   }
 
+  // Where the neck heel's contour meets the roundover of the back edge, a place belongs to whichever of them goes deeper there.
+  function roundAt(p, tag) {
+    const r = tag.round && tag.round.dir < 0 ? tag.round.r : 0; if (!r) return null;
+    const q = idx.nearest(p.x, p.y), s = Math.max(0, Math.min(1, (r - q.d) / r)); return s > 0 ? { depth: r * (1 - Math.sqrt(1 - s * s)), s, x: (q.x - p.x) / (q.d || 1), y: (q.y - p.y) / (q.d || 1), d: q.d } : null;
+  }
+  function backNormal(p, tag) {
+    const by = seen[tag.round && tag.round.dir < 0 ? 1 : 0], key = Math.round(p.x * 1e3) * 2 ** 24 + Math.round(p.y * 1e3), had = by.get(key); if (had) return had;
+    const o = roundAt(p, tag), own = heel.normal(p.x, p.y); let n = own;
+    if (o && o.d > 1e-6) { // (softened over the last fraction of a millimeter, or the line where the two meet shows the slices as teeth)
+      const f = Math.max(0, Math.min(1, 0.5 + (o.depth - heel.depth(p.x, p.y)) / 0.6)), c = Math.sqrt(1 - o.s * o.s); if (f > 0) n = Object.assign(unit(own[0] * (1 - f) + o.x * o.s * f, own[1] * (1 - f) + o.y * o.s * f, own[2] * (1 - f) - c * f), { round: f > 0.5 });
+    }
+    by.set(key, n); return n;
+  }
+  // Whether a slice's edge there is the contour's (or the roundover's, close beside it) and not the body's own edge or a pocket's.
+  function onHeel(p, tag) {
+    const o = roundAt(p, tag), z = tag.heel.z, d = heel.depth(p.x, p.y); if (!(d > -NEAR)) return false;
+    return Math.abs(Math.max(d, o ? o.depth : 0) - z) < NEAR && (o ? o.d : idx.nearest(p.x, p.y).d) > 0.015;
+  }
+  function inHeel(p, dir, ntag) { return dir < 0 && !!ntag.heel && heel.depth(p.x, p.y) > ntag.heel.z - NEAR; }
   function capNormal(p, dir, ntag) {
     if (dir > 0 && ntag.edges && !(ntag.arm && arm.depth(p.x, p.y) > ntag.arm.dz - ON)) for (const e of ntag.edges) if (e.dir > 0) { const n = edgeNormal(p, e, 'low', 0.3); if (n) return n; }
     if (dir < 0 && ntag.edges && !(ntag.dish && dish.depth(p.x, p.y) > ntag.dish.z - ON)) for (const e of ntag.edges) if (e.dir < 0) { const n = edgeNormal(p, e, 'high', 0.3); if (n) return n; }
     if (dir > 0 && ntag.arm && arm.depth(p.x, p.y) > ntag.arm.dz - ON) return arm.normal(p.x, p.y);
     if (dir < 0 && ntag.dish && dish.depth(p.x, p.y) > ntag.dish.z - ON) return dish.normal(p.x, p.y);
+    if (inHeel(p, dir, ntag)) return backNormal(p, ntag);
     if (ntag.round && ntag.round.dir === dir) {
       const q = idx.nearest(p.x, p.y);
       if (q.d < ntag.round.inset + 0.08 && q.d > 1e-6) {
@@ -125,6 +148,12 @@ export function buildBodyMesh(solid, outline) {
   return { positions: new Float32Array(pos), normals: new Float32Array(nor), T };
 }
 
+// A triangle cut in half across its longest side until no side is longer than `size` says it may be.
+function halved(tri, size, put) {
+  const [a, b, c] = tri, l = [[a, b], [b, c], [c, a]].map(([p, q]) => Math.hypot(q.x - p.x, q.y - p.y)), k = l[0] >= l[1] && l[0] >= l[2] ? 0 : l[1] >= l[2] ? 1 : 2;
+  if (l[k] <= 0.7 || l[k] <= size(tri)) { put(tri); return; }
+  const p = tri[k], q = tri[(k + 1) % 3], r = tri[(k + 2) % 3], m = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }; halved([p, m, r], size, put); halved([m, q, r], size, put);
+}
 function unit(x, y, z) { const l = Math.hypot(x, y, z) || 1; return [x / l, y / l, z / l]; }
 // Smooth the shading across neighboring wall segments, but keep a segment's own normal at sharp corners.
 function blend(own, other) {

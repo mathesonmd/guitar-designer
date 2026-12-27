@@ -9,6 +9,7 @@ import { bindingChannel, purflingChannel } from './design.js';
 import { buildEdgeBevel, buildBevelParts } from './edgebevel.js';
 import { asBack, backSurface } from './backside.js';
 import { buildHeel } from './heel.js';
+import { heelPart } from './heelfield.js';
 import { buildNeck } from './neck.js';
 import { buildTruss, buildNut } from './truss.js';
 import { buildFretboard } from './fretboard.js';
@@ -18,7 +19,7 @@ import { flatTop, buildPlates, cavityShape, cavityDepth, channelPoly, openings, 
 
 export function derive(design, { tol = 0.02 } = {}) {
   const outline = outlinePolygon(design.outline, tol);
-  const over = asBack(design);
+  const over = asBack(design), heel = buildHeel(design);
   const ob = bbox(outline);
   const nk = design.neck;
   const scale = nk.scale;
@@ -160,7 +161,7 @@ export function derive(design, { tol = 0.02 } = {}) {
   const partsOf = (ds, edge = outline) => buildBevelParts(ds, edge, tol).map((p) => ({ ...p, area: difference(toRegion([edge]), toRegion([p.innerPoly])).filter((e) => Math.abs(signedArea(e.outer)) > 1).map((e) => e.outer) }));
   const bevelParts = partsOf(design);
   // the same around the back edge, and the contour of the neck heel (backside.js: worked out as if the back were the top)
-  const backEdge = buildEdgeBevel(over, outline, tol), backParts = partsOf(over, outline), backAt = backSurface(design, [backEdge, ...backParts]);
+  const backEdge = buildEdgeBevel(over, outline, tol), backParts = [...partsOf(over, outline), ...(heel && !heel.why ? [heelPart(design, heel)] : [])], backAt = backSurface(design, [backEdge, ...backParts]);
   // each washer's recess goes in from the back until its whole rim is at least the washer's depth under the wood there
   const washers = !wash ? [] : screws.map((p, i) => {
     const r = wash.d / 2, rim = Array.from({ length: 12 }, (_, k) => backAt(p.x + r * Math.cos((k * Math.PI) / 6), p.y + r * Math.sin((k * Math.PI) / 6))), low = Math.max(backAt(p.x, p.y), ...rim), high = Math.min(...rim);
@@ -178,7 +179,7 @@ export function derive(design, { tol = 0.02 } = {}) {
     outline, bbox: ob, area, centroid: centroid(outline),
     scale, nutY, heelY, boardEndY, neckHalf, pocketHalf, pocketMouthWidth: 2 * neckHalf(heelY + nk.pocketLength),
     pocket, pocketTo, mouthY, fretboard, frets, board, strings, stringXAt, saddleSpread,
-    bridge, bridgeDef: bdef, pickups, cavities, cuts, holes, binding, bevelEdge, bevelParts, backEdge, backParts, backAt, washers, heel: buildHeel(design), purfling,
+    bridge, bridgeDef: bdef, pickups, cavities, cuts, holes, binding, bevelEdge, bevelParts, backEdge, backParts, backAt, washers, heel, purfling,
     join: { treble: joinFret(1), bass: joinFret(-1) },
     heelToScale: heelY,
   };

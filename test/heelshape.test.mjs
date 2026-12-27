@@ -6,6 +6,7 @@ import { defaultDesign, normalizeDesign, seatOnPocket, STARTERS } from '../src/m
 import { derive } from '../src/model/derive.js';
 import { buildLayers } from '../src/model/solid.js';
 import { buildBodyMesh, meshVolume } from '../src/model/mesh.js';
+import { heelField } from '../src/model/heelfield.js';
 import { heelPatch } from '../src/model/heelpatch.js';
 import { newHeel, buildHeel, setRed, slideEnd, setYellow, lobeOf, setLobe, heelAt, SPOTS } from '../src/model/heel.js';
 import { cutShape, safeCut, rollAsCut, CUTS, LEAST_START } from '../src/model/profile.js';
@@ -24,7 +25,15 @@ function whole(d, tag) {
   const h = buildHeel(d); assert.ok(h && !h.why, `${tag}: ${h && h.why}`); const O = edge(d);
   for (let i = 0; i < h.outer.length; i++) assert.ok(distToPoly(h.outer[i], O).d < 0.03, `${tag}: green lies on the outline`);
   const red = flattenNodes(h.red, false, 0.2); for (const p of red.slice(3, -3)) assert.ok(pointInPoly(p, O), `${tag}: red stays on the wood`);
-  const e = derive(d, { tol: 0.1 }).backParts.find((p) => p.heel); assert.ok(e && !e.lost && !e.crosses, `${tag}: one clean surface`); return h;
+  const e = derive(d, { tol: 0.1 }).backParts.find((p) => p.heel); assert.ok(e && !e.lost && !e.crosses, `${tag}: one clean surface`); smooth(d, h, tag); return h;
+}
+// The surface itself: as deep along green as asked and at nothing along red, with no jump from one millimeter to the next. (The
+// owner, 26 December 2026: "when I try the Shape it in 3D mode it gets all weird again". Beside the neck the depth jumped by
+// several millimeters, and the surface was creased.) What it was off by, at most, comes back.
+function smooth(d, h, tag, near = 1, step = 1.2) {
+  const f = heelField(d, h), off = f.rim.map((p) => f.depth(p.x, p.y) - p.d), most = Math.max(...off.map(Math.abs)), jump = Math.max(...off.slice(1).map((v, i) => Math.abs(v - off[i])));
+  assert.ok(most < near, `${tag}: ${most.toFixed(2)} mm off along green`); assert.ok(jump < step, `${tag}: jumps ${jump.toFixed(2)} mm along green`);
+  const red = Math.max(...h.foot.map((p) => Math.abs(f.depth(p.x, p.y)))); assert.ok(red < near, `${tag}: ${red.toFixed(2)} mm off along red`); assert.ok(f.z.every(Number.isFinite)); return f;
 }
 
 test('a cross-section only ever gets deeper on the way out, whatever its two handles are set to', () => {
@@ -50,7 +59,7 @@ for (const key of KEYS) test(`${key}: the three lines fit it as they come, squar
     assert.ok(Math.abs(g.backParts[0].deepest - d.body.heel.drop) < 0.1); const m = buildBodyMesh(solid, g.outline); assert.ok(Math.abs(meshVolume(m) / solid.volume - 1) < 2e-3);
     const p = heelPatch(d, g); assert.ok(p.positions.length > 3000 && p.positions.every(Number.isFinite), 'and so is the quick one for dragging');
     const O = edge(d); assert.ok(p.rim.length > 10 && p.rim.every((q) => distToPoly({ x: q[0], y: q[1] }, O).d < 0.2), 'its green line is on the edge'); assert.ok(p.rim[0][2] < 0.2 && p.rim.at(-1)[2] < 0.2 && Math.max(...p.rim.map((q) => q[2])) > d.body.heel.drop - 1, 'from one end of the carve to the other');
-    const mid = p.rim.slice(Math.floor(p.rim.length * 0.28), Math.ceil(p.rim.length * 0.72)).map((q) => q[2]); assert.ok(Math.min(...mid) > 10.5 && Math.max(...mid) < 17, `about as deep as asked all the way along green, beside the neck too: ${Math.min(...mid)} to ${Math.max(...mid)}`);
+    const mid = p.rim.slice(Math.floor(p.rim.length * 0.28), Math.ceil(p.rim.length * 0.72)).map((q) => q[2]); assert.ok(Math.min(...mid) > 13.5 && Math.max(...mid) < 16.1, `about as deep as asked all the way along green, beside the neck too: ${Math.min(...mid)} to ${Math.max(...mid)}`);
     assert.ok(!runChecks(d, g, solid).some((c) => c.ref === 'heel'));
   }
 });
@@ -63,6 +72,17 @@ for (const key of KEYS) test(`${key}: dragged hard, the red line stops, it never
     if (i % 3 === 0) { const k = r() < 0.5 ? 't' : 'b', was = buildHeel(d), f = slideEnd(d, k, { x: was.ends[k].x + off(40), y: was.ends[k].y + off(40) }); const now = whole(f, `end ${i}`); assert.ok(Math.abs(now.len[k === 't' ? 'b' : 't'] - was.len[k === 't' ? 'b' : 't']) < 0.02, 'the other end stays'); d = f; }
   }
   assert.ok(moved > 12, `it does follow: ${moved} of 24`);
+});
+
+for (const key of KEYS) test(`${key}: the skin is smooth, the same in every picture, and follows the yellow curve down the middle`, () => {
+  for (const lobe of [0, 18, 30]) {
+    const d = starter(key, lobe), h = buildHeel(d), f = smooth(d, h, `lobe ${lobe}`, 0.25, 0.2), { nx, ny, z, x0, y0, H } = f, inside = [...h.rim, ...h.foot.slice(1, -1).reverse()];
+    let bend = 0; for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) { const c = j * nx + i; if (pointInPoly({ x: x0 + i * H, y: y0 + j * H }, inside)) bend = Math.max(bend, Math.abs(z[c - 1] - 2 * z[c] + z[c + 1]), Math.abs(z[c - nx] - 2 * z[c] + z[c + nx])); }
+    assert.ok(bend < 2, `no crease: ${bend.toFixed(2)}`);
+    const { a, o } = h.pairs.m; for (let k = 1; k < 10; k++) { const v = f.depth(a.x + ((o.x - a.x) * k) / 10, a.y + ((o.y - a.y) * k) / 10), to = h.dropAt(h.at.m) * cutShape(k / 10, h.cutAt(h.at.m)); assert.ok(Math.abs(v - to) < 0.6, `lobe ${lobe}, ${k} tenths up: ${v.toFixed(2)} for ${to.toFixed(2)}`); }
+    // the slices are its level curves: just inside one the surface is deeper than the slice, just outside it is not
+    for (const at of [1, 5, 11]) for (const loop of f.region(at)) for (let i = 0; i < loop.length; i += 9) if (pointInPoly(loop[i], inside)) assert.ok(Math.abs(f.depth(loop[i].x, loop[i].y) - at) < 0.12, `a slice at ${at}`);
+  }
 });
 
 test('green is the outline: move the outline and it goes along, while the ends keep their distance from the neck', () => {

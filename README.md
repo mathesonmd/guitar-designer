@@ -8,7 +8,7 @@ for cutting pockets and holes on a CNC router, and a 3D model of the body (STEP 
 
     npm install
     npm run build          # writes dist/index.html and dist/artifact.html
-    npm test               # 301 geometry and export tests (Node, no browser)
+    npm test               # 305 geometry and export tests (Node, no browser)
     npm run test:browser   # builds, then clicks through the page in headless Chromium
     python3 tools/check_exports.py   # re-reads the files the click-through saved, with its own parsers
 
@@ -199,9 +199,14 @@ Body contours, the same in both solids:
      is moved onto it, it is held clear and goes back when there is room;
   3. **yellow** is the curve from red to green seen from the side (`cut`, `src/model/profile.js`) and its depth at green (`drop`), one for the
      whole heel or one each for the treble cutaway, the middle and the bass cutaway (`at`).
-  Green and red are joined pair by pair. `matched` picks the pairs so that no two joining lines cross and none leaves the wood, then
-  `edgebevel.js` builds the surface from them, as for every bevel, for both solids. The curve reaches its full depth where a pair
-  meets the edge (`reach`); between pairs, beside the neck, the depth at the edge can be a few millimeters less than typed.
+  The surface between them (`src/model/heelfield.js`) is worked out the way a stretched skin settles: 0 along red, 1 along green, even in
+  between (Laplace's equation on a 1.25 mm grid). It cannot crease or fold. The yellow curves then turn that into depth, and one cubic
+  B-spline surface goes through the grid. The slices are its level curves, the washers and checks read it, and the CAD solid is cut with
+  that same B-spline face, so all of them agree. It runs on past green and red as smoothly as it can, so a cutter leaves cleanly.
+  The first version joined green to red with straight lines; beside the neck those ran along the wall, which left the green line ragged and
+  the surface creased. Along green the depth is now within about 0.2 mm of what is asked (0.5 mm on lines dragged to extremes). A treble or
+  bass yellow curve that runs along the wall beside the neck is followed only as far as the skin stays smooth.
+  The engine's quick volume (`measureVolume`) is several percent out on such a face; `measured` in `step.js` is the one to compare with.
   The end of the body under the neck can round out into a lobe (`setLobe`). The lobe is part of the outline, points and all, so there is one
   outline everywhere: no second one for the back, and no ledge. The panel is `src/ui/HeelPanel.jsx`, the side view `src/ui/HeelSide.jsx`, and the
   3D view `src/ui/HeelView.jsx` (`heelpatch.js` is its quick surface while something is dragged).

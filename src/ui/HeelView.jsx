@@ -119,7 +119,8 @@ export default function HeelView({ design, g, slow, sel, setSel, edit, begin, co
   const doChange = (fn) => { begin(); edit(fn); commit(); };
 
   const cur = point >= 0 ? nodes[point] : null, isEnd = point === 0 || point === last, R = rib ? ribs[rib] : null, val = rib ? heelAt(heel, own) : null, cut = val && val.cut;
-  const ribLine = (r, c) => Array.from({ length: 25 }, (_, q) => seen(onRib(r, c, q / 24)));
+  // (the line lies on the skin; its handles are the curve's own, as in the side view)
+  const ribLine = (r, c) => Array.from({ length: 41 }, (_, q) => { const p = onRib(r, c, q / 40); return seen(made && q && q < 40 ? [p[0], p[1], Math.max(0, made.field.depth(p[0], p[1]))] : p); });
   const foot = R ? seen([R.o.x, R.o.y, R.d]) : null, tip = R ? seen([R.o.x, R.o.y, R.d + 34 / k]) : null, bends = R ? [0, 2].map((z) => ({ h: z, p: seen(onRib(R, cut, cut[z], cut[z + 1])), from: seen(onRib(R, cut, z ? 1 : 0, z ? 1 : 0)) })) : [];
   const at = cur ? seen([cur.x, cur.y, 0]) : seen(onRib(R, cut, 0.5));
   const bend = !cur ? [] : ['in', 'out'].map((w) => ({ w, x: w === 'in' ? cur.ix : cur.ox, y: w === 'in' ? cur.iy : cur.oy })).filter((q) => Math.hypot(q.x, q.y) > 0.5).map((q) => ({ ...q, p: seen([cur.x + q.x, cur.y + q.y, 0]) }));
