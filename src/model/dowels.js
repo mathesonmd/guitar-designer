@@ -3,7 +3,7 @@
 import { derive } from './derive.js';
 import { addOnDesign } from './addons.js';
 import { bbox, circlePoly, pointInPoly, distToPoly, convexHull } from '../core/poly.js';
-import { union, closing, intersect, largestOuter } from '../core/clip.js';
+import { union, closing, intersect, difference, offset, largestOuter } from '../core/clip.js';
 import { DOWEL, TAB } from '../data/templates.js';
 
 // Wood between a point and the nearest hole edge, cavity edge or body edge (0 when it sits in or on one). With a guide
@@ -46,10 +46,22 @@ export function centerlineDowels(design, g, extra = []) {
 // Spots a pickguard or control plate will hide, on a 4 mm grid that always includes the centerline.
 function hiddenSpots(design, g, extra) {
   const r = design.tooling.regPin / 2, grow = growth(design), out = [];
+  // Measuring every spot against every edge took half a second, on every change. So the places that will do are cut out as
+  // shapes first, once a little too large and once a little too small: only a spot between the two is measured.
+  const need = r + DOWEL.show, slack = 0.05, less = (polys, d) => (polys.length ? offset(polys, -d, 0.01) : []).flatMap((e) => [e.outer, ...e.holes]);
+  const cuts = [...g.cuts, ...extra].filter((c) => c.kind !== 'pickupPart' && c.kind !== 'bridgePart').map((c) => c.poly), grown = (polys, d) => (polys.length ? offset(union(polys), d, 0.01) : []);
+  const near = (p, by) => {
+    const room = less([p.outer], r + 2 + by), body = less([g.outline], Math.max(r + DOWEL.inset, need) + by); if (!room.length || !body.length) return [];
+    const off = [...grown(p.open.map((o) => o.poly), r + 2 + by), ...grown(cuts, need + grow + by), ...g.holes.map((h) => circlePoly(h.x, h.y, h.d / 2 + need + by, 0.01))];
+    const kept = intersect(room, body); return off.length ? difference(kept, off) : kept;
+  };
+  const within = (q, R) => R.some((e) => pointInPoly(q, e.outer) && !e.holes.some((h) => pointInPoly(q, h)));
   for (const p of g.plates) {
-    const b = bbox(p.outer);
+    const b = bbox(p.outer), maybe = near(p, -slack), sure = near(p, slack);
     for (let x = Math.ceil(b.x0 / 4) * 4; x <= b.x1; x += 4) for (let y = Math.ceil(b.y0 / 4) * 4; y <= b.y1; y += 4) {
       const q = { x, y };
+      if (!within(q, maybe)) continue;
+      if (within(q, sure)) { out.push(q); continue; }
       if (!pointInPoly(q, p.outer) || distToPoly(q, p.outer, true).d < r + 2) continue;
       if (p.open.some((o) => pointInPoly(q, o.poly) || distToPoly(q, o.poly, true).d < r + 2)) continue;
       if (distToPoly(q, g.outline, true).d < r + DOWEL.inset) continue;
@@ -66,8 +78,9 @@ export function autoDowels(design, g, extra = []) {
   if (!hid.length) return line;
   const off = (p) => Math.abs(p.x) * 0.3;
   const farthest = (as, bs) => {
-    let best = null;
-    for (const a of as) for (const b of bs) {
+    const least = Math.min(...bs.map(off)); let best = null;
+    for (const a of as) if (!best || DOWEL.spread - off(a) - least > best.v) for (const b of bs) { // (the rest cannot do better)
+      if (best && DOWEL.spread - off(a) - off(b) <= best.v) continue;
       const d = Math.hypot(a.x - b.x, a.y - b.y), v = Math.min(d, DOWEL.spread) - off(a) - off(b);
       if (d >= DOWEL.apart && (!best || v > best.v)) best = { v, a, b };
     }

@@ -11,6 +11,19 @@ import { attachOrbit, clampPole } from './orbit.js';
 
 const WOOD_COLOR = { alder: 0xb68a5c, basswood: 0xd6bf97, poplar: 0xc4b98a, mahogany: 0x7c4a33, walnut: 0x5d4333, ash: 0xd8bd8c, maple: 0xe2c898, custom: 0xb68a5c };
 
+// What a chrome plate has to reflect: a bright room with soft light and gray bands running across it, close enough together
+// that a flat plate shows more than one of them.
+function studio(renderer) {
+  const w = 512, h = 256, px = new Uint8Array(w * h * 4), soft = (t) => t * t * (3 - 2 * t);
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    const a = (i / w - 0.5) * 2 * Math.PI, e = ((j + 0.5) / h - 0.5) * Math.PI, x = Math.cos(e) * Math.cos(a), y = Math.sin(e), t = (y * 0.85 + x * 0.5) / 0.17, f = Math.abs(((t % 1) + 1) % 1 - 0.5) * 2;
+    const v = 0.42 + 0.58 * soft(Math.min(1, f * 1.5)), k = 4 * (j * w + i); px[k] = 250 * v; px[k + 1] = 252 * v; px[k + 2] = 255 * v; px[k + 3] = 255;
+  }
+  const seen = new THREE.DataTexture(px, w, h, THREE.RGBAFormat); seen.mapping = THREE.EquirectangularReflectionMapping; seen.colorSpace = THREE.SRGBColorSpace; seen.magFilter = seen.minFilter = THREE.LinearFilter; seen.needsUpdate = true;
+  const maker = new THREE.PMREMGenerator(renderer), made = maker.fromEquirectangular(seen); maker.dispose(); seen.dispose();
+  return made;
+}
+
 // Where the picture was last looked at from, kept while another view is on screen.
 let held = null, side = false; // side: the drawing's back was the side last shown here
 
@@ -60,6 +73,7 @@ export default function View3D({ design, g, solid, back: fromBack = false }) {
     // the camera's own right and up, in space, and how many millimeters a pixel is at the place it turns about
     const X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3();
     const shift = (px, py) => { camera.updateMatrixWorld(); camera.matrixWorld.extractBasis(X, Y, Z); const k = (2 * st.r * Math.tan((camera.fov * Math.PI) / 360)) / Math.max(1, canvas.current.clientHeight); st.target.addScaledVector(X, px * k).addScaledVector(Y, -py * k); };
+    st.studio = () => { if (!st.room) st.room = studio(renderer); return st.room.texture; };
     st.zoom = (f, px = 0, py = 0) => { const r = Math.max(60, Math.min(4000, st.r * f)), g = r / st.r; shift(px * (1 - g), py * (1 - g)); st.r = r; st.render(); };
     const off = attachOrbit(canvas.current, {
       turn: (da, dp) => { st.az += da; st.pol = clampPole(st.pol + dp); st.render(); },
@@ -68,7 +82,7 @@ export default function View3D({ design, g, solid, back: fromBack = false }) {
     });
     return () => {
       off(); held = { target: st.target.toArray(), r: st.r, az: st.az, pol: st.pol };
-      cancelAnimationFrame(st.raf); clear(body); clear(extras); renderer.dispose(); three.current = null;
+      cancelAnimationFrame(st.raf); clear(body); clear(extras); if (st.room) st.room.dispose(); renderer.dispose(); three.current = null;
     };
   }, []);
 
@@ -180,8 +194,9 @@ export default function View3D({ design, g, solid, back: fromBack = false }) {
     if (plateOn) for (const p of g.plates) for (const e of p.region) {
       const shape = outlinePath(THREE.Shape, e.outer);
       shape.holes = [...e.holes.map((q) => outlinePath(THREE.Path, q)), ...p.holes.filter((q) => q.d > 0 && pointInPoly(q, e.outer)).map((q) => outlinePath(THREE.Path, circlePoly(q.x, q.y, q.d / 2, 0.1)))];
-      const m = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: p.thickness, bevelEnabled: false, curveSegments: 1 }), mat(0xe9e4d8, 0.45));
-      m.position.z = T + 0.02; st.extras.add(m);
+      const ease = p.chrome ? Math.min(0.5, p.thickness / 3) : 0; // (metal shows its broken edge as a bright line)
+      const m = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: p.thickness - 2 * ease, bevelEnabled: ease > 0, bevelThickness: ease, bevelSize: ease, bevelOffset: -ease, bevelSegments: 2, curveSegments: 1 }), p.chrome ? new THREE.MeshStandardMaterial({ color: 0xf2f4f7, roughness: 0.08, metalness: 1, envMap: st.studio() }) : mat(0xe9e4d8, 0.45)); if (p.chrome) m.name = 'chrome';
+      m.position.z = T + 0.02 + ease; st.extras.add(m);
     }
     // each pot, switch and jack at its real size: its body behind the panel, its threads through it, its knob on top
     for (const f of partFits(design, g)) {

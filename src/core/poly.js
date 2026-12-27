@@ -1,5 +1,4 @@
 // Polygon / polyline helpers. A polygon is an array of {x, y}; closed polygons do not repeat the first point.
-import { distPointSeg } from './vec.js';
 
 export function signedArea(p) {
   let a = 0;
@@ -66,13 +65,15 @@ export function nest(polys) {
 
 // Minimum distance from a point to a polygon boundary (closed) or polyline (open).
 export function distToPoly(pt, p, closed = true) {
-  let best = { d: Infinity, x: 0, y: 0, i: -1 };
-  const n = p.length;
-  for (let i = 0; i < (closed ? n : n - 1); i++) {
-    const r = distPointSeg(pt, p[i], p[(i + 1) % n]);
-    if (r.d < best.d) best = { d: r.d, x: r.x, y: r.y, i };
+  // (written out in full, not through distPointSeg: nearly everything on the drawing is measured with it)
+  const n = p.length, px = pt.x, py = pt.y; let least = Infinity, x = 0, y = 0, i = -1;
+  for (let k = 0; k < (closed ? n : n - 1); k++) {
+    const a = p[k], b = p[k + 1 < n ? k + 1 : 0], dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy;
+    let t = l2 > 0 ? ((px - a.x) * dx + (py - a.y) * dy) / l2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t;
+    const qx = a.x + dx * t, qy = a.y + dy * t, d2 = (px - qx) * (px - qx) + (py - qy) * (py - qy);
+    if (d2 < least) { least = d2; x = qx; y = qy; i = k; }
   }
-  return best;
+  return { d: Math.sqrt(least), x, y, i };
 }
 
 // Signed distance: negative inside, positive outside.

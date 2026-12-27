@@ -34,7 +34,10 @@ import View3D from './View3D.jsx';
 import VoluteView from './VoluteView.jsx';
 import HeelView from './HeelView.jsx';
 import SideView from './SideView.jsx';
-import { plateFromLines, joinLines } from '../model/controls.js';
+import { plateFromLines, joinLines, makePlate, withGuard } from '../model/controls.js';
+import { laidOutline, laidHead, throughSpots } from '../model/laying.js';
+import { splitPlate, addScrew } from '../model/platecut.js';
+import { LayBar } from './Laying.jsx';
 import TongueView from './TongueView.jsx';
 import TrussView from './TrussView.jsx';
 import Model3DDialog from './Model3DDialog.jsx';
@@ -62,7 +65,7 @@ function faceOf(sel, design) {
   if (sel.of === 'bevel') return sel.id === 'back' ? 'back' : 'front';
   if (sel.kind === 'bevel') return sel.id === 'belly' ? 'back' : 'front';
   if (sel.kind === 'nscrew' || sel.kind === 'heel' || sel.kind === 'heelrib' || sel.of === 'heel') return 'back';
-  return ['pickup', 'plate', 'control'].includes(sel.of || sel.kind) ? 'front' : null;
+  return ['pickup', 'plate', 'control', 'pscrew'].includes(sel.of || sel.kind) ? 'front' : null;
 }
 
 export default function App({ keep, setMode, onAlone }) {
@@ -92,6 +95,9 @@ export default function App({ keep, setMode, onAlone }) {
 
   const toast = useCallback((m, ms = 5200) => { setToast(m); clearTimeout(toast.t); toast.t = setTimeout(() => setToast(''), ms); }, []);
 
+  // A line being laid down point by point on the drawing: { what: 'body' | 'plate' | 'head' | 'cut' | 'screw', id, spots, corner }
+  const [lay, setLay] = useState(null), laying = useRef(null); laying.current = lay;
+
   /* ---- history ---- */
   const begin = useCallback(() => { const h = hist.current; h.past.push(ref.current); if (h.past.length > 120) h.past.shift(); h.future = []; h.open = ref.current; }, []);
   const commit = useCallback(() => { const h = hist.current; if (h.open && h.open === ref.current) h.past.pop(); h.open = null; bump((n) => n + 1); }, []);
@@ -103,7 +109,7 @@ export default function App({ keep, setMode, onAlone }) {
   // (a step back while shaping the heel keeps its lines and handles on the screen)
   const stay = (s) => (s && ['heel', 'heelrib'].includes(s.kind) ? s : s && s.of === 'heel' ? { kind: 'outline', of: 'heel' } : null);
   // undo and redo step through the design; the unit choice is a display setting and stays as it is
-  const undo = useCallback(() => { const h = hist.current; if (!h.past.length) return; h.future.push(ref.current); apply({ ...h.past.pop(), units: ref.current.units }); setSel(stay); }, [apply]);
+  const undo = useCallback(() => { if (laying.current && laying.current.spots.length) { setLay((l) => ({ ...l, spots: l.spots.slice(0, -1) })); return; } const h = hist.current; if (!h.past.length) return; h.future.push(ref.current); apply({ ...h.past.pop(), units: ref.current.units }); setSel(stay); }, [apply]);
   const redo = useCallback(() => { const h = hist.current; if (!h.future.length) return; h.past.push(ref.current); apply({ ...h.future.pop(), units: ref.current.units }); setSel(stay); }, [apply]);
 
   useEffect(() => {
@@ -119,7 +125,6 @@ export default function App({ keep, setMode, onAlone }) {
   // (kept while the fretboard-only page is on screen, undo steps included)
   useEffect(() => { Object.assign(keep, { design, hist: hist.current }); }, [design, keep]);
   useEffect(() => () => memory.set('bcs.gd.design', ref.current), []);
-  useEffect(() => { const t = setTimeout(() => memory.set('bcs.gd.design', design), 600); return () => clearTimeout(t); }, [design]);
   useEffect(() => {
     const onHash = () => { const t = readTab(); setTab(t); if (t === 'templates') setStageNow('routing'); };
     window.addEventListener('hashchange', onHash);
@@ -141,7 +146,9 @@ export default function App({ keep, setMode, onAlone }) {
     const turn = () => setBackNow(on === 'back'); window.addEventListener('pointerup', turn, { once: true }); return () => window.removeEventListener('pointerup', turn);
   }, [sel]); // eslint-disable-line
 
+  useEffect(() => calm(600, () => memory.set('bcs.gd.design', design)), [design]); // eslint-disable-line
   const setStage = (k) => {
+    if (k === 'routing') setLay(null);
     if (['bridge', 'pickups', 'controls'].includes(k)) setBackNow(false);
     // The drawing moves to the part being worked on: the headstock, the whole neck, or the body.
     const part = (q) => (q === 'head' && design.neck.head && design.neck.head.on ? 'head' : q === 'neck' ? 'neck' : 'body');
@@ -157,16 +164,15 @@ export default function App({ keep, setMode, onAlone }) {
   /* ---- geometry: fast part on every change, slow part once things settle ---- */
   const g = useMemo(() => derive(design, { tol: 0.02 }), [design]);
   const [slow, setSlow] = useState({ solid: null, g3: null, findings: [], of: null });
-  useEffect(() => {
-    const t = setTimeout(() => {
-      const g3 = derive(design, { tol: 0.1 });
-      let solid = null, findings = [];
-      try { solid = buildLayers(design, g3); } catch (e) { solid = null; }
-      try { findings = runChecks(design, g, solid); } catch (e) { findings = [{ level: 'warn', title: 'Checks could not run on this shape', detail: 'The outline may cross itself. Undo the last change or straighten the outline.' }]; }
-      setSlow({ solid, g3, findings, of: design });
-    }, 220);
-    return () => clearTimeout(t);
-  }, [design]);
+  // (nothing slow is started while something on the drawing is being dragged: it waits until that is let go)
+  const calm = (ms, work) => { let t = 0; const off = () => { window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); }, up = () => { off(); t = setTimeout(go, 60); }, go = () => { if (held.current) { window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up); } else work(); }; t = setTimeout(go, ms); return () => { clearTimeout(t); off(); }; };
+  useEffect(() => calm(220, () => {
+    const g3 = derive(design, { tol: 0.1 });
+    let solid = null, findings = [];
+    try { solid = buildLayers(design, g3); } catch (e) { solid = null; }
+    try { findings = runChecks(design, g, solid); } catch (e) { findings = [{ level: 'warn', title: 'Checks could not run on this shape', detail: 'The outline may cross itself. Undo the last change or straighten the outline.' }]; }
+    setSlow({ solid, g3, findings, of: design });
+  }), [design]); // eslint-disable-line
 
   const ghosts = useMemo(() => design.ghosts.map((gh) => {
     if (gh.builtin) return { ...gh, polys: [unflat(SHOP.ghosts[gh.builtin])] };
@@ -272,6 +278,37 @@ export default function App({ keep, setMode, onAlone }) {
     toast(`Outline replaced with ${nodes.length} editable points. Undo brings the old one back.`);
   };
 
+  // Laying a line down point by point: what is started here is finished by `laid`.
+  const startLay = (what, id) => {
+    if (tab !== 'design') go('design'); setBackNow(false); if (part === 'board') setPart('neck'); setToast('');
+    setSel(id ? { kind: 'plate', id } : null); setLay({ what, id, spots: [], corner: what === 'cut' });
+    if (what === 'body') setViewCmd({ type: 'lay', n: Date.now() });
+    if (what === 'head') setViewCmd({ type: 'layhead', n: Date.now() });
+  };
+  const laid = (at) => {
+    const l = laying.current; if (!l) return;
+    if (l.what === 'screw') { change((d) => addScrew(d, derive(d, { tol: 0.02 }), l.id, at)); return; }
+    if (l.what === 'cut') {
+      const r = splitPlate(ref.current, g, l.id, throughSpots(l.spots, false), newId); if (r.why) { toast(r.why, 8000); return; }
+      change(() => r.design); setLay(null); setSel({ kind: 'plate', id: r.metal });
+      toast('Cut in two. The piece with the controls is the control plate, in chrome: set its thickness to your plate’s. The two meet exactly on the line, with no gap.', 9000); return;
+    }
+    if (l.what === 'head') {
+      const own = ref.current.neck.head.outline.nodes, nodes = laidHead(l.spots, [own[0], own[own.length - 1]], g.neck.headY); if (!nodes) { toast('Put down at least two points round the headstock.'); return; }
+      change((d) => ({ ...d, neck: { ...d.neck, head: { ...d.neck.head, outline: { ...d.neck.head.outline, nodes } } } })); setLay(null); setSel({ kind: 'outline', of: 'head' }); return;
+    }
+    const outline = laidOutline(l.spots); if (!outline) { toast('Put down at least three points, all the way round.'); return; }
+    if (l.what === 'body') {
+      change((d) => freshBody(d, outline)); setSel({ kind: 'outline' });
+    } else {
+      const b = bbox(flattenNodes(outline.nodes, true, 0.05)), p = makePlate(newId('pl'), { shape: 'free', x: b.cx, y: b.cy, outline: { symmetric: false, nodes: outline.nodes.map((n) => ({ ...n, x: n.x - b.cx, y: n.y - b.cy })) }, screws: { n: 9, inset: PLATE_START.inset, d: PLATE_START.screwD } });
+      change((d) => withGuard(d, p, newId)); setSel({ kind: 'outline', of: 'plate', id: p.id });
+    }
+    setLay(null);
+  };
+  // A new outline for the body: what was shaped along the old one goes with it.
+  const freshBody = (d, outline) => ({ ...d, outline: seatOnPocket(outline, d.neck), body: { ...d.body, bevelSections: [], heel: null, edgeBevel: { ...d.body.edgeBevel, line: null }, backBevel: { ...d.body.backBevel, line: null } } });
+
   // A pickguard or control plate drawn elsewhere: the biggest closed line is its edge, the rest are holes and openings.
   const importPlate = async (file, at) => {
     try {
@@ -301,7 +338,7 @@ export default function App({ keep, setMode, onAlone }) {
     try {
       const j = JSON.parse(await readText(file));
       if (!j || j.schema !== SCHEMA) { toast('That is not a Guitar Designer file.'); return; }
-      change(() => normalizeDesign(j));
+      change(() => normalizeDesign(j)); setLay(null);
       setSel(null); setViewCmd({ type: 'fit', n: Date.now() });
       toast(`Opened ${j.name || 'design'}.`);
     } catch (e) { toast('That file could not be read.'); }
@@ -343,7 +380,7 @@ export default function App({ keep, setMode, onAlone }) {
         </Menu>
         <input className="name" aria-label="Design name" value={design.name} onChange={(e) => edit((d) => ({ ...d, name: e.target.value }))} onFocus={begin} onBlur={commit} />
         <div className="pair">
-          <button className="btn icon" onClick={undo} disabled={!h.past.length} aria-label="Undo" title="Undo (Ctrl+Z)"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3 2.5 6.5 6 10M3 6.5h6.5a3.5 3.5 0 0 1 0 7H7" /></svg></button>
+          <button className="btn icon" onClick={undo} disabled={!h.past.length && !(lay && lay.spots.length)} aria-label="Undo" title="Undo (Ctrl+Z)"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3 2.5 6.5 6 10M3 6.5h6.5a3.5 3.5 0 0 1 0 7H7" /></svg></button>
           <button className="btn icon" onClick={redo} disabled={!h.future.length} aria-label="Redo" title="Redo (Ctrl+Shift+Z)"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3l3.5 3.5L10 10M13 6.5H6.5a3.5 3.5 0 0 0 0 7H9" /></svg></button>
         </div>
         <Seg label="View" value={tab} onChange={go} options={TABS} />
@@ -366,7 +403,7 @@ export default function App({ keep, setMode, onAlone }) {
 
       <div className={'main' + (side ? ' withrail' : '')}>
         <Stages stage={stage} setStage={setStage} tab={tab} go={go} onSaveCnc={() => setDialog('model3d')} design={design} g={g} sel={sel} setSel={setSel} change={change} edit={edit} begin={begin} commit={commit} solid={stale ? null : slow.solid}
-          onStarter={() => setDialog('starter')} onAddGhost={addGhost} onPrintSheet={() => setDialog('sheet')} onSheetPhoto={addSheetPhoto} onGuitarPhoto={openScaling} onRescale={rescale} onTraceGhost={traceGhost} onImportFretboard={importFretboard} onImportPlate={importPlate} fretboard={fretboard} />
+          onStarter={() => setDialog('starter')} onAddGhost={addGhost} onPrintSheet={() => setDialog('sheet')} onSheetPhoto={addSheetPhoto} onGuitarPhoto={openScaling} onRescale={rescale} onTraceGhost={traceGhost} onImportFretboard={importFretboard} onImportPlate={importPlate} onLay={startLay} fretboard={fretboard} />
         <main className="stage">
           <div className="stagebody">
           {/* (lineView: which drawn guide line of the neck is being reshaped in place of the drawing, if any) */}
@@ -376,7 +413,8 @@ export default function App({ keep, setMode, onAlone }) {
           {tab === 'design' && voluteView && <VoluteView design={design} g={g} sel={sel} setSel={setSel} edit={edit} begin={begin} commit={commit} />}
           {tab === 'design' && heelView && <HeelView design={design} g={g} slow={slow} sel={sel} setSel={setSel} edit={edit} begin={begin} commit={commit} />}
           {boardView && <BoardView p={board} d={boardDrawing} set={setBoard} table={false} onClose={() => showBoard(false)} />}
-          {tab === 'design' && !boardView && !lineView && !trussView && !voluteView && !heelView && <Canvas2D design={design} g={g} sel={sel} setSel={setSel} edit={edit} begin={begin} commit={commit} show={show} findings={stale ? [] : slow.findings} viewCmd={viewCmd} ghosts={ghosts} snap={snap} back={back} setBack={setBack} />}
+          {tab === 'design' && !boardView && !lineView && !trussView && !voluteView && !heelView && <Canvas2D design={design} settled={slow.of} g={g} sel={sel} setSel={setSel} edit={edit} begin={begin} commit={commit} show={show} findings={stale ? [] : slow.findings} viewCmd={viewCmd} ghosts={ghosts} snap={snap} back={back} setBack={lay ? null : setBack} lay={lay} setLay={setLay} onLaid={laid} />}
+          {tab === 'design' && lay && <LayBar lay={lay} setLay={setLay} onFinish={() => laid()} />}
           {tab === 'view3d' && slow.solid && <View3D back={back} design={slow.of || design} g={slow.g3} solid={slow.solid} />}
           {tab === 'templates' && <TemplatesView design={design} toast={toast} />}
           {toastMsg && <div className="toast" role="status" aria-live="polite">{toastMsg}</div>}
@@ -397,7 +435,7 @@ export default function App({ keep, setMode, onAlone }) {
               const xs = nodes.map((n) => n.x), ys = nodes.map((n) => n.y);
               const x0 = Math.min(...xs) - 12, x1 = Math.max(...xs) + 12, y0 = Math.min(...ys) - 12, y1 = Math.max(...ys) + 12;
               return (
-                <button key={key} className="starter" onClick={() => { change((d) => ({ ...d, outline: seatOnPocket(JSON.parse(JSON.stringify(s.outline)), d.neck), body: { ...d.body, bevelSections: [], heel: null, edgeBevel: { ...d.body.edgeBevel, line: null }, backBevel: { ...d.body.backBevel, line: null } } })); setDialog(null); setSel({ kind: 'outline' }); setViewCmd({ type: 'fit', n: Date.now() }); }}>
+                <button key={key} className="starter" onClick={() => { change((d) => freshBody(d, JSON.parse(JSON.stringify(s.outline)))); setLay(null); setDialog(null); setSel({ kind: 'outline' }); setViewCmd({ type: 'fit', n: Date.now() }); }}>
                   <svg viewBox={`${x0} ${-y1} ${x1 - x0} ${y1 - y0}`} aria-hidden="true"><g transform="scale(1,-1)"><path d={nodesToSvgPath(nodes, true)} fill="var(--anvil)" stroke="var(--bone)" strokeWidth="2" vectorEffect="non-scaling-stroke" /></g></svg>
                   <b>{s.label}</b><span>{s.note}</span>
                 </button>

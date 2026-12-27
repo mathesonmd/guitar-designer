@@ -52,10 +52,12 @@ export function flatTop(design, g, tol = 0.02) {
   }
   return { polys, edge };
 }
+export const NEAR_EDGE = 0.35; // how far past the edge a drawn plate may run and still count as following it, mm
 export function buildPlates(design, g, tol = 0.02) {
   // the flat top less a margin, worked out once for each margin asked for
-  const inside = new Map(), flat = (design.plates || []).some((p) => p.body) ? flatTop(design, g, tol) : null;
+  const inside = new Map(), beyond = new Map(), flat = (design.plates || []).some((p) => p.body) ? g.flat || flatTop(design, g, tol) : null;
   const keepIn = (m) => { const k = Math.max(0, m || 0); if (!inside.has(k)) inside.set(k, k > 0 ? offset(flat.polys, -k, tol / 2).map((e) => e.outer) : flat.polys); return inside.get(k); };
+  const alongside = (m) => { const k = Math.max(0, m || 0); if (!beyond.has(k)) beyond.set(k, offset(keepIn(k), NEAR_EDGE, tol / 2).map((e) => e.outer)); return beyond.get(k); };
   return (design.plates || []).map((p) => {
     const a = p.angle || 0, raw = place(localPlate(p, tol), p.x, p.y, a), outline = signedArea(raw) < 0 ? raw.reverse() : raw;
     const spot = (q) => place([q], p.x, p.y, a)[0];
@@ -79,15 +81,25 @@ export function buildPlates(design, g, tol = 0.02) {
     const hits = (polys) => { const big = polys.length ? offset(polys, p.gap, tol / 2) : []; return big.length && regionArea(intersect(outline, big)) > 0.02 ? big : []; };
     const neck = hits([g.pocket]), bridge = p.bridge ? hits(union(g.bridge.outlines)) : [];
     // and it follows the body: whatever would hang over the edge, or sit on its roundover, is cut off
-    const kept = p.body ? intersect(outline, keepIn(p.edge)) : null, cropped = !!kept && Math.abs(signedArea(outline)) - regionArea(kept) > 0.05;
-    const shape = difference(difference(cropped ? kept.map((e) => e.outer) : outline, neck), bridge), outer = largestOuter(shape) || outline;
+    const kept = p.body ? intersect(outline, keepIn(p.edge)) : null, over = !!kept && Math.abs(signedArea(outline)) - regionArea(kept) > 0.05;
+    // (a line that has been trimmed to that edge weaves along it by a few tenths of a millimeter: still cut off, but not called an overhang)
+    const cropped = over && regionArea(difference(outline, alongside(p.edge))) > 0.05;
+    const shape = difference(difference(over ? kept.map((e) => e.outer) : outline, neck), bridge), outer = largestOuter(shape) || outline;
     const lost = regionArea(shape) - Math.abs(signedArea(outer)); // pieces cut right off the plate
     // its screws keep clear of everything under the plate and everything in it
     const wells = [...(g.cuts || []).filter((c) => c.side === 'top').map((c) => c.poly), ...parts.map((c) => footprint(c)), ...open.map((o) => o.poly)], bored = [...holes, ...(g.holes || []).filter((h) => h.side !== 'back')];
-    const wood = (q) => Math.min(...wells.map((w) => { const e = distToPoly(q, w, true).d; return pointInPoly(q, w) ? -e : e; }), ...bored.map((h) => Math.hypot(h.x - q.x, h.y - q.y) - h.d / 2), Infinity);
-    for (const s of edgeScrews(outer, p.screws, wood)) holes.push({ ...s, what: 'Screw' });
+    // (only what is close enough to matter is measured: past `far` a screw has all the room it asks for)
+    const far = PLATE_START.screwWood + ((p.screws && p.screws.d) || 0), boxed = wells.map((w) => ({ w, b: bbox(w) }));
+    const wood = (q) => {
+      let m = far;
+      for (const { w, b } of boxed) { if (q.x < b.x0 - m || q.x > b.x1 + m || q.y < b.y0 - m || q.y > b.y1 + m) continue; const e = distToPoly(q, w, true).d; m = Math.min(m, pointInPoly(q, w) ? -e : e); }
+      for (const h of bored) m = Math.min(m, Math.hypot(h.x - q.x, h.y - q.y) - h.d / 2);
+      return m;
+    };
+    const byHand = p.screws && Array.isArray(p.screws.at); // (placed by hand, they stay where they were put)
+    (byHand ? p.screws.at.filter(() => p.screws.d > 0).map((q) => ({ ...spot(q), d: p.screws.d })) : edgeScrews(outer, p.screws, wood)).forEach((s, i) => holes.push({ ...s, what: 'Screw', screw: i }));
     const region = difference(outer, open.map((o) => o.poly));
-    return { id: p.id, name: p.name, thickness: p.thickness, outline, outer, region, holes, open, parts, clearsNeck: neck.length > 0, clearsBridge: bridge.length > 0, cropped, edge: flat ? flat.edge : null, lost };
+    return { id: p.id, name: p.name, thickness: p.thickness, chrome: p.finish === 'chrome', byHand, outline, outer, region, holes, open, parts, clearsNeck: neck.length > 0, clearsBridge: bridge.length > 0, cropped, edge: flat ? flat.edge : null, lost };
   });
 }
 // Screw holes around a plate, `inset` in from its edge: spaced evenly, starting at the end of its longest reach. Each
@@ -143,13 +155,13 @@ export function turnPlate(design, id, by) {
   const cos = Math.cos(by), sin = Math.sin(by), rot = (x, y) => ({ x: x * cos - y * sin, y: x * sin + y * cos });
   const turn = (n) => { const a = rot(n.x, n.y), i = rot(n.ix, n.iy), o = rot(n.ox, n.oy); return { ...n, ...a, ix: i.x, iy: i.y, ox: o.x, oy: o.y }; };
   // a drawn plate is turned point by point, so its points can still be dragged straight across the drawing
-  const next = p.shape === 'free' ? { ...p, outline: { ...p.outline, nodes: p.outline.nodes.map(turn) }, holes: p.holes.map((h) => ({ ...h, ...rot(h.x, h.y) })), cutouts: p.cutouts.map((q) => q.map((k) => rot(k.x, k.y))) } : { ...p, angle: (p.angle || 0) + by };
+  const next = p.shape === 'free' ? { ...p, outline: { ...p.outline, nodes: p.outline.nodes.map(turn) }, holes: p.holes.map((h) => ({ ...h, ...rot(h.x, h.y) })), cutouts: p.cutouts.map((q) => q.map((k) => rot(k.x, k.y))), ...(p.screws.at ? { screws: { ...p.screws, at: p.screws.at.map((h) => rot(h.x, h.y)) } } : {}) } : { ...p, angle: (p.angle || 0) + by };
   return { ...design, plates: design.plates.map((q) => (q.id === id ? next : q)), controls: design.controls.map((c) => { if (c.mount !== id) return c; const v = rot(c.x - p.x, c.y - p.y); return { ...c, x: p.x + v.x, y: p.y + v.y, angle: (c.angle || 0) + by }; }) };
 }
 // Scale a drawn or loaded plate to a real width (for a file that did not say its units). Round holes scale with it.
 export function scalePlate(p, k) {
   if (p.shape !== 'free') return p;
-  return { ...p, outline: { ...p.outline, nodes: transformNodes(p.outline.nodes, k, k, 0, 0) }, holes: p.holes.map((h) => ({ x: h.x * k, y: h.y * k, d: h.d * k })), cutouts: p.cutouts.map((q) => q.map((v) => ({ x: v.x * k, y: v.y * k }))) };
+  return { ...p, outline: { ...p.outline, nodes: transformNodes(p.outline.nodes, k, k, 0, 0) }, holes: p.holes.map((h) => ({ x: h.x * k, y: h.y * k, d: h.d * k })), cutouts: p.cutouts.map((q) => q.map((v) => ({ x: v.x * k, y: v.y * k }))), ...(p.screws.at ? { screws: { ...p.screws, at: p.screws.at.map((h) => ({ x: h.x * k, y: h.y * k })) } } : {}) };
 }
 // A closed polygon as points to drag, around (x, y).
 export function pointsFor(poly, x, y, err = 0.1) {

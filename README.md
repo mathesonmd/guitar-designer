@@ -441,6 +441,15 @@ source); `src/model/controls.js` does the geometry; `src/ui/ControlsPanel.jsx` i
 - **A plate stays on the body** (`body: true`, `flatTop` in `controls.js`): it is cropped to the body's outline, less the top
   roundover, binding, edge bevel, purfling and the arm bevel's start, less a margin (`edge`, 2 mm, assumed). The drawn
   outline is kept, so dragging the plate back brings the rest of it back. Plates loaded from a file start with this off.
+- **Trimming** (`trimPlate` in `src/model/platecut.js`) turns the part that shows into the drawn line, once and for all: points inside the
+  body stay exactly as they were, and the body's edge and the neck's side get the fewest points that follow them within 0.2 mm. The
+  plate is still cut off at its margin afterwards, so that looseness never reaches past it (`NEAR_EDGE`).
+- **Cutting in two** (`splitPlate`): the line's ends run straight on past the plate, and it has to go in once and come out once. The two
+  pieces share the line exactly, with no gap. Parts, holes and hand-placed screws go to the piece they lie on, and a rout that
+  follows parts goes along, or is doubled. The piece with more controls becomes the control plate, `finish: 'chrome'`: gray on the
+  drawing, reflecting in 3D. Finish is only a look; the thickness stays the pickguard's until it is changed.
+- **Screws by hand**: dragging, adding or removing one stores them all where they are (`screws.at`), and they stop moving by themselves until
+  "Space them evenly" is pressed.
 - **Routs** (`design.cavities`) are a rectangle, drawn points, or `follow`: one plain shape around the parts mounted on
   a plate (or in the wood), as deep as the deepest part plus the room asked for.
 - **Wiring channels** (`design.channels`) are cut in the top or back like any rout. A *drilled* one is on the drawing
@@ -551,6 +560,24 @@ the bridge and it will accurately scale it and place it as a faded ghost image."
   again" opens that picture, not the first photo. Any photo on the drawing can be scaled this way, or by hand.
 - `test/photoscale.test.mjs` has its own pinhole camera; the click-through step's photo (`test/guitar-photo.mjs`) is tilted by the
   browser. Neither shares code with the app. No real photo has been tried.
+
+## Drawing over a photo, point by point
+
+Asked for on 27 December 2026, copying a boutique guitar: "no template and just put in a bunch of points at all the major junctions
+and bends and then edit them". Body stage, "Place your own points"; also for a pickguard (Add menu) and the headstock.
+
+- `src/model/laying.js` is the working out and `src/ui/Laying.jsx` the screen. While a line is being laid it is only spots, curve or
+  corner, kept in `App.jsx` (`lay`) and not in the design; Undo takes back the last one. The curve through them has handles as long as a
+  circle through two neighbors would have them. The old body is put away meanwhile, so the photo is seen whole.
+- A spot of the body near the fretboard's edge at the neck pocket becomes a corner on that edge (`pocketSpot`; Alt passes it by).
+  Finishing drops what was shaped along the old outline: the bevel's drawn line, bevel sections and the heel.
+- A headstock's first and last points stay on the corners of the neck; it may be laid from either side.
+- **An angled headstock** is drawn flat at its true length, but a photo shows it shorter by the cosine of its angle. So a scaled photo is
+  drawn 1/cos(angle) longer from where the angle begins (`photoAt` in `Canvas2D.jsx`; `lean` on the photo switches it). It follows the
+  angle set in the Headstock stage, so that has to be right first. A flat headstock needs none. Not corrected: the headstock lies a
+  little farther from the camera than the body, so it also looks slightly smaller all round.
+- **Speed**: a drag redraws only what changed. The places of the dowels, the checks, the 3D solid and saving wait until the point is let go.
+  With a photo and a pickguard on, a step took 0.6 seconds; it takes about 0.03. A click-through step holds it under 0.2.
 
 ## The truss rod channel
 

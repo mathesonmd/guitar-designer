@@ -8,6 +8,7 @@ import { low } from '../model/checks.js';
 import { PART_TYPES, PART_FAMILIES, FOLLOW_BASIS, PLATE_BASIS, CHANNEL_KINDS } from '../data/controls.js';
 import { newId, makeCavity } from '../model/design.js';
 import { makePart, partSizes, partFits, partType, makePlate, plateAround, startingGuard, withGuard, tStylePlate, turnPlate, movePlate, scalePlate, partsForHoles, defaultFollow, makeChannel, pointsFor, removePlate } from '../model/controls.js';
+import { trimPlate, screwsByThemselves } from '../model/platecut.js';
 import { bbox } from '../core/poly.js';
 
 const DEG = 180 / Math.PI;
@@ -40,7 +41,10 @@ export function PartCut({ c, fit, units, thickness }) {
   );
 }
 
-export default function ControlsPanel({ design, g, sel, setSel, change, onImportPlate }) {
+// A plain rectangular plate becomes a drawn line, with points; one that is drawn already stays as it is.
+const drawnOut = (d, p, made) => (p.shape === 'free' ? d : { ...d, plates: d.plates.map((q) => { if (q.id !== p.id) return q; const a = q.angle || 0, turn = (h) => ({ ...h, x: h.x * Math.cos(a) - h.y * Math.sin(a), y: h.x * Math.sin(a) + h.y * Math.cos(a) }); return { ...q, shape: 'free', angle: 0, outline: pointsFor(made.outline, p.x, p.y), holes: q.holes.map(turn), cutouts: q.cutouts.map((c) => c.map(turn)), ...(q.screws.at ? { screws: { ...q.screws, at: q.screws.at.map(turn) } } : {}) }; }) });
+
+export default function ControlsPanel({ design, g, sel, setSel, change, onImportPlate, onLay }) {
   const u = design.units, file = useRef(null);
   const setItem = (key, id, patch) => change((d) => ({ ...d, [key]: d[key].map((q) => (q.id === id ? { ...q, ...patch } : q)) }));
   const add = (key, it, kind) => { change((d) => ({ ...d, [key]: [...d[key], it] })); setSel({ kind, id: it.id }); };
@@ -104,6 +108,7 @@ export default function ControlsPanel({ design, g, sel, setSel, change, onImport
 
       <Group id="ctl-plates" title="Pickguards and plates" hint={plates.length || ''} open={!!(sel && plates.some((p) => p.id === sel.id)) || undefined} action={<><input ref={file} data-k="plate-input" type="file" accept=".svg,.dxf" hidden onChange={(e) => { if (e.target.files[0]) onImportPlate(e.target.files[0], middle()); e.target.value = ''; }} /><AddMenu>
         <MenuGroup label="Make one">
+        <button role="menuitem" data-k="lay-plate" onClick={() => onLay('plate')}>Place its points one by one<small>Run past the body’s edge where it should follow it</small></button>
         <button role="menuitem" data-k="plate-around" onClick={() => { const p = plateAround(design, newId('pl')); startPlate(p, null, (d) => ({ controls: d.controls.map((c) => (c.mount ? c : { ...c, mount: p.id })), cavities: [...d.cavities.filter((c) => c.side !== 'back' || c.shape === 'free'), defaultFollow(p.id, newId('cv'), 'Control cavity', d.body.thickness)] })); }}>Pickguard around the parts</button>
         <button role="menuitem" data-k="plate-blank" onClick={() => { const m = middle(), p = makePlate(newId('pl'), { name: 'Control plate', x: m.x, y: m.y, w: 34, h: 140, r: 10, pickups: false }); startPlate(p, null, () => ({})); }}>Blank plate</button>
         <button role="menuitem" data-k="plate-file" onClick={() => file.current.click()}>From an SVG or DXF</button>
@@ -126,23 +131,28 @@ export default function ControlsPanel({ design, g, sel, setSel, change, onImport
             <Row label="Corner radius" htmlFor="pl-r"><Len id="pl-r" units={u} value={p.r} min={0} max={200} onChange={(v) => set({ r: v })} /></Row>
           </>}
           <Row label="Thickness" htmlFor="pl-t" basis={badge(PLATE_BASIS.thickness, PLATE_HOW.thickness)}><Len id="pl-t" units={u} value={p.thickness} min={0.3} max={12} onChange={(v) => set({ thickness: v })} /></Row>
+          <Row label="Finish"><Seg label="Finish" value={p.finish === 'chrome' ? 'chrome' : 'plain'} onChange={(v) => set({ finish: v })} options={[{ value: 'plain', label: 'Plastic' }, { value: 'chrome', label: 'Chrome' }]} /></Row>
           <Row label="Across, from the centerline" htmlFor="pl-x"><Len id="pl-x" units={u} value={p.x} onChange={(v) => change((d) => movePlate(d, p.id, v - p.x, 0))} /></Row>
           <Row label="Along, from the scale line" htmlFor="pl-y"><Len id="pl-y" units={u} value={p.y} onChange={(v) => change((d) => movePlate(d, p.id, 0, v - p.y))} /></Row>
           <Row label="Turn it by"><span className="seg" role="group" aria-label="Turn the plate">{[-5, -1, 1, 5].map((a) => <button key={a} type="button" onClick={() => change((d) => turnPlate(d, p.id, a / DEG))}>{a > 0 ? '+' : '−'}{Math.abs(a)}°</button>)}</span></Row>
-          <Row label="Screws around the edge" htmlFor="pl-n" basis={badge(PLATE_BASIS.screws, PLATE_HOW.screws)}><Num id="pl-n" value={p.screws.n} min={0} max={24} onChange={(v) => set({ screws: { ...p.screws, n: Math.round(v) } })} /></Row>
-          {p.screws.n > 0 && <Row label="Screws in from the edge" htmlFor="pl-i"><Len id="pl-i" units={u} value={p.screws.inset} min={0.5} max={40} onChange={(v) => set({ screws: { ...p.screws, inset: v } })} /></Row>}
-          {p.screws.n > 0 && <Row label="Screw holes" htmlFor="pl-d"><Len id="pl-d" units={u} value={p.screws.d} min={0.5} max={10} onChange={(v) => set({ screws: { ...p.screws, d: v } })} /></Row>}
+          {p.screws.at ? <p className="note" data-k="screws-by-hand">{p.screws.at.length} {p.screws.at.length === 1 ? 'screw' : 'screws'}, placed by hand. <button type="button" className="btn small" data-k="screws-auto" onClick={() => change((d) => screwsByThemselves(d, p.id))}>Space them evenly</button></p>
+            : <Row label="Screws around the edge" htmlFor="pl-n" basis={badge(PLATE_BASIS.screws, PLATE_HOW.screws)}><Num id="pl-n" value={p.screws.n} min={0} max={24} onChange={(v) => set({ screws: { ...p.screws, n: Math.round(v) } })} /></Row>}
+          {!p.screws.at && p.screws.n > 0 && <Row label="Screws in from the edge" htmlFor="pl-i"><Len id="pl-i" units={u} value={p.screws.inset} min={0.5} max={40} onChange={(v) => set({ screws: { ...p.screws, inset: v } })} /></Row>}
+          {(p.screws.at || p.screws.n > 0) && <Row label="Screw holes" htmlFor="pl-d"><Len id="pl-d" units={u} value={p.screws.d} min={0.5} max={10} onChange={(v) => set({ screws: { ...p.screws, d: v } })} /></Row>}
           <Row label=""><Check id="pl-pu" checked={p.pickups} onChange={(v) => set({ pickups: v })}>Cut openings for the pickups</Check></Row>
           <Row label=""><Check id="pl-br" checked={p.bridge} onChange={(v) => set({ bridge: v })}>Cut it away around the bridge</Check></Row>
           <Row label=""><Check id="pl-body" checked={!!p.body} onChange={(v) => set({ body: v })}>Follow the edge of the body</Check></Row>
           {p.body && <Row label={b && b.edge ? `Margin inside ${b.edge}` : 'Margin inside the body’s edge'} htmlFor="pl-edge" basis={badge(PLATE_BASIS.edge, PLATE_HOW.edge)}><Len id="pl-edge" units={u} value={p.edge} min={0} max={60} onChange={(v) => set({ edge: v })} /></Row>}
           <Row label="Air around pickups, neck, bridge" htmlFor="pl-gap" basis={badge(PLATE_BASIS.gap, PLATE_HOW.gap)}><Len id="pl-gap" units={u} value={p.gap} min={0} max={10} onChange={(v) => set({ gap: v })} /></Row>
           <div className="addrow">
-            <button className="btn small" data-k="plate-reshape" onClick={() => { if (!free) change((d) => ({ ...d, plates: d.plates.map((q) => (q.id === p.id ? { ...q, shape: 'free', angle: 0, outline: pointsFor(b.outline, p.x, p.y) } : q)) })); setSel({ kind: 'outline', of: 'plate', id: p.id }); }}>Reshape its outline</button>
+            <button className="btn small" data-k="plate-reshape" onClick={() => { if (!free) change((d) => drawnOut(d, p, b)); setSel({ kind: 'outline', of: 'plate', id: p.id }); }}>Reshape its outline</button>
+            {b && b.cropped && <button className="btn small" data-k="plate-trim" onClick={() => { change((d) => { const f = drawnOut(d, p, b); return trimPlate(f, g, p.id) || f; }); setSel({ kind: 'outline', of: 'plate', id: p.id }); }}>Trim its points to what shows</button>}
+            <button className="btn small" data-k="plate-cut" onClick={() => { if (!free) change((d) => drawnOut(d, p, b)); onLay('cut', p.id); }}>Cut it in two…</button>
+            <button className="btn small" data-k="plate-screw" onClick={() => onLay('screw', p.id)}>Add screws by hand…</button>
             {holes > 0 && <button className="btn small" data-k="plate-parts" onClick={() => change((d) => partsForHoles(d, p.id, newId))}>Put a part in each large hole</button>}
             {!rout && <button className="btn small" data-k="plate-rout" onClick={() => add('cavities', defaultFollow(p.id, newId('cv'), 'Control cavity', design.body.thickness), 'cavity')}>Rout the top to fit its parts</button>}
           </div>
-          <Tip>Drag the plate on the drawing: its parts, and any rout that follows them, go with it. Press “Reshape its outline” to change its edge.{(p.holes || []).length ? ` Its file brought ${p.holes.length} holes: press “Put a part in each large hole” to fit your controls.` : ''}</Tip>
+          <Tip>Drag the plate on the drawing: its parts, and any rout that follows them, go with it. Drag any screw to place it yourself. If it runs past the body, press “Trim its points to what shows”, then shape the rest.{(p.holes || []).length ? ` Its file brought ${p.holes.length} holes: press “Put a part in each large hole” to fit your controls.` : ''}</Tip>
         </>);
       })}
       

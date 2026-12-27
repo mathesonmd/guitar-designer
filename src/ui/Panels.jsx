@@ -4,6 +4,7 @@ import { BINDING_MATERIALS } from '../data/binding.js';
 import React, { useMemo, useRef, useState } from 'react';
 import { Group, Tip, TipArea, Facts, AddMenu, MenuGroup } from './panelkit.jsx';
 import ControlsPanel from './ControlsPanel.jsx';
+import { stretched } from './Canvas2D.jsx';
 import BevelSections from './BevelSections.jsx';
 import CurvesPanel from './CurvesPanel.jsx';
 import BoardPanel from './BoardPanel.jsx';
@@ -35,7 +36,7 @@ import { bevelPlane, bellyDish } from '../model/solid.js';
 
 const DEG = 180 / Math.PI;
 
-export default function Panels({ step, tab, go, onSaveCnc, design, g, sel, setSel, change, edit, begin, commit, onStarter, onAddGhost, onPrintSheet, onSheetPhoto, onGuitarPhoto, onRescale, onTraceGhost, onImportFretboard, onImportPlate, solid, fretboard }) {
+export default function Panels({ step, tab, go, onSaveCnc, design, g, sel, setSel, change, edit, begin, commit, onStarter, onAddGhost, onPrintSheet, onSheetPhoto, onGuitarPhoto, onRescale, onTraceGhost, onImportFretboard, onImportPlate, onLay, solid, fretboard }) {
   const u = design.units;
   const fileRef = useRef(null), sheetRef = useRef(null), guitarRef = useRef(null), fbRef = useRef(null);
   // change(fn) records one undo step
@@ -50,7 +51,7 @@ export default function Panels({ step, tab, go, onSaveCnc, design, g, sel, setSe
   const live = fretboard.live;
   const bdef = BRIDGES[design.bridge.type];
   const tool = design.tooling;
-  const dowels = useMemo(() => dowelsOf(design), [design]);
+  const dowels = useMemo(() => (step === 'routing' ? dowelsOf(design) : []), [step === 'routing' ? design : null]); // eslint-disable-line
   const [addAt, setAddAt] = useState('');
   const addExtra = (e) => change((d) => withAddOn(d, { id: newId('ad'), ...e }));
   const setTool = (which, patch) => change((d) => ({ ...d, tooling: { ...d.tooling, [which]: { ...d.tooling[which], ...patch } } }));
@@ -183,9 +184,11 @@ export default function Panels({ step, tab, go, onSaveCnc, design, g, sel, setSe
       <>
         <Group id="shape-start" title="Shape" defaultOpen>
           <button className="btn block" onClick={onStarter}>Choose a starting shape…</button>
+          <button className="btn block" data-k="lay-body" style={{ marginTop: 6 }} onClick={() => onLay('body')}>Place your own points…</button>
         <Row label="">
           <Check id="sym" checked={design.outline.symmetric} onChange={(v) => change((d) => { const e = d.body.edgeBevel, b = d.body.backBevel; return { ...d, outline: setSymmetric(d.outline, v), body: { ...d.body, bevelSections: unmirrored(d, v), edgeBevel: { ...e, line: e.line ? setSymmetric(e.line, v) : null }, backBevel: { ...b, line: b.line ? setSymmetric(b.line, v) : null } } }; })}>Mirror left and right</Check>
         </Row>
+          <Tip>To copy a photo, press “Place your own points” and click round the guitar, one point at each junction and bend.</Tip>
           <Tip>Click the outline on the drawing to show its points. Drag a point or its handles to reshape it, and double-click the line to add a point.</Tip>
           <Facts items={[['Length', fmtWithUnit(g.bbox.h, u)], ['Width', fmtWithUnit(g.bbox.w, u)]]} />
         </Group>
@@ -321,7 +324,11 @@ export default function Panels({ step, tab, go, onSaveCnc, design, g, sel, setSe
               {[['6', 'Six in a line'], ['3+3', 'Three a side']].map(([lay, name]) => <optgroup key={lay} label={name}>{Object.entries(HEADSTOCK_SHAPES).filter(([, q]) => q.layout === lay).map(([k, q]) => <option key={k} value={k}>{q.label}</option>)}</optgroup>)}
             </select>
           </Row>}
-          {hd.on && <div className="addrow"><button className="btn small" onClick={() => setSel({ kind: 'outline', of: 'head' })}>Reshape the headstock outline</button>{!untouched && hasTuners && <button className="btn small" data-k="fit-head" onClick={() => putHead((h, w) => pickShape(h, HEADSTOCK_SHAPES[h.shape] && HEADSTOCK_SHAPES[h.shape].layout === String(tu.layout) ? h.shape : six ? 'scroll' : 'rounded', g.strings, w, true))}>Draw it again around the tuners</button>}</div>}
+          {hd.on && <div className="addrow"><button className="btn small" onClick={() => setSel({ kind: 'outline', of: 'head' })}>Reshape the headstock outline</button><button className="btn small" data-k="lay-head" onClick={() => onLay('head')}>Place its points…</button>{!untouched && hasTuners && <button className="btn small" data-k="fit-head" onClick={() => putHead((h, w) => pickShape(h, HEADSTOCK_SHAPES[h.shape] && HEADSTOCK_SHAPES[h.shape].layout === String(tu.layout) ? h.shape : six ? 'scroll' : 'rounded', g.strings, w, true))}>Draw it again around the tuners</button>}</div>}
+          {hd.on && g.neck.head && g.neck.head.ang > 0 && design.ghosts.filter((gh) => gh.image && !gh.sheet).map((gh) => (
+            <Row key={gh.id} label=""><Check id={`lean-${gh.id}`} checked={stretched(gh)} onChange={(v) => setItem('ghosts', gh.id, { lean: v })}>Stretch the photo {((1 / Math.cos(g.neck.head.ang) - 1) * 100).toFixed(1)}% for the {+((g.neck.head.ang * 180) / Math.PI).toFixed(1)}° angle</Check></Row>
+          ))}
+          {hd.on && g.neck.head && g.neck.head.ang > 0 && design.ghosts.some((gh) => gh.image && !gh.sheet) && <Tip>A headstock that lies back looks shorter in a photo than it is. The drawing shows it flat, so the photo is stretched from the nut up to match. Set the angle to your guitar’s first, then trace.</Tip>}
           {!hd.on && <p className="note">With the headstock off, the neck ends square where the fretboard ends, past the nut.</p>}
           {hd.on && <Tip>Pick a shape, then press “Reshape the headstock outline” and drag its points. It is drawn again when you change the tuners, until you move a point. After that, press “Draw it again around the tuners” to refit it.</Tip>}
         </Group>
@@ -516,7 +523,7 @@ export default function Panels({ step, tab, go, onSaveCnc, design, g, sel, setSe
     ),
     controls: () => (
       <>
-        <ControlsPanel design={design} g={g} sel={sel} setSel={setSel} change={change} onImportPlate={onImportPlate} />
+        <ControlsPanel design={design} g={g} sel={sel} setSel={setSel} change={change} onImportPlate={onImportPlate} onLay={onLay} />
       </>
     ),
     body: () => (

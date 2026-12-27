@@ -5,8 +5,9 @@ import path from 'node:path';
 import { open, out, fetched } from './browser.mjs';
 import * as E from '../src/fretboard/engine.js';
 import { WRITERS } from './fretboard-cases.mjs';
-import { STARTERS } from '../src/model/design.js';
-import { flattenNodes } from '../src/core/path.js';
+import { STARTERS, neckHalfAt } from '../src/model/design.js';
+import { throughSpots } from '../src/model/laying.js';
+import { flattenNodes, nodesToSvgPath } from '../src/core/path.js';
 import { distToPoly } from '../src/core/poly.js';
 import { camera, drawn, photo } from './sheet-photo.mjs';
 import { guitarPage, SHOT } from './guitar-photo.mjs';
@@ -60,6 +61,7 @@ const dragWorld = async (from, to, opts = {}) => {
 // opens the stage that holds a group of settings and unfolds every group in it
 const openSec = async (id) => {
   await page.click(`.stages [data-stage="${{ curves: 'shape' }[id] || id}"]`);
+  await page.waitForTimeout(150); // (a group with a photo in it opens by itself, a moment after its stage does)
   const folded = page.locator('.panel .gh h3 button[aria-expanded="false"]');
   while (await folded.count()) await folded.first().click();
 };
@@ -1850,6 +1852,78 @@ await step('drawing cleanly: points settle on the grid, line up with each other,
   const bar = await page.locator('[data-k="pointbar"]').boundingBox(); assert(bar && bar.width > 100, 'its buttons are on the drawing');
   await page.click('[data-k="side-curved"]'); await up(); assert(Math.abs(n[long].ox) + Math.abs(n[long].oy) > 1, 'its handles come back');
   await page.click('[data-k="side-add"]'); const m = await P(); assert(m.length === n.length + 1, 'and a point can be added to it');
+});
+
+/* ------------------------------------------------------------------ copying a guitar from a photo behind the drawing */
+// An offset guitar drawn for this test: what a true-size photo of one would show, its headstock lying back 13 degrees.
+const COPY = {
+  body: [[-26, 268, 'c'], [-46, 254], [-72, 292], [-104, 338], [-140, 330], [-150, 270], [-136, 190], [-124, 110], [-140, 20], [-172, -70], [-160, -150], [-80, -196], [40, -178], [128, -130], [160, -50], [142, 40], [112, 110], [116, 180], [122, 240], [96, 266], [58, 228], [28, 246, 'c']],
+  guard: [[-60, 36, 'c'], [62, 32, 'c'], [66, -40], [74, -108], [150, -130], [200, 0], [170, 200], [140, 300], [0, 330], [-160, 370], [-190, 240], [-175, 100]],
+  head: [[-30, 40], [-44, 80], [-38, 130], [-18, 178], [22, 188], [38, 150], [36, 80], [28, 30]],
+};
+let kept = null;
+await step('copying a photo: a new body is laid down point by point, with corners on the fretboard’s edges, then edited like any outline', async () => {
+  await tab('Drawing'); await settle(300); kept = await state();
+  const D = (list, close = true, k = 1, up = 0) => { const n = throughSpots(list.map(([x, y, c]) => ({ x, y: up + y * k, k: c || 's' })), close); return nodesToSvgPath(n, close); }, nutY = kept.neck.scale, top = nutY + 6, lean = Math.cos((kept.neck.head.angle * Math.PI) / 180);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="2400" viewBox="-250 -950 500 1200"><rect x="-250" y="-950" width="500" height="1200" fill="#e9e6e0"/><g transform="scale(1 -1)"><path d="${D(COPY.body)}" fill="#c08a4e"/><path d="M-28 180L-21 ${top}H21L28 180Z" fill="#3a2a20"/><path d="M-21 ${top}${D(COPY.head, false, lean, top).replace('M', 'L')}L21 ${top}Z" fill="#b57f45"/></g></svg>`;
+  const next = { ...kept, plates: [], ghosts: [{ id: 'ghcopy', name: 'Photo', image: `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`, aspect: 2.4, w: 500, x: 0, y: 350, rot: 0, opacity: 0.6, visible: true, scaled: nutY }] };
+  await page.evaluate((s) => localStorage.setItem('bcs.gd.design', s), JSON.stringify(next)); await page.reload(); await page.waitForSelector('svg.draw'); await settle(600);
+  await openSec('shape'); await page.click('.zoomctl button.z'); await page.click('[data-k="lay-body"]'); await settle(200);
+  const put = async ([x, y, c]) => { const p = await toScreen(x, y); if (c) await page.click('.laybar button:text-is("Corner")'); await page.mouse.click(p.x, p.y); if (c) await page.click('.laybar button:text-is("Curve")'); };
+  for (const q of COPY.body.slice(0, 9)) await put(q);
+  await page.screenshot({ path: path.join(out, 'lay-body.png') });
+  await page.keyboard.press('Control+z'); assert(await page.locator('[data-k="spot"]').count() === 8, 'undo takes back the last point');
+  for (const q of COPY.body.slice(8)) await put(q);
+  assert(await page.locator('[data-k="spot"]').count() === COPY.body.length, 'one point for each click');
+  const first = await toScreen(COPY.body[0][0], COPY.body[0][1]); await page.mouse.click(first.x, first.y); await settle(300);
+  const d = await state(), n = d.outline.nodes; assert(n.length === COPY.body.length, `the outline has the points placed: ${n.length}`);
+  const seats = n.filter((q) => q.k === 'c'); assert(seats.length === 2, 'two corners'); for (const q of seats) near(Math.abs(q.x), neckHalfAt(d.neck, q.y), 1e-6, 'corner on the fretboard’s edge');
+  assert(await page.locator('.stage [data-k="node"]').count() === n.length, 'its points are ready to drag'); await page.screenshot({ path: path.join(out, 'lay-body-done.png') });
+  await page.click('button[aria-label="Undo"]'); assert((await state()).outline.nodes.length === kept.outline.nodes.length, 'one undo brings the old body back'); await page.click('button[aria-label="Redo"]');
+  return `${n.length} points`;
+});
+await step('a loosely drawn pickguard is trimmed to what shows, and keeps points to shape', async () => {
+  await openSec('controls'); await addFrom('ctl-plates', '[data-k="lay-plate"]');
+  for (const [x, y, c] of COPY.guard) { const p = await toScreen(x, y); if (c) await page.click('.laybar button:text-is("Corner")'); await page.mouse.click(p.x, p.y); if (c) await page.click('.laybar button:text-is("Curve")'); }
+  await page.screenshot({ path: path.join(out, 'guard-loose.png') }); await page.click('[data-k="lay-finish"]'); await settle(500);
+  const shown = () => page.locator('path[data-k="plate"]').first().evaluate((e) => { const b = e.getBBox(); return [b.x, b.y, b.width, b.height]; }), was = await shown();
+  await page.screenshot({ path: path.join(out, 'guard-clipped.png') }); await page.click('[data-k="plate-trim"]'); await settle(500);
+  const now = await shown(); was.forEach((v, i) => near(now[i], v, 0.4, 'the plate looks the same')); assert(!(await page.locator('[data-k="plate-trim"]').count()), 'nothing is left to trim');
+  await page.screenshot({ path: path.join(out, 'guard-trimmed.png') }); const n = (await state()).plates[0].outline.nodes.length; assert(n > 8 && n < 40, `${n} points`); return `${n} points`;
+});
+await step('pickguard screws are dragged, added and removed by hand, and can be spaced evenly again', async () => {
+  const S = () => page.locator('[data-k="pscrew"]'), count = await S().count(), spot = async (i) => S().nth(i).evaluate((e) => ({ x: +e.querySelector('circle').getAttribute('cx'), y: +e.querySelector('circle').getAttribute('cy') }));
+  await page.locator('.card[data-card="plate"] .head .t').first().click(); await settle(200); const a = await spot(3), other = await spot(5); await dragWorld(a, { x: a.x * 0.85, y: a.y - 6 }, { alt: true }); await settle(300);
+  const b = await spot(3), o2 = await spot(5); near(b.x, a.x * 0.85, 0.2, 'it went where it was dragged'); near(b.y, a.y - 6, 0.2, 'it went where it was dragged'); near(o2.x, other.x, 0.01, 'the others stayed');
+  await page.screenshot({ path: path.join(out, 'screw-picked.png') }); await page.click('[data-k="screw-remove"]'); assert(await S().count() === count - 1, 'one removed');
+  await page.click('[data-k="plate-screw"]'); const p = await toScreen(-60, 120); await page.mouse.click(p.x, p.y); assert(await S().count() === count, 'one added by a click'); await page.click('[data-k="lay-done"]');
+  const at = (await state()).plates[0].screws.at; near(at.length, count, 0, 'stored'); await page.click('[data-k="screws-auto"]'); assert(!(await state()).plates[0].screws.at, 'spaced by themselves again');
+});
+await step('a pickguard is cut in two along a line; the control piece is chrome on the drawing and in 3D', async () => {
+  await page.click('[data-k="plate-cut"]'); for (const [x, y] of [[50, 27], [105, 24], [185, 36]]) { const p = await toScreen(x, y); await page.mouse.click(p.x, p.y); }
+  await page.screenshot({ path: path.join(out, 'guard-cut-line.png') }); await page.keyboard.press('Enter'); await settle(300);
+  const d = await state(); assert(d.plates.length === 2, 'two plates'); const metal = d.plates.find((p) => p.finish === 'chrome'); assert(metal && metal.name === 'Control plate', 'one is chrome');
+  assert(d.controls.filter((c) => c.mount === metal.id).length > 1, 'the controls went with it'); assert(await page.locator('path[data-chrome="1"]').count() === 1, 'it is gray on the drawing');
+  await page.screenshot({ path: path.join(out, 'guard-cut.png') }); await tab('3D'); await settle(1800); await page.screenshot({ path: path.join(out, 'guard-chrome-3d.png') }); await tab('Drawing'); await settle(300);
+});
+await step('the photo is stretched over an angled headstock, and the headstock is laid down on it', async () => {
+  await openSec('head'); await settle(300); const d = await state(), ang = (d.neck.head.angle * Math.PI) / 180, img = page.locator('[data-k="photo-head"] > g');
+  const k = +(await img.getAttribute('transform')).match(/scale\(1 ([\d.]+)\)/)[1]; near(k, 1 / Math.cos(ang), 1e-6, 'stretched by its angle');
+  await page.locator('#lean-ghcopy').uncheck(); assert(!(await img.count()), 'it can be switched off'); await page.locator('#lean-ghcopy').check();
+  await page.click('[data-k="lay-head"]'); await settle(200); const up = d.neck.scale + 6; for (const [x, y] of COPY.head) { const p = await toScreen(x, up + y); await page.mouse.click(p.x, p.y); }
+  await page.screenshot({ path: path.join(out, 'lay-head.png') }); await page.click('[data-k="lay-finish"]'); await settle(500);
+  const n = (await state()).neck.head.outline.nodes; assert(n.length === COPY.head.length + 2, `${n.length} points`); await page.screenshot({ path: path.join(out, 'lay-head-done.png') });
+});
+// "It is very laggy so editing points is slow": 0.6 s a step with a photo and a pickguard, before
+await step('dragging a point stays quick with a photo and a pickguard on the drawing', async () => {
+  await openSec('shape'); await page.click('.zoomctl button.z'); const n = (await state()).outline.nodes[9]; let p = await toScreen(n.x, n.y);
+  if (!(await page.locator('.stage [data-k="node"]').count())) { await page.mouse.click(p.x, p.y); await settle(200); } p = await toScreen(n.x, n.y);
+  await page.mouse.move(p.x, p.y); await page.mouse.down(); const took = [];
+  for (let i = 1; i <= 24; i++) { const t = Date.now(); await page.mouse.move(p.x + 10 * Math.sin(i / 4), p.y + 10 * Math.sin(i / 5)); await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r()))); took.push(Date.now() - t); }
+  await page.mouse.up(); took.sort((a, b) => a - b); assert(took[12] < 200, `half the steps took over ${took[12]} ms`);
+  await page.evaluate((s) => localStorage.setItem('bcs.gd.design', s), JSON.stringify(kept)); await settle(800); await page.evaluate((s) => localStorage.setItem('bcs.gd.design', s), JSON.stringify(kept)); await page.reload(); await page.waitForSelector('svg.draw'); await settle(600);
+  if (!(await page.locator('.rail').count())) await page.click('[data-k="fit-status"]');
+  return `${took[12]} ms a step`;
 });
 
 await step('every bubble says what to do: no sources, none empty, none long', async () => {
