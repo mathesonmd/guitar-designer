@@ -291,7 +291,7 @@ export function buildTemplates(design, g) {
     const place = c.kind === 'pickup' && pickupPlace(design, c.ref);
     return place ? { ...c, label: `${place} (${c.label.charAt(0).toLowerCase()}${c.label.slice(1)})`, short: place } : c;
   };
-  const topCuts = g.cuts.filter((c) => c.side === 'top' && c.kind !== 'partslot' && c.kind !== 'pickupPart' && c.kind !== 'bridgePart').map(named);
+  const topCuts = g.cuts.filter((c) => c.side === 'top' && c.kind !== 'partslot' && c.kind !== 'fhole' && c.kind !== 'pickupPart' && c.kind !== 'bridgePart').map(named);
   // a pickup's own screw holes: beside its rout they go on the cavity template, in the floor of it on one of their own
   const inRout = (h) => topCuts.some((c) => pointInPoly(h, c.poly)), covered = (h) => h.ring && g.plates.some((p) => pointInPoly(h, p.outer));
   const pickupHoles = g.pickupHoles.filter((h) => !covered(h)), floorHoles = pickupHoles.filter(inRout);
@@ -325,6 +325,11 @@ export function buildTemplates(design, g) {
   // a deeper step inside a bridge's rout has a template of its own, to go on after the first
   const steps = (from, id, outer) => { for (const c of from.filter((q) => q.kind === 'bridgePart')) specs.push({ id: id + c.id.replace(':', '-'), name: `${c.label} template`, tag: `${c.side === 'back' ? 'BACK, ' : ''}${c.label.toUpperCase()}`, side: c.side, outer: outer || body, cuts: [c], holes: [], toolLines: cavityOnly }); };
   steps(g.cuts, '');
+
+  // a semi-hollow body: the chambers, routed into the core before its top goes on, and the holes through the top
+  if (g.chamberCuts.length) specs.unshift({ id: 'core', name: 'Chamber template', tag: 'CORE CHAMBERS', side: 'top', outer: body, cuts: g.chamberCuts, holes: [], toolLines: [`Core ${lenLabel(g.hollow.ceiling, u)} thick: rout before the top is glued on`, ...cavityOnly] });
+  const sound = g.cuts.filter((c) => c.kind === 'fhole');
+  if (sound.length) specs.push({ id: 'sound', name: 'Sound hole template', tag: 'TOP, SOUND HOLES', side: 'top', outer: body, cuts: sound, holes: [], toolLines: ['Cut through the top only, before or after it is glued on', 'Corners tighter than your bit: finish them with a file'] });
 
   // a carved top, roughed out in steps: a template for each line, the deepest first (the rim), all on the same dowels
   if (g.carve && !g.carve.why && tool.carveSteps) {

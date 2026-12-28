@@ -99,7 +99,7 @@ export function buildCncVectors(design, g, { units = 'mm' } = {}) {
       const through = d >= T - 1e-6;
       const name = through ? `${SIDE}_${word(c.label)}_THROUGH` : `${SIDE}_${word(c.label)}_${sized(d, units)}_DEEP`;
       const shape = c.open && pocketTop !== null && g.pocketTo ? g.pocketTo(pocketTop) : c.poly;
-      poly(layer(name, c.label, d, [through ? 'goes right through' : '', c.open ? `runs ${both(POCKET_PAST_EDGE)} past the body edge so the bit can leave the pocket` : ''].filter(Boolean).join('; ')), shape);
+      poly(layer(name, c.label, d, [through ? 'goes right through' : '', c.kind === 'fhole' ? 'through the top only, into the chamber under it' : '', c.open ? `runs ${both(POCKET_PAST_EDGE)} past the body edge so the bit can leave the pocket` : ''].filter(Boolean).join('; ')), shape);
     }
     for (const h of g.holes) {
       const dia = `${sized(h.d, units)}_HOLE`;
@@ -116,6 +116,19 @@ export function buildCncVectors(design, g, { units = 'mm' } = {}) {
   // own (x across, y along from the nut line). It carries the tuner holes. It has its own box and does not
   // line up with the body files.
   const files = backWork ? [top, back] : [top];
+  // The core of a semi-hollow body: its chambers, routed into the face the top is then glued to.
+  if (g.chamberCuts && g.chamberCuts.length) {
+    const h = g.hollow, name = `CORE_CHAMBER_${sized(h.depth, units)}_DEEP`, shut = (p) => S(fitArcs(p, 0.01, true));
+    files.push({ side: 'core', name: 'Core of the semi-hollow body, before its top is glued on', layers: [
+      { name: 'BODY_OUTLINE', aci: 1, what: 'Body outline', count: 1, depth: T, note: 'for lining up; cut the outline after the top is glued on' },
+      { name: 'GUIDE_CENTERLINE_AND_SCALE_LINE', aci: 8, what: 'Centerline and scale line', count: 2, depth: null, note: 'for lining up only: do not cut' },
+      { name, aci: 5, what: 'Chamber', count: g.chamberCuts.length, depth: h.depth, note: `measured from the core’s face, with the core planed to ${both(h.ceiling)} thick; leaves ${both(h.floor)} at the back` },
+    ], paths: [
+      { layer: 'BODY_OUTLINE', closed: true, verts: shut(g.outline) },
+      ...[[{ x: 0, y: g.bbox.y0 }, { x: 0, y: g.bbox.y1 }], [{ x: g.bbox.x0, y: 0 }, { x: g.bbox.x1, y: 0 }]].map((l) => ({ layer: 'GUIDE_CENTERLINE_AND_SCALE_LINE', closed: false, verts: S(l.map((q) => ({ ...q, bulge: 0 }))) })),
+      ...g.chamberCuts.map((c) => ({ layer: name, closed: true, verts: shut(c.poly) })),
+    ] });
+  }
   const hd = g.neck && g.neck.head;
   if (hd) {
     const layers = [], paths = [], thick = hd.thick, lead = g.neck.lead;
@@ -199,6 +212,7 @@ export function cncReadme(design, vectors, fileNames) {
     vectors.files.some((f) => f.side === 'back')
       ? '  The back file is mirrored across the centerline: it shows the back as you see it after turning the body over like the page of a book.'
       : '  Nothing in this design is cut from the back, so there is no back file.',
+    ...(vectors.files.some((f) => f.side === 'core') ? ['  The core file is for a semi-hollow body: rout its chambers into the core\'s face first, then glue the top on and', '  cut everything else from the top and back files. It lines up with them.'] : []),
     ...(vectors.files.some((f) => f.side === 'neck') ? ['  The neck file is a separate part: the top face of the neck (the face the fretboard is glued to), x across and', '  y along from the nut line, with the heel toward -y. It carries the truss rod channel, cut from that face before', '  the fretboard goes on. It has its own box and does not line up with the body files. The channel\u2019s sizes are the', '  ones typed into the app: check them against the rod itself before cutting.'] : []),
     ...(vectors.files.some((f) => f.plate) ? ['  Each plate file is a separate part: a pickguard or control plate seen from the front, in the place it has on the', '  body, so it can be laid over the top file. Its screws are not in the body files: drill for them through the plate.'] : []),
     ...(vectors.files.some((f) => f.side === 'headstock') ? ['  The headstock file is a separate part: its front face laid flat at its true shape, x across and y along from', '  the nut line. It has its own box and does not line up with the body files. Tuner holes go right through,', '  square to the face.'] : []),

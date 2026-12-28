@@ -1487,9 +1487,8 @@ await step('tremolos and other bridges bring their routs, and the 3D view stays 
 
 await step('bass pickups, more pots and switches, and starting pickguards are in their menus and work on the guitar', async () => {
   const before = await state(); await openSec('pickups');
-  await addFrom('pickups-list', '[data-add="bassP"]'); await settle(500);
-  assert((await state()).pickups.at(-1).type === 'bassP' && /no bass strings, neck or bridge yet/.test(await page.locator('section[data-sec="pickups"]').innerText()), 'it says what is not there for a bass');
-  await page.click('button[aria-label="Undo"]'); await openSec('controls');
+  assert(!(await page.locator('[data-add="bassP"]').count()), 'a guitar is not offered bass pickups');
+  await openSec('controls');
   await addFrom('ctl-parts', '[data-add="potPushPull"]'); await settle(400); near((await state()).controls.at(-1).depth, 25.4, 0.01, 'a push-pull pot at its depth');
   await page.click('button[aria-label="Undo"]');
   await addFrom('ctl-plates', '[data-guard="s"]'); await settle(700);
@@ -2004,6 +2003,43 @@ await step('dragging a point stays quick with a photo and a pickguard on the dra
   await page.evaluate((s) => localStorage.setItem('bcs.gd.design', s), JSON.stringify(kept)); await settle(800); await page.evaluate((s) => localStorage.setItem('bcs.gd.design', s), JSON.stringify(kept)); await page.reload(); await page.waitForSelector('svg.draw'); await settle(600);
   if (!(await page.locator('.rail').count())) await page.click('[data-k="fit-status"]');
   return `${took[12]} ms a step`;
+});
+
+await step('a new design asks for a guitar or a bass, and a bass is offered bass parts', async () => {
+  const before = await state();
+  await page.locator('.topbar button:has-text("File"), header button:has-text("File")').first().click(); await page.locator('[role="menuitem"]:has-text("New guitar or bass")').click();
+  await page.click('[data-k="new-bass"]'); await page.locator('.newset .seg button:text-is("5")').click(); await page.selectOption('#new-scale', { index: 0 }); await settle(200);
+  await page.screenshot({ path: path.join(out, 'new-bass.png') }); await page.locator('.starters .starter').first().click(); await settle(900);
+  let d = await state(); assert(d.kind === 'bass' && d.strings.count === 5, `${d.kind}, ${d.strings.count} strings`);
+  await openSec('pickups'); await page.locator('[data-grp="pickups-list"] button:has-text("Add")').first().click(); await settle(200);
+  const offered = await page.locator('[data-add]').evaluateAll((l) => l.map((e) => e.dataset.add)); assert(offered.length > 5 && offered.every((k) => /^bass|^mm|^soap/i.test(k) || !['humbucker', 'strat', 'tele'].includes(k)), offered.join()); await page.keyboard.press('Escape');
+  await openSec('neck'); await page.fill('#neck-strings', '6'); await page.press('#neck-strings', 'Enter'); await settle(900); d = await state(); assert(d.strings.count === 6 && d.neck.head.tuners, 'six strings'); await page.screenshot({ path: path.join(out, 'bass.png') });
+  for (let i = 0; i < 20 && JSON.stringify(await state()) !== JSON.stringify(before); i++) { await page.click('button[aria-label="Undo"]'); await settle(120); }
+  assert((await state()).kind === before.kind, 'undo brings the guitar back');
+});
+await step('a carved top: turned on, a line dragged on the drawing keeps its place, and the step templates follow', async () => {
+  const before = await state(); await openSec('body'); await page.locator('[data-grp="cont-carve"] .gh input').click(); await settle(900);
+  let d = await state(); assert(d.body.carve.on && !d.body.edgeBevel.on, 'on'); assert(await page.locator('[data-k="topopick"]').count() >= 4, 'topographic lines on the drawing');
+  const h = await page.locator('[data-k="topopick"]').nth(2).evaluate((p) => { const l = p.getTotalLength(), q = p.getPointAtLength(l * 0.45), m = p.getScreenCTM(); return [q.x * m.a + q.y * m.c + m.e, q.x * m.b + q.y * m.d + m.f]; });
+  await page.mouse.move(...h); await page.mouse.down(); await page.mouse.move(h[0] + 14, h[1] - 4, { steps: 5 }); await page.mouse.up(); await settle(900);
+  d = await state(); assert(d.body.carve.pulls.length === 1, `${d.body.carve.pulls.length} pulled places`); await page.screenshot({ path: path.join(out, 'carve.png') });
+  await page.click('[data-k="carve-3d"]'); await settle(3000); await page.screenshot({ path: path.join(out, 'carve3d.png') }); await page.click('[data-k="carve-3d"]'); await settle(300);
+  await page.click('button:text-is("Templates")'); await page.waitForSelector('text=/Carving template 1/', { timeout: 60000 }); await page.click('button:text-is("Drawing")');
+  for (let i = 0; i < 9 && JSON.stringify(await state()) !== JSON.stringify(before); i++) { await page.click('button[aria-label="Undo"]'); await settle(150); }
+  assert(JSON.stringify(await state()) === JSON.stringify(before), 'undo walks it back');
+});
+await step('a semi-hollow body: chambers, an F-hole that drags, its points, and a loaded shape', async () => {
+  const before = await state(); await openSec('shape'); await page.locator('[data-grp="shape-hollow"] .gh input').click(); await settle(700);
+  assert(await page.locator('[data-chamber]').count() >= 2, 'chambers on the drawing'); await addFrom('shape-fholes', '[data-fhole="f"]'); await settle(700);
+  let d = await state(); assert(d.fholes.length === 1 && d.fholes[0].shape === 'f', 'an F-hole'); const x0 = d.fholes[0].x, y0 = d.fholes[0].y, p = await toScreen(x0, y0);
+  await page.mouse.move(p.x, p.y); await page.mouse.down(); await page.mouse.move(p.x + 6, p.y + 12, { steps: 4 }); await page.mouse.up(); await settle(500);
+  d = await state(); assert(d.fholes[0].x > x0 && d.fholes[0].y < y0, 'it was dragged'); await page.screenshot({ path: path.join(out, 'semi-hollow.png') });
+  await page.click('[data-k="fhole-points"]'); await settle(400); assert(await page.locator('.stage [data-k="node"]').count() > 8, 'its points'); await page.click('[data-k="fhole-points"]');
+  await page.locator('[data-k="fhole-input"]').setInputFiles({ name: 'hole.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="40mm" height="90mm" viewBox="0 0 40 90"><path d="M5 5H25V85H5Z"/></svg>') }); await settle(700);
+  d = await state(); assert(d.fholes.length === 2 && d.fholes[1].shape === 'free' && d.fholes[1].twin, 'a loaded shape comes as a pair'); near(Math.max(...d.fholes[1].outline.nodes.map((n) => n.y)), 40, 0.2, 'at its true size');
+  await page.click('[data-k="chambers-points"]'); await settle(600); d = await state(); assert(d.body.hollow.drawn && d.chambers.length >= 2, 'chambers as points');
+  for (let i = 0; i < 12 && JSON.stringify(await state()) !== JSON.stringify(before); i++) { await page.click('button[aria-label="Undo"]'); await settle(150); }
+  assert(JSON.stringify(await state()) === JSON.stringify(before), 'undo walks it back');
 });
 
 await step('every bubble says what to do: no sources, none empty, none long', async () => {

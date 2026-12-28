@@ -21,6 +21,8 @@ import { BRIDGES } from '../data/bridges.js';
 import { WOODS, BEVEL_SECTION_START } from '../data/parts.js';
 import { KNOB_SHAPES, PICKUP_LOOK, BRIDGE_LOOK } from '../data/hardware3d.js';
 import { CARVE_BASIS } from '../data/carve.js';
+import { HOLLOW_BASIS } from '../data/hollow.js';
+import { fholesFromLines } from '../model/hollow.js';
 import { WASHERS, HEEL_START, NECK_PLATE_START, NECK_PLATE_CLEAR } from '../data/washers.js';
 import { POCKET_SHEET, SCRIBE, ADDON_SHEET, DOWEL, TAB, LETTER, DEEPEST } from '../data/templates.js';
 import { SOURCES, BASIS_LABEL } from '../data/sources.js';
@@ -76,7 +78,7 @@ function faceOf(sel, design) {
   if (sel.kind === 'bevel') return sel.id === 'belly' ? 'back' : 'front';
   if (sel.kind === 'nscrew' || sel.kind === 'neckplate' || sel.kind === 'heel' || sel.kind === 'heelrib' || sel.of === 'heel') return 'back';
   if (sel.kind === 'carve' || sel.of === 'flat') return 'front';
-  return ['pickup', 'plate', 'control', 'pscrew'].includes(sel.of || sel.kind) ? 'front' : null;
+  return ['fhole', 'pickup', 'plate', 'control', 'pscrew'].includes(sel.of || sel.kind) ? 'front' : null;
 }
 
 export default function App({ keep, setMode, onAlone }) {
@@ -335,6 +337,15 @@ export default function App({ keep, setMode, onAlone }) {
   const freshBody = (d, outline) => ({ ...d, outline: seatOnPocket(outline, d.neck), body: { ...d.body, bevelSections: [], heel: null, edgeBevel: { ...d.body.edgeBevel, line: null }, backBevel: { ...d.body.backBevel, line: null } } });
 
   // A pickguard or control plate drawn elsewhere: the biggest closed line is its edge, the rest are holes and openings.
+  const importFhole = async (file, at) => {
+    try {
+      const text = await readText(file), res = /\.dxf$/i.test(file.name) ? parseDXF(text) : parseSVG(text), made = fholesFromLines(joinLines(res.polys), at, newId);
+      if (!made.length) { toast('No closed outline was found in that file. Each hole has to be one closed line.'); return; }
+      change((d) => ({ ...d, fholes: [...d.fholes, ...made] })); setSel({ kind: 'fhole', id: made[0].id });
+      toast(`Added ${made.length === 1 ? 'a sound hole' : `${made.length} sound holes`}.${res.guessed ? ' The file did not say its units; inches were assumed.' : ''} Check the length, and drag it over a chamber.`);
+    } catch (e) { toast('That file could not be read as an outline.'); }
+  };
+
   const importPlate = async (file, at) => {
     try {
       const text = await readText(file), res = /\.dxf$/i.test(file.name) ? parseDXF(text) : parseSVG(text);
@@ -433,7 +444,7 @@ export default function App({ keep, setMode, onAlone }) {
 
       <div className={'main' + (side ? ' withrail' : '')}>
         <Stages stage={stage} setStage={setStage} tab={tab} go={go} onSaveCnc={() => setDialog('model3d')} design={design} g={g} sel={sel} setSel={setSel} change={change} edit={edit} begin={begin} commit={commit} solid={stale ? null : slow.solid}
-          onStarter={() => setDialog('starter')} onAddGhost={addGhost} onPrintSheet={() => setDialog('sheet')} onSheetPhoto={addSheetPhoto} onGuitarPhoto={openScaling} onRescale={rescale} onTraceGhost={traceGhost} onImportFretboard={importFretboard} onImportPlate={importPlate} onLay={startLay} fade={fade} fretboard={fretboard} />
+          onStarter={() => setDialog('starter')} onAddGhost={addGhost} onPrintSheet={() => setDialog('sheet')} onSheetPhoto={addSheetPhoto} onGuitarPhoto={openScaling} onRescale={rescale} onTraceGhost={traceGhost} onImportFretboard={importFretboard} onImportPlate={importPlate} onImportFhole={importFhole} onLay={startLay} fade={fade} fretboard={fretboard} />
         <main className="stage">
           <div className="stagebody">
           {/* (lineView: which drawn guide line of the neck is being reshaped in place of the drawing, if any) */}
@@ -542,6 +553,7 @@ function SourcesDialog({ design, onClose }) {
       <p>{key('published')} The flat neck plate starts at 2 x 2-1/2 in and {fmtWithUnit(NECK_PLATE_START.thickness, u)} thick, which reaches {fmtWithUnit(NECK_PLATE_START.margin, u)} past the centers of its screws. {src('neckPlateSize')}</p>
       <p>{key('assumed')} The plate’s corners are drawn at a {fmtWithUnit(NECK_PLATE_START.corner, u)} radius. Beside it the back roundover starts at {fmtWithUnit(NECK_PLATE_START.round, u)}, tapers over {fmtWithUnit(NECK_PLATE_START.taper, u)}, and keeps {fmtWithUnit(NECK_PLATE_CLEAR, u)} from the plate.</p>
       <p>A carved top: {Object.entries({ drop: 'height of the rise', rim: 'level rim', dip: 'dip inside the rim', flat: 'flat middle', cut: 'slope' }).map(([k, name]) => <React.Fragment key={k}>{key(CARVE_BASIS[k].basis)} {name}: {CARVE_BASIS[k].note}. {CARVE_BASIS[k].src.map(src)} </React.Fragment>)}</p>
+      <p>A semi-hollow body: {Object.entries({ top: 'wood over the chambers', back: 'wood under them', rim: 'rim', block: 'center block', wood: 'wood round the routs', r: 'inside corners', fhole: 'F-hole' }).map(([k, name]) => <React.Fragment key={k}>{key(HOLLOW_BASIS[k].basis)} {name}: {HOLLOW_BASIS[k].note}. {HOLLOW_BASIS[k].src.map(src)} </React.Fragment>)}</p>
       <h4>Hardware in the 3D picture</h4>
       <p>{key('published')} {Object.values(KNOB_SHAPES).map((k) => <React.Fragment key={k.label}>{k.label} knob: {fmtWithUnit(k.d, u)} across, {fmtWithUnit(k.h, u)} tall. {src(k.source)} </React.Fragment>)}</p>
       <p>{key('published')} A humbucker’s outer pole pieces are {fmtWithUnit(PICKUP_LOOK.poleSpread, u)} apart. {src('cedistCover')} Barrel saddles are {fmtWithUnit(BRIDGE_LOOK.barrel, u)} across with 6-32 length screws. {src('plutBarrel')} The tremolo’s arm reaches {fmtWithUnit(BRIDGE_LOOK.armLong, u)}, less its bend. {src('stewmacOffsetTrem')}</p>

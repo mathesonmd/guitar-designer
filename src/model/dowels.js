@@ -11,7 +11,7 @@ import { DOWEL, TAB } from '../data/templates.js';
 export function clearanceAt(p, g, extra = [], grow = 0) {
   if (!pointInPoly(p, g.outline)) return 0;
   let d = distToPoly(p, g.outline, true).d;
-  for (const c of [...g.cuts, ...extra]) {
+  for (const c of [...g.cuts, ...(g.chamberCuts || []), ...extra]) {
     if (c.kind === 'pickupPart' || c.kind === 'bridgePart') continue;
     if (pointInPoly(p, c.poly)) return 0;
     d = Math.min(d, Math.max(0, distToPoly(p, c.poly, true).d - grow));
@@ -49,7 +49,7 @@ function hiddenSpots(design, g, extra) {
   // Measuring every spot against every edge took half a second, on every change. So the places that will do are cut out as
   // shapes first, once a little too large and once a little too small: only a spot between the two is measured.
   const need = r + DOWEL.show, slack = 0.05, less = (polys, d) => (polys.length ? offset(polys, -d, 0.01) : []).flatMap((e) => [e.outer, ...e.holes]);
-  const cuts = [...g.cuts, ...extra].filter((c) => c.kind !== 'pickupPart' && c.kind !== 'bridgePart').map((c) => c.poly), grown = (polys, d) => (polys.length ? offset(union(polys), d, 0.01) : []);
+  const cuts = [...g.cuts, ...(g.chamberCuts || []), ...extra].filter((c) => c.kind !== 'pickupPart' && c.kind !== 'bridgePart').map((c) => c.poly), grown = (polys, d) => (polys.length ? offset(union(polys), d, 0.01) : []);
   const near = (p, by) => {
     const room = less([p.outer], r + 2 + by), body = less([g.outline], Math.max(r + DOWEL.inset, need) + by); if (!room.length || !body.length) return [];
     const off = [...grown(p.open.map((o) => o.poly), r + 2 + by), ...grown(cuts, need + grow + by), ...g.holes.map((h) => circlePoly(h.x, h.y, h.d / 2 + need + by, 0.01))];

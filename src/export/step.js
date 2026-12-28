@@ -8,7 +8,8 @@
 // the same code runs in the browser, where the engine is fetched on demand, and in the Node tests.
 import { expandOutline, segmentsOf } from '../core/path.js';
 import { fitArcs } from '../core/arcfit.js';
-import { signedArea, centroid, bboxOfMany } from '../core/poly.js';
+import { signedArea, centroid, bbox, bboxOfMany } from '../core/poly.js';
+import { difference } from '../core/clip.js';
 import { EdgeIndex } from '../core/edgeindex.js';
 import { bevelPlane, bellyDish, bevelsOf, backBevelsOf, buildLayers } from '../model/solid.js';
 import { edgeRounds } from '../model/design.js';
@@ -312,7 +313,7 @@ export function holesLeftOut(g) {
 // `roundovers: false` leaves the body edges square (for rounding over by hand after the body is cut).
 // `pockets: false` leaves every pocket and hole out (for cutting them from the 2D CNC vectors instead).
 // Throws an Error with a plain-language message when a part of the body cannot be built.
-function buildOnce(rc, oc, design, g, { roundovers = true, pockets = true, smoothBevel = true, fuzz = 0 } = {}) {
+function buildOnce(rc, oc, design, g, { roundovers = true, pockets = true, smoothBevel = true, fuzz = 0, part = null } = {}) {
   const T = design.body.thickness;
   const rounds = edgeRounds(design);
   const rT = roundovers ? rounds.top : 0, rB = roundovers ? rounds.back : 0;
@@ -431,11 +432,14 @@ function buildOnce(rc, oc, design, g, { roundovers = true, pockets = true, smoot
   for (const c of pockets ? g.cuts : []) {
     const d = Math.min(c.depth, T);
     if (!(d > 0)) continue;
+    if (c.kind === 'fhole' && part === 'core') continue;
     const through = d >= T - EPS;
     const shape = drawVerts(rc, fitArcs(c.id === 'pocket' && c.open ? clearOfEdge(c.poly, g.outline) : c.poly, 0.01, true));
     tools.push(through ? prism(shape, -PAST, T + PAST)
-      : c.side === 'back' ? prism(shape, -PAST, d) : prism(shape, T - d, T + PAST));
+      : c.side === 'back' ? prism(shape, -PAST, d) : prism(shape, T - d - (c.kind === 'fhole' && (part === 'top' || g.chamberCuts.some((q) => !difference([c.poly], [q.poly]).length)) ? 1 : 0), T + PAST)); // (a hole through the top runs on into the chamber's air: two cuts that only touch are what the engine gets wrong)
   }
+  // a semi-hollow body's chambers; for the core on its own they run out through its face
+  if (pockets && part !== 'top') for (const c of g.chamberCuts || []) tools.push(prism(drawVerts(rc, fitArcs(c.poly, 0.01, true)), g.hollow.floor, g.hollow.ceiling + (part === 'core' ? 2 : 0)));
 
   for (const h of pockets ? g.holes : []) {
     if (h.side === 'through') tools.push(rc.makeCylinder(h.d / 2, T + 2 * PAST, [h.x, h.y, -PAST], [0, 0, 1]));
@@ -447,6 +451,8 @@ function buildOnce(rc, oc, design, g, { roundovers = true, pockets = true, smoot
   // (The purfling channel is not cut here: along the bevel's crease the engine does not cut it reliably. It is
   // in the 3D picture and the CNC vectors, and the save dialog says it is not in the 3D file.)
   if (tools.length) body = cutAll(rc, oc, body, tools, fuzz);
+  // the core or the top of a semi-hollow body on its own: the other one is cut off at the glue line
+  if (part && g.hollow && g.hollow.why !== 'thin') { const b = bbox(g.outline), m = 20, z = g.hollow.ceiling; body = cutAll(rc, oc, body, [prism(rc.drawRectangle(b.w + 2 * m, b.h + 2 * m).translate(b.x0 + b.w / 2, b.y0 + b.h / 2), part === 'core' ? z : -m, part === 'core' ? T + m : z)], fuzz); }
   // the engine's own check that the result is a sound, closed solid
   const checker = new oc.BRepCheck_Analyzer(body.wrapped, true, false);
   const valid = checker.IsValid();

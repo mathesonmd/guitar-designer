@@ -244,6 +244,9 @@ export const bevelsOf = (g) => [g.bevelEdge, ...(g.bevelParts || [])].filter((e)
 // And along the back edge, their heights measured from the back face (backside.js).
 export const backBevelsOf = (g) => [g.backEdge, ...(g.backParts || [])].filter((e) => e && e.deepest > 0);
 
+// The volume of the core or of the top of a semi-hollow body, below or above its glue line.
+export const partVolume = (solid, part, z) => solid.layers.reduce((v, l) => v + ((l.z0 + l.z1) / 2 < z === (part === 'core') ? l.area * (l.z1 - l.z0) : 0), 0);
+
 export function buildLayers(design, g) {
   const T = design.body.thickness;
   const { top: rT, back: rB } = edgeRounds(design);
@@ -261,6 +264,7 @@ export function buildLayers(design, g) {
     const d = Math.min(c.depth, T);
     removed.push(c.side === 'back' ? { poly: c.poly, z0: 0, z1: d } : { poly: c.poly, z0: T - d, z1: T });
   }
+  for (const c of g.chamberCuts || []) removed.push({ poly: c.poly, z0: g.hollow.floor, z1: g.hollow.ceiling }); // (inside the wood)
   for (const h of g.holes) {
     const poly = circle(h.x, h.y, h.d / 2);
     if (h.side === 'through') removed.push({ poly, z0: 0, z1: T });

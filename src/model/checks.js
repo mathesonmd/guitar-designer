@@ -1,6 +1,8 @@
 // Buildability checks. Everything here is geometry: what the chosen router bit can and cannot cut,
 // how much wood is left between features, and whether parts land on the body.
 // Each finding: { level: 'warn' | 'note' | 'ok', title, detail, at?: {x, y}, ref? }
+import { fholeRoom } from './hollow.js';
+import { bevelPlane, bellyDish } from './solid.js';
 import { partFits, clashes, uncovered, wiring, partType, footprint } from './controls.js';
 import { intersect, offset, opening, closing, difference, regionArea, loops, largestOuter } from '../core/clip.js';
 import { pointInPoly, minDistPolys, distToPoly, bbox, densify } from '../core/poly.js';
@@ -89,7 +91,7 @@ export function runChecks(design, g, solid) {
   /* ---- each cavity vs the cavity bit ---- */
   const nk = design.neck;
   for (const c of g.cuts) {
-    if (c.kind === 'partslot') continue; // a switch's slot is cut with a small bit or a saw, not with the cavity bit
+    if (c.kind === 'partslot' || c.kind === 'fhole') continue; // a switch's slot is cut with a small bit or a saw, not with the cavity bit
     const ac = achievable(c.poly, tool.cavity, 'inside');
     if (ac.invalid) continue;
     if (!ac.region.length) {
@@ -121,6 +123,7 @@ export function runChecks(design, g, solid) {
   const topCuts = g.cuts.filter((c) => c.side === 'top' && c.kind !== 'partslot'), backCuts = g.cuts.filter((c) => c.side === 'back');
   for (const c of g.cuts) {
     if (c.kind === 'pocket' || c.kind === 'pickupPart' || c.kind === 'cover' || c.kind === 'partslot' || c.kind === 'bridgePart') continue;
+    if (c.kind === 'fhole' && c.twin && !pointInPoly(c.poly[0], g.outline)) { out.push({ level: 'warn', ref: c.ref, title: 'The other side’s sound hole runs off the body', detail: 'Move the hole, or turn off its twin.' }); continue; }
     const inside = c.poly.every((p) => pointInPoly(p, g.outline));
     if (!inside) {
       out.push({ level: 'warn', ref: c.ref || c.id, title: `${c.label} runs off the body`, detail: 'Move it inward or reshape the outline.' });
@@ -226,6 +229,27 @@ export function runChecks(design, g, solid) {
 
   /* ---- contours on the back, and the neck screws' washers ---- */
   const hollows = [design.contours.belly.on, g.backEdge, g.backParts.length].some(Boolean);
+  if (g.hollow) {
+    const h = g.hollow, rooms = g.chamberCuts;
+    if (h.why === 'thin') out.push({ level: 'warn', ref: 'hollow', title: 'The body is too thin to be hollow', detail: `${g.carve && !g.carve.why ? 'The carve, the' : 'The'} wood over the chambers and the wood under them leave no room between. Make the body thicker, or the top or back thinner.` });
+    else if (h.why === 'none') out.push({ level: 'warn', ref: 'hollow', title: 'There is no room for a chamber', detail: 'Make the center block or the rim narrower, or leave less wood round the routs.' });
+    if (rooms.length && design.body.hollow.drawn) for (const c of rooms) {
+      const e = minDistPolys(c.poly, g.outline), out0 = regionArea(difference([c.poly], [g.outline])) > 0.5;
+      if (out0) out.push({ level: 'warn', ref: 'hollow', at: e.a, title: `${c.label} runs out of the body`, detail: 'Drag its points in from the edge.' });
+      else if (e.d < minWall) out.push({ level: 'warn', ref: 'hollow', at: e.a, title: `Only ${L(e.d)} of rim beside ${low(c.label)}`, detail: `Your minimum wall is set to ${L(minWall)}.` });
+      for (const q of g.cuts) if (!['partslot', 'fhole', 'cavity', 'channel', 'cover'].includes(q.kind) && regionArea(intersect(q.poly, c.poly)) > 1 && q.depth > (q.side === 'back' ? h.floor : h.topDepth) - 1) out.push({ level: q.kind === 'pocket' ? 'warn' : 'note', ref: q.ref || q.id, title: `The ${low(q.label)} opens into ${low(c.label)}`, detail: q.kind === 'pocket' ? 'The neck needs solid wood all round it. Move the chamber’s edge away.' : 'That is a way through for its wires. Leave wood there if you want it closed.' });
+    }
+    if (rooms.length) {
+      const bad = g.holes.find((q) => ['neckscrew', 'mount', 'stud'].includes(q.kind) && rooms.some((c) => pointInPoly(q, c.poly))); if (bad) out.push({ level: 'warn', ref: bad.kind === 'neckscrew' ? 'pocket' : 'bridge', at: bad, title: `A ${low(bad.label)} hole is over a chamber`, detail: `There is only ${L(h.topDepth)} of wood there to hold it. Move the chamber’s edge away.` });
+      let least = Infinity, at = null; const T0 = T - h.ceiling, seen = [g.bevelEdge, ...g.bevelParts].filter((e) => e && e.deepest > 0), arm = bevelPlane(design.contours.arm, g.outline, g.centroid, T - 3), dish = bellyDish(design.contours.belly, T - 3); let rear = Infinity, rearAt = null;
+      for (const c of rooms) for (const p of densify(c.poly, 6)) { if (!pointInPoly(p, g.outline)) continue; const up = T0 - Math.max(g.topAt(p.x, p.y), arm ? arm.depth(p.x, p.y) : 0, ...seen.map((e) => bevelDepthAt(e, T, p))), dn = h.floor - Math.max(g.backAt(p.x, p.y), dish ? dish.depth(p.x, p.y) : 0); if (up < least) { least = up; at = p; } if (dn < rear) { rear = dn; rearAt = p; } }
+      for (const [v, q, face] of [[least, at, 'top'], [rear, rearAt, 'back']]) if (v < 2) out.push({ level: 'warn', ref: 'hollow', at: q, title: v <= 0 ? `A contour on the ${face} breaks into a chamber` : `Only ${L(v)} of wood between a chamber and the contour on the ${face}`, detail: 'Move the chamber’s edge away from there, or make the contour shallower.' });
+    }
+    for (const c of g.cuts.filter((q) => q.kind === 'fhole')) {
+      const room = fholeRoom(c.poly, rooms.map((q) => q)); if (room < 0) out.push({ level: 'warn', ref: c.ref, at: c.poly[0], title: `${c.label}${c.twin ? ' on the other side' : ''} is not all over a chamber`, detail: 'Move it, make it shorter, or make the chamber larger there. Where there is no chamber it ends as a pocket in the wood.' });
+      else if (room < 2) out.push({ level: 'note', ref: c.ref, at: c.poly[0], title: `${c.label}${c.twin ? ' on the other side' : ''} comes within ${L(room)} of the chamber’s wall`, detail: 'The wall will show through it.' });
+    }
+  } else if (design.fholes.length) out.push({ level: 'note', ref: 'hollow', title: 'The sound holes are waiting for a chamber', detail: 'They are cut only while the body is semi-hollow.' });
   if (g.carve && g.carve.why) out.push({ level: 'warn', ref: 'carve', title: g.carve.why === 'flat' ? 'The carved top’s flat middle comes too close to the edge' : 'The carved top’s level rim fills the body', detail: 'The top is left flat until this is mended on the Contours stage.' });
   if (g.carve && !g.carve.why) {
     const most = (poly) => { let d = 0, at = null; for (const p of densify(poly, 4)) { if (!pointInPoly(p, g.outline)) continue; const v = g.topAt(p.x, p.y); if (v > d) { d = v; at = p; } } return { d, at }; };

@@ -12,6 +12,7 @@ import { asBack, backSurface } from './backside.js';
 import { buildHeel } from './heel.js';
 import { heelPart } from './heelfield.js';
 import { buildCarve } from './carve.js';
+import { buildHollow, fholeCuts } from './hollow.js';
 import { buildNeck } from './neck.js';
 import { buildTruss, buildNut } from './truss.js';
 import { buildFretboard } from './fretboard.js';
@@ -206,6 +207,10 @@ export function derive(design, { tol = 0.02 } = {}) {
     cavities[i] = { id: v.id, poly, cover: null, depth: v.depth, parts: ['follow', 'under'].includes(c.shape) ? followed(design, c) : [], drawn: cropped ? v.poly : null, lost, tight: !poly && (c.shape !== 'follow' || !!v.poly) };
     if (poly) cuts.push({ id: c.id, kind: 'cavity', label: c.name, side: c.side, poly, depth: v.depth, ref: c.id });
   });
+  // a semi-hollow body: its chambers keep clear of all that is cut above, and its F-holes open into them
+  out.hollow = buildHollow(design, out, tol);
+  out.chamberCuts = out.hollow && out.hollow.why !== 'thin' ? out.hollow.chambers.map((c) => ({ id: c.id, kind: 'chamber', label: c.name, side: 'inside', poly: c.poly, depth: out.hollow.depth, ref: 'hollow' })) : [];
+  cuts.push(...fholeCuts(design, out.hollow));
   out.parts = design.controls.map((c) => ({ id: c.id, part: c, foot: footprint(c, 0, tol), ...openings(c, tol) }));
   out.neck = buildNeck(design, out);
   out.truss = buildTruss(design, out);

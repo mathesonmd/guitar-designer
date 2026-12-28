@@ -1,3 +1,4 @@
+import HollowPanel from './HollowPanel.jsx';
 import { drawnLine } from '../model/bevelline.js';
 import { bbox, distToPoly, pointInPoly } from '../core/poly.js';
 import { BINDING_MATERIALS } from '../data/binding.js';
@@ -39,7 +40,7 @@ import { bevelPlane, bellyDish } from '../model/solid.js';
 
 const DEG = 180 / Math.PI;
 
-export default function Panels({ step, tab, go, onSaveCnc, design, g, sel, setSel, change, edit, begin, commit, onStarter, onAddGhost, onPrintSheet, onSheetPhoto, onGuitarPhoto, onRescale, onTraceGhost, onImportFretboard, onImportPlate, onLay, solid, fretboard, fade }) {
+export default function Panels({ step, tab, go, onSaveCnc, design, g, sel, setSel, change, edit, begin, commit, onStarter, onAddGhost, onPrintSheet, onSheetPhoto, onGuitarPhoto, onRescale, onTraceGhost, onImportFretboard, onImportPlate, onImportFhole, onLay, solid, fretboard, fade }) {
   const u = design.units;
   const fileRef = useRef(null), sheetRef = useRef(null), guitarRef = useRef(null), fbRef = useRef(null);
   // change(fn) records one undo step
@@ -204,6 +205,7 @@ export default function Panels({ step, tab, go, onSaveCnc, design, g, sel, setSe
         {design.body.wood === 'custom' && <Row label="Density"><Num value={design.body.customDensity} min={100} max={1300} step={10} suffix="kg/m³" onChange={(v) => set('body', { customDensity: v })} /></Row>}
           {weight}
         </Group>
+        <HollowPanel design={design} g={g} sel={sel} setSel={setSel} change={change} onImport={onImportFhole} />
         <Group id="shape-ref" title="Photos and outlines" hint={design.ghosts.length || ''} open={design.ghosts.length > 0 || undefined}
           action={<><input ref={fileRef} type="file" accept=".svg,.dxf,.png,.jpg,.jpeg,.webp,image/*" hidden onChange={(e) => { if (e.target.files[0]) onAddGhost(e.target.files[0]); e.target.value = ''; }} /><input ref={sheetRef} data-k="sheet-photo" type="file" accept="image/*" hidden onChange={(e) => { if (e.target.files[0]) onSheetPhoto(e.target.files[0]); e.target.value = ''; }} /><input ref={guitarRef} data-k="guitar-photo" type="file" accept="image/*" hidden onChange={(e) => { if (e.target.files[0]) onGuitarPhoto(e.target.files[0]); e.target.value = ''; }} /><AddMenu>
           <button role="menuitem" data-k="add-guitar-photo" onClick={() => guitarRef.current.click()}>Photo of a guitar…<small>True size from its nut, 12th fret and bridge</small></button>

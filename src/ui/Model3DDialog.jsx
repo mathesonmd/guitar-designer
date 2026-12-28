@@ -10,7 +10,7 @@ import { loadCadEngine } from './cadEngine.js';
 import { saveFile, slug, inViewer } from './files.js';
 import { fmtWithUnit } from '../core/units.js';
 import { edgeRounds } from '../model/design.js';
-import { bevelPlane, bellyDish, buildLayers } from '../model/solid.js';
+import { bevelPlane, bellyDish, buildLayers, partVolume } from '../model/solid.js';
 import { Dialog, Check, Seg } from './widgets.jsx';
 
 const mm = (v) => `${+v.toFixed(2)} mm`;
@@ -59,6 +59,7 @@ export default function Model3DDialog({ design, onClose, toast }) {
     setNeckBusy('');
   };
 
+  const [part, setPart] = useState('whole'), split = g.hollow && g.chamberCuts.length > 0, piece = split && withPockets && part !== 'whole' ? part : null;
   const save = async () => {
     setResult(null);
     const paint = () => new Promise((r) => setTimeout(r, 60));
@@ -72,15 +73,15 @@ export default function Model3DDialog({ design, onClose, toast }) {
       // the sliced solid of the very same body (same choices, no purfling channel) says what volume to expect
       const same = { ...design, body: { ...design.body, roundTopOn: roll && design.body.roundTopOn !== false, roundBackOn: roll && design.body.roundBackOn !== false } };
       // (holes with no depth entered are drilled a nominal depth in the 3D picture only, so they are left out here too)
-      const expectVolume = buildLayers(same, { ...g, purfling: null, cuts: withPockets ? g.cuts : [], holes: withPockets ? g.holes.filter((h) => h.side === 'through' || h.depth > 0) : [] }).volume;
-      try { built = buildBodySolid(cad.rc, cad.oc, design, g, { roundovers: roll, pockets: withPockets, expectVolume }); } catch (e) {
+      const sliced = buildLayers(same, { ...g, purfling: null, cuts: withPockets ? g.cuts : [], holes: withPockets ? g.holes.filter((h) => h.side === 'through' || h.depth > 0) : [], chamberCuts: withPockets ? g.chamberCuts : [] }), expectVolume = piece ? partVolume(sliced, piece, g.hollow.ceiling) : sliced.volume;
+      try { built = buildBodySolid(cad.rc, cad.oc, design, g, { roundovers: roll, pockets: withPockets, expectVolume, part: piece }); } catch (e) {
         throw new Error(e instanceof Error && e.message ? e.message : 'The 3D model could not be built from this design.');
       }
       const blob = kind === 'stl'
         ? new Blob([toSTL(built.shape, { units: fileUnits }).data], { type: 'model/stl' })
-        : new Blob([await toSTEP(cad.rc, built.shape, `${design.name} body`)], { type: 'model/step' });
+        : new Blob([await toSTEP(cad.rc, built.shape, `${design.name} ${piece || 'body'}`)], { type: 'model/step' });
       try { built.shape.delete(); } catch (e) { /* already released */ }
-      const res = await saveFile(`${slug(design.name)}-body.${kind}`, blob);
+      const res = await saveFile(`${slug(design.name)}-${piece || 'body'}.${kind}`, blob);
       if (res.ok && built.held < 0.99) res.message += ' At the tightest curves of the outline the edge roundover is smaller in this file than the size you set, because the full size would not fit round them. Finish those spots by hand.';
       if (res.ok && built.squareEdges) res.message += ' The straight edge of the body at the neck pocket was left square, not rounded over, because the 3D engine cannot be trusted to roll a roundover along a straight edge between two sharp corners. Round that edge over by hand.';
       if (res.ok && built.bevelStrips) res.message += ' The rolled edge bevel was built from 8 flat strips, within a few hundredths of a millimeter of the curve, because the engine could not cut the smooth version on this body.';
@@ -147,7 +148,7 @@ export default function Model3DDialog({ design, onClose, toast }) {
         <li>In it: the body outline, {pcCount('Cut from the top')} {pcCount('Cut from the top') === 1 ? 'pocket' : 'pockets'} cut from the top{pureCut.backWork ? `, ${pcCount('Cut from the back')} cut from the back (with a setup that turns the body over like the page of a book)` : ''}, and {pcCount('Right through the body')} {pcCount('Right through the body') === 1 ? 'hole' : 'holes'} right through.</li>
         {pcCount('Holes with no depth entered: guides only') > 0 && <li>{pcCount('Holes with no depth entered: guides only')} holes have no depth entered, so they go in as guides that cut nothing.</li>}
         <li>Not in it: any bit, feed, speed or toolpath. You choose those in PureCut.</li>
-        <li>Not in it: the arm bevel, belly cut, roundovers, edge bevel and carved top (they are 3D shapes: use the 3D model below), and the neck and headstock.</li>
+        <li>Not in it: the arm bevel, belly cut, roundovers, edge bevel and carved top (they are 3D shapes: use the 3D model below), and the neck and headstock.{split ? ' The chambers of the semi-hollow body are not in it either.' : ''}</li>
         <li>The stock is set to the exact size of the body, {size(g.bbox.w)} by {size(g.bbox.h)} by {size(T)}, because the size of your blank is not known here. Change it to your real blank in PureCut.</li>
       </ul>
       <p className="note" style={{ color: 'var(--check)' }}>Checked so far: files like this one, in millimeters and in inches, opened in PureCut CNC (the version of 20 December 2026) with every shape, depth and the back setup in place. No toolpath or G-code has been made from one, and nothing has been cut. PureCut has not reached version 1.0 and its file format is still changing, so a later version may not open this file; the DXF vectors above are the fallback.</p>
@@ -173,6 +174,10 @@ export default function Model3DDialog({ design, onClose, toast }) {
         <p className="note">Untick this to leave them out of the model and cut them from the 2D vectors above. The model then carries only the outline and the contours.</p>
       </div>
 
+      {split && withPockets && <div style={{ margin: '10px 0 4px' }}>
+        <Seg label="Which part of the semi-hollow body" value={part} onChange={setPart} options={[{ value: 'whole', label: 'Whole body' }, { value: 'core', label: 'Core' }, { value: 'top', label: 'Top' }]} />
+        <p className="note">{part === 'whole' ? 'The finished body in one piece, with its chambers closed in. To cut it, save the core and the top one after the other.' : part === 'core' ? `Everything below the glue line, ${both(g.hollow.ceiling)} up from the back, with the chambers open.` : `Everything above the glue line: ${both(g.hollow.topDepth)} thick at the most. It sits at its height on the core.`}</p>
+      </div>}
       {hasRound && (
         <div style={{ margin: '14px 0 4px' }}>
           <Check checked={roll} onChange={setRoll}>Roll the edge roundovers into the model</Check>
@@ -199,6 +204,7 @@ export default function Model3DDialog({ design, onClose, toast }) {
         {arm && <li>The arm bevel, {arm.roll >= 0.99 ? 'rolled so it leaves the top with no crease' : arm.crown > 0 ? 'as a curved cut' : 'as a flat cut'}{arm.blend > 0 ? ', with its crease rounded' : ''}{arm.bounded ? (arm.fade > 0 ? ', running out to nothing at each end of its line' : ', stopping square at each end of its line') : ', straight along its line right across the body'}.</li>}
         {belly && <li>The belly cut, as a shallow cone{belly.blend > 0 ? ' with a rounded rim' : ' with a sharp rim'}.</li>}
         {withPockets && <li>{pockets.length} {pockets.length === 1 ? 'pocket' : 'pockets'} with upright walls, flat floors and true rounded corners: {pockets.map((c) => c.label).join(', ')}.</li>}
+        {withPockets && split && <li>{g.chamberCuts.length} {g.chamberCuts.length === 1 ? 'chamber' : 'chambers'} inside the wood, {both(g.hollow.depth)} deep.</li>}
         {withPockets && <li>{through.length} round {through.length === 1 ? 'hole' : 'holes'} that go right through the body.</li>}
       </ul>
 

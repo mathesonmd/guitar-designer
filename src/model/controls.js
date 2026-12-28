@@ -292,22 +292,24 @@ export const makeChannel = (id, a, b, side = 'top') => ({ id, name: 'Wiring chan
 // no rout there at all }.
 export function partFits(design, g) {
   const T = design.body.thickness, plates = new Map(g.plates.map((p) => [p.id, p]));
+  // (a chamber serves a part in the wood as a back cavity would: as far up as its ceiling, less the wood under its floor)
+  const rooms = new Map(g.chamberCuts.map((q) => [q, { ...q, side: 'back', depth: g.hollow.ceiling, below: g.hollow.floor, from: q }]));
   return design.controls.map((c) => {
     const fp = footprint(c), area = regionArea(toRegion([fp])), plate = c.mount && plates.get(c.mount), side = plate ? 'top' : 'back';
-    const here = g.cuts.filter((q) => q.side === side && q.kind !== 'pocket' && q.kind !== 'cover' && q.kind !== 'partslot' && q.ref !== 'bridge');
+    const here = [...g.cuts, ...(plate ? [] : g.chamberCuts.map((q) => rooms.get(q)))].filter((q) => q.side === side && q.kind !== 'fhole' && q.kind !== 'pocket' && q.kind !== 'cover' && q.kind !== 'partslot' && q.ref !== 'bridge');
     const at = here.filter((q) => pointInPoly(c, q.poly) || regionArea(intersect(fp, q.poly)) > area * 0.25);
     const out = { id: c.id, part: c, host: plate ? 'plate' : 'body', plate: plate || null, panel: plate ? plate.thickness : null, open: !at.length, gap: null, under: null, offPlate: false };
     if (plate) { const o = openings(c); out.offPlate = !(o.hole ? pointInPoly(c, plate.outer) && distToPoly(c, plate.outer).d > o.hole.d / 2 : o.slot.every((q) => pointInPoly(q, plate.outer))); }
     if (!at.length) return out;
     const home = at.reduce((a, b) => (b.depth > a.depth ? b : a)), cav = design.cavities.find((q) => q.id === home.ref);
-    out.cut = home; out.floor = home.depth;
+    out.cut = home.from || home; out.floor = home.depth;
     if (!plate) out.panel = T - home.depth - g.topAt(c.x, c.y); // (thinner under a carved top)
     const cover = !plate && cav && cav.cover && cav.ledge > 0 ? cav.coverDepth : 0;
     // beside it: against every rout deep enough for it, joined
     const enough = here.filter((q) => q.depth >= Math.min(c.depth, home.depth) - 1e-6 && (plate || Math.abs(q.depth - home.depth) < 1e-6)), open = union(enough.map((q) => q.poly)), left = difference(fp, open);
     const walls = open.flatMap((e) => [e.outer, ...e.holes]), near = walls.length ? Math.min(...walls.map((w) => minDistPolys(fp, w).d)) : 0;
     if (regionArea(left) > 0.02) { let deep = 0; for (const e of left) for (const q of e.outer) if (!open.some((r) => pointInPoly(q, r.outer))) deep = Math.max(deep, Math.min(...walls.map((w) => distToPoly(q, w).d))); out.gap = -deep; } else out.gap = near;
-    out.under = home.depth - cover - c.depth;
+    out.under = home.depth - cover - (home.below || 0) - c.depth;
     return out;
   });
 }
@@ -326,18 +328,19 @@ export function clashes(design) {
 // faces join where they overlap and meet in the middle; a drilled hole joins whatever rout its ends come out in, if the
 // rout is deep enough there. Returns { groups: [{ cuts, pickups, parts }], loose: [{ kind, id, label }], main }.
 export function wiring(design, g, fits = partFits(design, g)) {
-  const T = design.body.thickness, cuts = g.cuts.filter((c) => !['pocket', 'cover', 'partslot'].includes(c.kind) && c.ref !== 'bridge'), n = cuts.length, up = cuts.map((_, i) => i);
+  const T = design.body.thickness, cuts = [...g.cuts.filter((c) => !['pocket', 'cover', 'partslot', 'fhole'].includes(c.kind) && c.ref !== 'bridge'), ...g.chamberCuts], n = cuts.length, up = cuts.map((_, i) => i);
   const root = (i) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; }, join = (i, j) => { up[root(i)] = root(j); };
   const boxes = cuts.map((c) => bbox(c.poly));
   for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
     const a = cuts[i], b = cuts[j], p = boxes[i], q = boxes[j];
     if (a.ref && a.ref === b.ref) { join(i, j); continue; }
     if (p.x0 > q.x1 || q.x0 > p.x1 || p.y0 > q.y1 || q.y0 > p.y1) continue;
-    if (a.side !== b.side && a.depth + b.depth < T - 1e-6) continue;
+    const inside = a.side === 'inside' ? b : b.side === 'inside' ? a : null; if (inside && inside.side !== 'inside' && inside.depth < (inside.side === 'back' ? g.hollow.floor : g.hollow.topDepth) - 1e-6) continue;
+    if (!inside && a.side !== b.side && a.depth + b.depth < T - 1e-6) continue;
     if (regionArea(intersect(a.poly, b.poly)) > 1) join(i, j);
   }
   for (const ch of g.channels.filter((q) => q.side === 'drilled')) {
-    const touch = cuts.map((c, i) => i).filter((i) => { const c = cuts[i], inDepth = c.side === 'top' ? c.depth >= ch.depth : c.depth >= T - ch.depth; return inDepth && regionArea(intersect(c.poly, ch.poly)) > 1; });
+    const touch = cuts.map((c, i) => i).filter((i) => { const c = cuts[i], inDepth = c.side === 'inside' ? T - ch.depth > g.hollow.floor && T - ch.depth < g.hollow.ceiling : c.side === 'top' ? c.depth >= ch.depth : c.depth >= T - ch.depth; return inDepth && regionArea(intersect(c.poly, ch.poly)) > 1; });
     touch.slice(1).forEach((i) => join(touch[0], i));
   }
   const groups = new Map(), of = (i) => { const r = root(i); if (!groups.has(r)) groups.set(r, { cuts: [], pickups: [], parts: [] }); return groups.get(r); };

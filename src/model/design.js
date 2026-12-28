@@ -10,6 +10,7 @@ import { PART_TYPES, TYPE_FOR_KIND, UNDER_START } from '../data/controls.js';
 import { neckStandard } from '../data/necks.js';
 import { cleanSections } from './bevelsections.js';
 import { cleanCarve } from './carve.js';
+import { cleanHollow, cleanChambers, cleanFholes } from './hollow.js';
 import { cleanHeel, heelFromBefore } from './heel.js';
 import { WASHERS, WASHERS_START, NECK_PLATE_START } from '../data/washers.js';
 import { LOOKS_START, cleanLooks } from '../data/colors.js';
@@ -279,7 +280,7 @@ export function defaultDesign() {
     name: 'Untitled guitar',
     units: 'in',
     outline: seatOnPocket(JSON.parse(JSON.stringify(STARTERS.doublecut.outline)), applyNeckPreset({}, 'fender22')),
-    body: { thickness, roundTop: IN / 8, roundTopOn: true, roundBack: IN / 8, roundBackOn: true, binding: { on: false, ...BINDING_START }, edgeBevel: { on: false, ...EDGE_BEVEL_START, roll: 0, purfling: false, purflingWidth: PURFLING_START.width, purflingDepth: PURFLING_START.depth }, backBevel: { on: false, ...EDGE_BEVEL_START, roll: 0, line: null }, bevelSections: [], wood: 'alder', customDensity: 500, heel: null, carve: cleanCarve(null, thickness) },
+    body: { thickness, roundTop: IN / 8, roundTopOn: true, roundBack: IN / 8, roundBackOn: true, binding: { on: false, ...BINDING_START }, edgeBevel: { on: false, ...EDGE_BEVEL_START, roll: 0, purfling: false, purflingWidth: PURFLING_START.width, purflingDepth: PURFLING_START.depth }, backBevel: { on: false, ...EDGE_BEVEL_START, roll: 0, line: null }, bevelSections: [], wood: 'alder', customDensity: 500, heel: null, hollow: cleanHollow(null, thickness), carve: cleanCarve(null, thickness) },
     neck: { ...applyNeckPreset({}, 'fender22'), back: makeNeckBack('standardThin'), head: makeHeadstock(), washers: JSON.parse(JSON.stringify(WASHERS_START)), plate: { ...NECK_PLATE_START }, truss: { ...TRUSS_START }, nut: { ...NUT_START } },
     strings: { count: 6, nutSpread: 1.375 * IN, spacing: null }, // spacing: at the bridge, for a bridge that takes any (null: the usual)
     compensation: { treble: 0.03 * IN, bass: 0.09 * IN },
@@ -291,6 +292,7 @@ export function defaultDesign() {
     controls: [makeControl('switch', 108, 3), makeControl('pot', 97, -32), makeControl('pot', 86, -66)],
     cavities: [{ ...makeCavity(98, -28, thickness), angle: -0.3 }],
     plates: [], channels: [],
+    chambers: [], fholes: [], // a semi-hollow body's chambers, once drawn by hand, and the holes through its top (model/hollow.js)
     contours: {
       // arm bevel: the line through (x1, y1) and (x2, y2) on the top, running right across the body. It
       // starts fully rolled (roll 1), the shape a flat sander leaves: straight along the line, curved across it.
@@ -339,6 +341,8 @@ export function normalizeDesign(raw) {
   out.body.heel = cleanHeel((raw.body || {}).heel); // see heel.js
   delete out.body.heelEnd;
   out.body.carve = cleanCarve((raw.body || {}).carve, out.body.thickness); // see carve.js
+  out.body.hollow = cleanHollow((raw.body || {}).hollow, out.body.thickness); // see hollow.js
+  out.chambers = cleanChambers(raw.chambers); out.fholes = cleanFholes(raw.fholes);
   if (out.body.carve.on) out.body.edgeBevel.on = false; // (a carved top takes the place of the bevel round the top edge, and of the arm bevel below)
   out.neck = { ...d.neck, ...(raw.neck || {}) };
   out.neck.back = { ...d.neck.back, ...((raw.neck || {}).back || {}) };

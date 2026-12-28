@@ -134,6 +134,8 @@ export default function View3D({ design, g, solid, back: fromBack = false, looks
       const strip = new THREE.Mesh(new THREE.ExtrudeGeometry(rings, { depth: g.binding.depth, bevelEnabled: false, curveSegments: 1 }), new THREE.MeshStandardMaterial({ color: bindingColor(design.body.binding.material), roughness: 0.45 }));
       strip.position.z = solid.T - edgeDrop(design) - g.binding.depth + 0.02; st.body.add(strip);
     }
+    // inside a semi-hollow body it is dark: what shows through its F-holes
+    for (const c of g.cuts) if (c.kind === 'fhole' && g.hollow) { const dark = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape(c.poly.map((q) => new THREE.Vector2(q.x, q.y))), 1), new THREE.MeshBasicMaterial({ color: 0x17110c })); dark.position.z = g.hollow.ceiling + 0.3; st.body.add(dark); }
     st.home = [0, (g.bbox.y0 + g.bbox.y1) / 2 + (parts ? 90 : 0), solid.T / 2]; st.nut = [0, (g.neck ? g.neck.headY : g.nutY) + 25, solid.T]; st.joint = [0, g.neckScrews.reduce((v, q) => v + q.y, 0) / 4 + 10, 0];
     if (!st.placed) { st.target.set(...st.home); st.placed = true; } // after that only the person moves it: a change to the design never does
     paint(st, looksNow.current, WOOD_COLOR[design.body.wood] || WOOD_COLOR.alder); st.render();

@@ -63,7 +63,7 @@ export default function Canvas2D({ design, settled, g, sel, setSel, edit, begin,
   // true shape, starting at the nut line, so on the drawing its points sit `lift` above where they are stored.
   const headOn = !!(design.neck.head && design.neck.head.on);
   // A drawn pickguard or rout is reshaped the same way; its points are stored around its own position.
-  const listKey = sel && { plate: 'plates', cavity: 'cavities' }[sel.of], item = listKey ? design[listKey].find((q) => q.id === sel.id && q.shape === 'free' && q.outline) : null;
+  const listKey = sel && { plate: 'plates', cavity: 'cavities', chamber: 'chambers', fhole: 'fholes' }[sel.of], item = listKey ? design[listKey].find((q) => q.id === sel.id && q.shape === 'free' && q.outline) : null;
   // The bevel's inner line is reshaped the same way too. Until it is first changed it is the line its widths give.
   // (the one around the back edge is the same thing, marked by the id 'back')
   const onBack = !!(sel && sel.of === 'bevel' && sel.id === 'back'), bk = bevelKeys(onBack), bevelMade = g[bk.made], bevelSel = !!(sel && sel.of === 'bevel' && bevelMade), eb = design.body[bk.store];
@@ -223,6 +223,7 @@ export default function Canvas2D({ design, settled, g, sel, setSel, edit, begin,
     else if (k === 'pickup') { const p = design.pickups.find((q) => q.id === id); setSel({ kind: 'pickup', id }); drag.current = { kind: 'pickup', id, w0: w, p0: { ...p } }; }
     else if (k === 'control') { const c = design.controls.find((q) => q.id === id); setSel({ kind: 'control', id }); drag.current = { kind: 'control', id, w0: w, p0: { ...c } }; }
     else if (k === 'tuner') { const t = g.neck.head.tuners[i]; setSel({ kind: 'tuner', i }); drag.current = { kind: 'tuner', t, w0: w, tn: design.neck.head.tuners }; }
+    else if (k === 'fhole' || k === 'chamber') { const list = k === 'fhole' ? 'fholes' : 'chambers', c = design[list].find((q) => q.id === id); if (!c) return; if (!(item && ofId === id)) setSel({ kind: k, id }); drag.current = { kind: 'inside', list, id, w0: w, p0: { x: c.x, y: c.y }, turned: !!e.target.dataset.twin }; }
     else if (k === 'cavity') { const c = design.cavities.find((q) => q.id === id); if (!(item && ofId === id)) setSel({ kind: 'cavity', id }); drag.current = { kind: 'cavity', id, w, p0: { ...c } }; }
     else if (k === 'plate') { const p = design.plates.find((q) => q.id === id); if (!(item && ofId === id)) setSel({ kind: 'plate', id }); drag.current = { kind: 'plate', id, w0: w, p0: { x: p.x, y: p.y } }; }
     else if (k === 'pscrew') { setSel({ kind: 'pscrew', id, i }); const h = screwsOf(g.plates.find((q) => q.id === id))[i]; drag.current = { kind: 'pscrew', id, i, w0: w, p0: { x: h.x, y: h.y } }; }
@@ -358,6 +359,9 @@ export default function Canvas2D({ design, settled, g, sel, setSel, edit, begin,
       if (t.n === 1) patch.first = r(Math.max(10, Math.min(300, v))); else patch.pitch = r(Math.max(12, Math.min(80, (v - d.tn.first) / (t.n - 1))));
       if (!t.aligned) { const count = String(d.tn.layout) === '6' ? 6 : 3; if (t.n === 1) patch.inFirst = r(Math.min(90, x)); if (t.n === count) patch.inLast = r(Math.min(90, x)); }
       edit((ds) => ({ ...ds, neck: { ...ds.neck, head: changeTuners(ds.neck.head, patch, g.strings, ds.neck.nutWidth) } }), T);
+    } else if (d.kind === 'inside') { // a chamber or a sound hole (its twin, across the centerline, moves the other way)
+      const r = (v) => Math.round(v * 100) / 100, x = r(d.p0.x + (w.x - d.w0.x) * (d.turned ? -1 : 1)), y = r(d.p0.y + w.y - d.w0.y);
+      edit((ds) => ({ ...ds, [d.list]: ds[d.list].map((q) => (q.id === d.id ? { ...q, x, y } : q)) }), T);
     } else if (d.kind === 'cavity') {
       const mx = w.x - d.w.x, my = w.y - d.w.y; d.w = w;
       edit((ds) => moveCavity(ds, d.id, mx, my), T);
@@ -463,7 +467,7 @@ export default function Canvas2D({ design, settled, g, sel, setSel, edit, begin,
     else if (sel.kind === 'cavity' && !del) next = moveCavity(design, sel.id, dir[0] * step, dir[1] * step);
     else if (sel.kind === 'channel' && !del) next = { ...design, channels: design.channels.map((c) => (c.id === sel.id ? { ...c, pts: c.pts.map((q) => ({ x: q.x + dir[0] * step, y: q.y + dir[1] * step })) } : c)) };
     else {
-      const key = { pickup: 'pickups', control: 'controls', cavity: 'cavities', channel: 'channels', curve: 'curves' }[sel.kind];
+      const key = { pickup: 'pickups', control: 'controls', cavity: 'cavities', channel: 'channels', curve: 'curves', fhole: 'fholes', chamber: 'chambers' }[sel.kind];
       if (!key) return;
       if (del && key === 'curves') { next = removeCurve(design, sel.id); nextSel = null; }
       else if (del) { next = { ...design, [key]: design[key].filter((q) => q.id !== sel.id) }; nextSel = null; }
@@ -523,7 +527,7 @@ export default function Canvas2D({ design, settled, g, sel, setSel, edit, begin,
   const tuners = g.neck && g.neck.head ? g.neck.head.tuners : [];
   const fits = useMemo(() => new Map(partFits(design, g).map((f) => [f.id, f])), [design, g]);
   const badFit = (id) => { const f = fits.get(id); return !!f && (f.offPlate || f.open || f.gap < -0.005 || f.under < -0.005); };
-  const cutK = (c) => ({ cavity: 'cavity', pickup: 'pickup', channel: 'channel' }[c.kind]);
+  const cutK = (c) => ({ cavity: 'cavity', pickup: 'pickup', channel: 'channel', fhole: 'fhole' }[c.kind]);
   // the picked part's distance to the two nearest others, center to center
   // every bevel section as it lies on the body: the stretch of edge it covers and its inner line there
   const bevelViews = useMemo(() => [back ? g.backEdge : g.bevelEdge, ...(back ? g.backParts : g.bevelParts)].filter((e) => e && !e.heel).flatMap((e) => e.views).map((v) => ({ ...v, back })), [back, g.bevelEdge, g.bevelParts, g.backEdge, g.backParts]);
@@ -565,7 +569,7 @@ export default function Canvas2D({ design, settled, g, sel, setSel, edit, begin,
       : flatSel ? 'Drag points and handles to shape the flat middle · double-click its line to add a point · keep it clear of the body’s edge'
       : heelSel ? 'Drag the red line’s points and handles · its two ends slide along the edge of the body · click a yellow line to change its curve'
       : sec ? 'Drag points and handles · double-click the line to add a point · its two ends slide along the body’s edge'
-      : item ? `Drag points and handles · double-click its outline to add a point · drag inside it to move ${of === 'plate' ? 'the plate and its parts' : 'the rout'}`
+      : item ? `Drag points and handles · double-click its outline to add a point · drag inside it to move ${of === 'plate' ? 'the plate and its parts' : { chamber: 'the chamber', fhole: 'the hole' }[of] || 'the rout'}`
       : 'Drag points and handles · double-click the outline to add a point · Delete removes the selected point')
     : curveSel && curveSel.push && curveSel.push.why ? PUSH_WHY[curveSel.push.why]
     : curveSel && curveSel.push ? 'Drag it against the line to push it · drag it back and the line springs back · squares: its ends · diamond: bows it · circle: turns it'
@@ -654,8 +658,9 @@ export default function Canvas2D({ design, settled, g, sel, setSel, edit, begin,
           {!back && g.binding && <path data-k="binding-strip" d={polyD(g.outline) + g.binding.inner.map(polyD).join('')} fillRule="evenodd" fill={bindingColor(design.body.binding.material)} style={{ pointerEvents: 'none' }} />}
           {!back && g.binding && g.binding.inner.map((p, i) => <path key={'bind' + i} d={polyD(p)} data-k="binding" stroke="var(--brass)" strokeWidth="1" strokeDasharray="5 3" fill="none" {...NS} />)}
           {show.cavities && <path data-k="pocket" d={polyD(g.pocket)} stroke="var(--bone-dim)" strokeWidth={back ? 1 : 1.2} strokeDasharray={back ? '4 4' : undefined} fill={back ? 'none' : 'var(--cut)'} {...NS} clipPath="url(#bodyclip)" style={back ? { pointerEvents: 'none' } : undefined} />}
+          {show.cavities && g.chamberCuts.map((c) => { const mine = design.body.hollow.drawn, on = sel && sel.id === c.id; return <path key={c.id} data-k={mine ? 'chamber' : undefined} data-id={mine ? c.id : undefined} data-chamber="" d={polyD(c.poly)} fill="rgba(120,96,64,.13)" stroke={on ? 'var(--torch)' : 'var(--bone-dim)'} strokeWidth={on ? 1.8 : 1.1} strokeDasharray="6 4" {...NS} style={mine ? { cursor: 'move' } : { pointerEvents: 'none' }} />; })}
           {show.cavities && !back && g.cuts.filter((c) => c.side === 'top' && c.kind !== 'pocket' && c.kind !== 'partslot').map((c) => (
-            <path key={c.id} d={polyD(c.poly)} data-k={cutK(c)} data-id={c.ref}
+            <path key={c.id} data-twin={c.twin ? '1' : undefined} d={polyD(c.poly)} data-k={cutK(c)} data-id={c.ref}
               stroke={sel && sel.id === c.ref ? 'var(--torch)' : 'var(--brass)'} strokeWidth={sel && sel.id === c.ref ? 2 : 1.4}
               strokeDasharray={/Part$/.test(c.kind) ? '3 3' : undefined} fill={/Part$/.test(c.kind) ? 'none' : 'var(--cut)'} {...NS} style={{ cursor: cutK(c) ? 'move' : 'default' }} />
           ))}
@@ -680,6 +685,7 @@ export default function Canvas2D({ design, settled, g, sel, setSel, edit, begin,
             </g>;
           })}
           {show.cavities && !back && g.cavities.filter((c) => c.drawn && sel && sel.id === c.id && (design.cavities.find((q) => q.id === c.id) || {}).shape !== 'follow').map((c) => <path key={'cd' + c.id} data-k="cavity-drawn" d={polyD(c.drawn)} fill="none" stroke="var(--torch)" strokeWidth="1" strokeDasharray="3 5" {...NS} style={{ pointerEvents: 'none' }} />)}
+          {item && (of === 'fhole' || of === 'chamber') && <path data-k="outline" data-of={of} data-id={ofId} d={nodesToSvgPath(nodes, true)} fill="none" stroke="transparent" strokeWidth="14" {...NS} style={{ cursor: 'pointer' }} />}
           {item && of === 'cavity' && <path data-k="outline" data-of="cavity" data-id={ofId} d={polyD(((c) => (c ? c.drawn || c.poly : null))(g.cavities.find((c) => c.id === ofId)))} fill="none" stroke="transparent" strokeWidth="14" {...NS} style={{ cursor: 'pointer' }} />}
           {!back && g.parts.map(({ id, part, foot, hole, slot, screws }) => {
             const on = sel && sel.id === id, bad = badFit(id), line = on ? 'var(--torch)' : bad ? 'var(--torch)' : 'var(--steel)';
