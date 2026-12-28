@@ -1,5 +1,5 @@
 import { drawnLine } from '../model/bevelline.js';
-import { distToPoly, pointInPoly } from '../core/poly.js';
+import { bbox, distToPoly, pointInPoly } from '../core/poly.js';
 import { BINDING_MATERIALS } from '../data/binding.js';
 import React, { useMemo, useRef, useState } from 'react';
 import { Group, Tip, TipArea, Facts, AddMenu, MenuGroup } from './panelkit.jsx';
@@ -12,7 +12,7 @@ import { changeNeck, pickNeckStandard, mmPer } from '../fretboard/board.js';
 import { Len, Num, Seg, Check, Fade, Row, Basis } from './widgets.jsx';
 import { NECK_PRESETS, NECK_FIELDS } from '../data/necks.js';
 import { BRIDGES, BRIDGE_FAMILIES, HOLE_DEPTH_GROUPS } from '../data/bridges.js';
-import { PICKUPS, PICKUP_FAMILIES } from '../data/pickups.js';
+import { PICKUPS, PICKUP_FAMILIES, routOf, routChoices } from '../data/pickups.js';
 import { WOODS, BITS, BUSHINGS, BUSHING_LABELS } from '../data/parts.js';
 import { TUNER_START, TUNER_LAYOUTS } from '../data/neckprofiles.js';
 import { TRUSS_START, NUT_START, cleanNut } from '../model/truss.js';
@@ -497,7 +497,10 @@ export default function Panels({ step, tab, go, onSaveCnc, design, g, sel, setSe
               </div>
               {on && (
                 <TipArea className="body">
-                  <Row label="Type" wide basis={<Basis kind={def.basis} text={def.isCustom ? PICKUP_HOW.custom : PICKUP_HOW.type} />}><select value={p.type} aria-label="Pickup type" onChange={(e) => setItem('pickups', p.id, { type: e.target.value, depth: PICKUPS[e.target.value].depth })}>{PICKUP_FAMILIES.map(([name, keys]) => <optgroup key={name} label={name}>{keys.map((k) => <option key={k} value={k}>{PICKUPS[k].label}</option>)}</optgroup>)}</select></Row>
+                  <Row label="Type" wide basis={<Basis kind={def.basis} text={def.isCustom ? PICKUP_HOW.custom : PICKUP_HOW.type} />}><select value={p.type} aria-label="Pickup type" onChange={(e) => setItem('pickups', p.id, { type: e.target.value, depth: PICKUPS[e.target.value].depth, rout: null, legExtra: 0 })}>{PICKUP_FAMILIES.map(([name, keys]) => <optgroup key={name} label={name}>{keys.map((k) => <option key={k} value={k}>{PICKUPS[k].label}</option>)}</optgroup>)}</select></Row>
+                  {routChoices(p.type).length > 0 && <Row label="Rout" wide htmlFor={`pu-rout-${p.id}`}><select id={`pu-rout-${p.id}`} data-k="pickup-rout" value={p.rout || ''} onChange={(e) => { const rout = e.target.value || null, r = routOf({ ...p, rout }); setItem('pickups', p.id, { rout, depth: r.depth, legExtra: r.legExtra || 0 }); }}>
+                    <option value="">{def.basis === 'shop' ? 'Black Chapel template' : 'Warmoth'}: {(() => { const b = bbox(def.route(p)); return `${b.w.toFixed(1)} x ${b.h.toFixed(1)} mm`; })()}</option>{routChoices(p.type).map((q) => <option key={q.value} value={q.value}>{q.label}</option>)}
+                  </select></Row>}
                   <Row label="Center, from scale line" htmlFor={`pu-y-${p.id}`}><Len id={`pu-y-${p.id}`} units={u} value={p.y} min={-50} max={400} onChange={(v) => setItem('pickups', p.id, { y: v })} /></Row>
                   <Row label="Off centerline" htmlFor={`pu-x-${p.id}`}><Len id={`pu-x-${p.id}`} units={u} value={p.x} min={-150} max={150} onChange={(v) => setItem('pickups', p.id, { x: v })} /></Row>
                   {!def.fixedAngle && <Row label="Slant"><Num value={p.angle * DEG} step={1} digits={1} suffix="°" min={-45} max={45} onChange={(v) => setItem('pickups', p.id, { angle: v / DEG })} /></Row>}
@@ -508,6 +511,7 @@ export default function Panels({ step, tab, go, onSaveCnc, design, g, sel, setSe
                     <Row label="Corner radius"><Len units={u} value={p.rad} min={0} max={60} onChange={(v) => setItem('pickups', p.id, { rad: v })} /></Row>
                   </>}
                   <Row label="Cavity depth" htmlFor={`pu-d-${p.id}`} basis={<Basis kind={def.isCustom ? 'assumed' : 'published'} text={PICKUP_HOW.depth} />}><Len id={`pu-d-${p.id}`} units={u} value={p.depth} min={1} max={60} onChange={(v) => setItem('pickups', p.id, { depth: v })} /></Row>
+                  {def.hang && g.plates.some((q) => q.open.some((o) => o.pickup === p.id)) && <Row label=""><Check checked={p.hang !== false} onChange={(v) => setItem('pickups', p.id, { hang: v })}>Hangs from the pickguard, with screw holes in it</Check></Row>}
                   {def.pieces && <Row label="Leg pockets, extra depth" basis={<Basis kind="assumed" text={PICKUP_HOW.legs} />}><Len units={u} value={p.legExtra} min={0} max={30} onChange={(v) => setItem('pickups', p.id, { legExtra: v })} /></Row>}
                   {def.bass && <p className="note">This app has no bass strings, neck or bridge yet: only the pickup and its rout are right for a bass.</p>}
                 </TipArea>

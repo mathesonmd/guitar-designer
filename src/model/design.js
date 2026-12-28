@@ -82,7 +82,7 @@ export function makePickup(type, where) {
   const def = PICKUPS[type];
   const home = PICKUP_HOME[where || def.defaultPos] || PICKUP_HOME.middle;
   return {
-    id: newId('pu'), type, x: home.x || 0, y: home.y, angle: 0, flip: false,
+    id: newId('pu'), type, x: home.x || 0, y: home.y, angle: 0, flip: false, rout: null, hang: true,
     depth: def.depth, legExtra: 0, len: 90, wid: 40, rad: 4,
   };
 }

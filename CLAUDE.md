@@ -298,6 +298,12 @@ confirmed. If the `gmsh` Python package is installed it also opens the STEP file
 - Same day: "It would be nice to have the cavities crop to inside the plate and pickguard, also leaving wood for the screws, so you can easily
   create them and be sure they are covered and can be screwed in solid. Let's have the option to make a cavity that is an inward offset of the
   control plate and/or pickguard, with points that can be further refined": `src/model/underplate.js`; README "Controls, plates and routs".
+- 28 December 2026, five points: "The templates can combine the 2nd and third ... noting which side they would be on (mainly for the tick marks). Also,
+  the user should be able to edit any of the text on them and add custom text. They cannot remove our branding when creating free templates (at some
+  point we may offer paid templates they can make without branding)"; "more routing options for pickups, including for bass pickups" with "appropriate
+  holes in the pickguard for single coils that are mounted to pickguard"; "carved tops ... I can see topo lines that can be easily adjusted"; "semi-hollow
+  builds with flat or carved tops and F-holes, both traditional shaped and custom"; "bass guitars in the most common scale lengths, whatever number of
+  strings users want. When starting a new guitar/bass, it will ask which they want and tailor the UI to only offer appropriate hardware options".
 - Look at the neck before sending him any change: the "Back of headstock" view in the app, and a shaded
   rendering of the saved STL itself (he judges the STL in a shiny viewer, where seams show that the app's
   picture hides). The first headstock was sent checked by numbers only.

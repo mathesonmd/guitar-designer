@@ -12,7 +12,8 @@ import { buildLayers } from '../model/solid.js';
 import { runChecks } from '../model/checks.js';
 import { SHOP } from '../data/shop.js';
 import { NECK_PRESETS, NECK_LABELS } from '../data/necks.js';
-import { PICKUPS } from '../data/pickups.js';
+import { PICKUPS, HANG_HOLE } from '../data/pickups.js';
+import { PICKUP_ROUTS } from '../data/pickuprouts.js';
 import { BRIDGES } from '../data/bridges.js';
 import { WOODS, BEVEL_SECTION_START } from '../data/parts.js';
 import { KNOB_SHAPES, PICKUP_LOOK, BRIDGE_LOOK } from '../data/hardware3d.js';
@@ -496,6 +497,8 @@ function SourcesDialog({ design, onClose }) {
         {Object.entries(PICKUPS).filter(([k]) => k !== 'custom').map(([k, p]) => (
           <tr key={k}><td>{p.label}</td><td>{key(p.basis)}</td><td>{p.bodyNote}</td><td>{p.routeNote} {p.depthNote}{src(p.src)}</td></tr>
         ))}
+        {Object.entries(PICKUP_ROUTS).flatMap(([k, list]) => Object.entries(list).map(([r, v]) => <tr key={k + r}><td>{PICKUPS[k].label}, second rout</td><td>{key(v.basis)}</td><td /><td>{v.words}{src(v.src)}</td></tr>))}
+        <tr><td>Pickup screw hole in a pickguard</td><td>{key('assumed')}</td><td>{fmtWithUnit(HANG_HOLE, u)}</td><td>Loose on a 6-32 screw. The spacing is each pickup’s own, above.</td></tr>
       </tbody></table></div>
       <h4>Bridges</h4>
       <div className="tablewrap"><table><thead><tr><th>Bridge</th><th>Basis</th><th>Dimensions</th><th>Placement</th></tr></thead><tbody>

@@ -22,7 +22,7 @@ export function addOnDesign(design, e, tol) {
   if (e.kind === 'bridge') d = { ...design, bridge: makeBridge(e.type) };
   else {
     if (!design.pickups.some((p) => p.id === e.at)) return null; // its pickup has been taken off the guitar
-    d = { ...design, pickups: design.pickups.map((p) => (p.id === e.at ? { ...p, type: e.type, depth: PICKUPS[e.type].depth } : p)) };
+    d = { ...design, pickups: design.pickups.map((p) => (p.id === e.at ? { ...p, type: e.type, rout: null, depth: PICKUPS[e.type].depth } : p)) };
   }
   const g = derive(d, { tol }), ref = e.kind === 'bridge' ? 'bridge' : e.at;
   return { design: d, g, cuts: g.cuts.filter((c) => c.ref === ref), holes: e.kind === 'bridge' ? g.holes.filter((h) => /^bridge\d/.test(h.id)) : [] };

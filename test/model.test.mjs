@@ -407,8 +407,8 @@ test('body contours remove the volume their shapes say: a flat arm bevel, bounde
   near(s.dish.depth(-200, 0), 12, 1e-9); near(s.dish.depth(-140, 0), 0, 1e-9); near(s.dish.depth(-170, 0), 12 * 0.5, 1e-9);
   // the back template carries the edge of the cut and its depth; the top template carries the bevel line
   const t = buildTemplates(both, derive(both, { tol: 0.01 }));
-  assert.match(t.sheets.find((x) => x.id === 'back').features.join(' '), /Belly cut: a shallow cone, inside the curve, 0\.472 in deep at the edge/);
-  assert.match(t.sheets.find((x) => x.id === 'outline').features.join(' '), /Arm cut: flat, from the line to 0\.394 in deep at the edge/);
+  assert.match(t.sheets.find((x) => x.id === 'outline').features.join(' '), /Back: belly cut: a shallow cone, inside the curve, 0\.472 in deep at the edge/);
+  assert.match(t.sheets.find((x) => x.id === 'outline').features.join(' '), /Front: arm cut: flat, from the line to 0\.394 in deep at the edge/);
 });
 
 test('the legend steps its lettering down to fit a crowded sheet rather than being left off', () => {

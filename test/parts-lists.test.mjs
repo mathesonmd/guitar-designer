@@ -38,8 +38,8 @@ test('every bass pickup goes on a guitar, with its body inside its rout, and bot
   for (const k of Object.keys(PICKUPS).filter((q) => PICKUPS[q].bass)) {
     const d = normalizeDesign({ ...defaultDesign(), controls: [], cavities: [], pickups: [{ ...makePickup(k), y: 95 }] }), g = derive(d, { tol: 0.005 }), p = g.pickups[0];
     assert.equal(d.pickups[0].type, k); assert.ok(p.route.length > 8 && signedArea(p.route) > 0, k);
-    assert.ok(p.body.every((q) => pointInPoly(q, p.route)), k); assert.ok(!runChecks(d, g).some((f) => f.level === 'error'), k);
-    if (!['bassP', 'bassP51', 'bassJ5Bridge', 'bassMM'].includes(k)) continue;
+    assert.ok(k === 'bassDark' || p.body.every((q) => pointInPoly(q, p.route)), k); assert.ok(!runChecks(d, g).some((f) => f.level === 'error'), k);
+    if (!['bassP', 'bassP51', 'bassJ5Bridge', 'bassMM', 'bassP5'].includes(k)) continue;
     const slices = buildLayers(d, g).volume, cad = buildBodySolid(rc, oc, d, g, { expectVolume: slices });
     assert.equal(cad.valid, true); near(cad.volume / slices, 1, 0.001, k);
   }

@@ -15,7 +15,7 @@ import { buildNeck } from './neck.js';
 import { buildTruss, buildNut } from './truss.js';
 import { buildFretboard } from './fretboard.js';
 import { buildFit } from './fit.js';
-import { PICKUPS } from '../data/pickups.js';
+import { PICKUPS, routOf } from '../data/pickups.js';
 import { fitUnder } from './underplate.js';
 import { flatTop, buildPlates, cavityShape, cavityDepth, channelPoly, openings, partType, footprint, followed } from './controls.js';
 
@@ -99,18 +99,20 @@ export function derive(design, { tol = 0.02 } = {}) {
   });
   for (const r of bridge.routes) cuts.push(r);
 
+  const pickupHoles = []; // the screw holes that go with a pickup's rout
   const pickups = design.pickups.map((p) => {
     const def = PICKUPS[p.type];
-    const route = place(def.route(p), p.x, p.y, p.angle);
+    const rout = routOf(p), route = place(rout.route(p), p.x, p.y, p.angle);
     const body = def.outline(p);
-    const pieces = (def.pieces ? def.pieces(p) : []).map((q) => ({ ...q, poly: place(q.poly, p.x, p.y, p.angle) }));
+    const pieces = (rout.pieces ? rout.pieces(p) : []).map((q) => ({ ...q, poly: place(q.poly, p.x, p.y, p.angle) }));
     cuts.push({ id: p.id, kind: 'pickup', label: def.label, side: 'top', poly: route, depth: p.depth, ref: p.id });
     for (const q of pieces) {
       const extra = p[q.extraDepthKey] || 0;
       if (extra > 0) cuts.push({ id: p.id + ':' + q.key, kind: 'pickupPart', label: `${def.label}: ${q.label.toLowerCase()}`, side: 'top', poly: q.poly, depth: p.depth + extra, ref: p.id });
     }
+    for (const h of rout.holes ? rout.holes(p) : []) { const q = place([h], p.x, p.y, p.angle)[0]; pickupHoles.push({ ...h, x: q.x, y: q.y, kind: 'pickup', side: 'top', ref: p.id }); }
     return {
-      id: p.id, type: p.type, def, route, pieces,
+      id: p.id, type: p.type, def, rout, route, pieces,
       body: body ? place(body, p.x, p.y, p.angle) : null,
       stringSpread: Math.abs(stringXAt(count - 1, p.y) - stringXAt(0, p.y)),
     };
@@ -182,7 +184,7 @@ export function derive(design, { tol = 0.02 } = {}) {
     outline, bbox: ob, area, centroid: centroid(outline),
     scale, nutY, heelY, boardEndY, neckHalf, pocketHalf, pocketMouthWidth: 2 * neckHalf(heelY + nk.pocketLength),
     pocket, pocketTo, mouthY, fretboard, frets, board, strings, stringXAt, saddleSpread,
-    bridge, bridgeDef: bdef, pickups, cavities, cuts, holes, binding, bevelEdge, bevelParts, backEdge, backParts, backAt, washers, neckScrews: screws.map((p, i) => ({ i, ...p })), heel, purfling,
+    bridge, bridgeDef: bdef, pickups, cavities, cuts, holes, pickupHoles, binding, bevelEdge, bevelParts, backEdge, backParts, backAt, washers, neckScrews: screws.map((p, i) => ({ i, ...p })), heel, purfling,
     join: { treble: joinFret(1), bass: joinFret(-1) },
     heelToScale: heelY,
   };

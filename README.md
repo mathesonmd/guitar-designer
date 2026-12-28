@@ -99,6 +99,16 @@ template geometry as JSON; those files are not part of this folder.
   (`src/data/templates.js`). Below the pocket its edge is the body's own.
 - *Body outline template*: the outside shape, with nothing cut in it but dowels and scribing slots. Only this one takes the
   outline's bushing offset. *Back template*, cover recesses, deeper bridge steps and plate patterns follow as needed.
+- **Both faces on one** (his request, 28 December 2026: "combine the 2nd and third ..., just allowing the cutouts for the front and back
+  relief cuts to overlap, noting which side they would be on"): `tooling.marks: 'one'`. The outline template carries the lines for the front
+  (long dashes) and, seen from the front, those for the back (short dashes, `SCRIBE.back`), and is turned over for the back. Labels start
+  FRONT or BACK. Slots of the two sides that meet become one opening; two for the same side still keep 3 mm apart. With nothing routed in
+  the back, its holes go there too and there is no back template. `'two'` puts the back's lines on a template of their own.
+- **Words** (`src/model/sheettext.js`, `src/ui/WordsPanel.jsx`): every engraved line can be typed over or emptied, and lines of one's own added and
+  dragged. An edit is kept under the line's original words, so a depth typed over shows the right number again once the design changes it.
+  The logo is not text: it has no entry in the list, and text that leaves it no room is left off instead (the owner: people "cannot remove
+  our branding when creating free templates").
+- *Pickup screw template*: the drill holes that come with a Roswell rout and lie in its floor. Holes beside a rout go on the cavity template.
 - `layout: 'one'` is the earlier way: cavities and outline on one template, the pocket a notch in its edge.
 
 **Dowels** (`dowels.js`): two holes at the same spots on every template. `tooling.regHoles` is null while the app chooses, a list
@@ -510,6 +520,13 @@ sources; `placementNote` says how its place from the scale line was found. Boxes
 - **Bass pickups** (`src/data/pickups.js`): fifteen routs from Warmoth's bass diagrams, ears and corners scaled from them; two
   EMG soapbars have only their length from EMG. The pickup's own edge is drawn 0.8 mm inside its rout. The app still has no
   bass strings, neck or bridge, and the pickup's card says so.
+
+**Routs from more than one maker** (28 December 2026): `src/data/pickuprouts.js` holds the whole Roswell set (the owner sent the drawings of the
+Filter'Tron, P and J bass templates; the rest came from Partsland's product pages). A pickup's `rout` names one, null is the rout in
+`pickups.js`; always ask `routOf(p)`. Its holes come out as `g.pickupHoles`: on the drawing and the templates, not in the CNC files or
+the 3D model. Pickups with only a published housing get 0.4 mm of air (assumed).
+**Hanging from a pickguard**: `hang` on a pickup type is its height screws' spacing; a plate that opens for such a pickup gets both
+holes (`HANG_HOLE`), unless the pickup's own `hang` is off. The opening is the cover's size, not the base plate's.
 
 ## Drafting curves
 

@@ -8,7 +8,7 @@ import { offset, union, difference, intersect, regionArea, toRegion, largestOute
 import { flattenNodes, transformNodes } from '../core/path.js';
 import { fitClosed } from '../core/fit.js';
 import { PART_TYPES, FOLLOW_START, UNDER_START, PLATE_START, T_PLATE, CHANNEL_START } from '../data/controls.js';
-import { PICKUPS } from '../data/pickups.js';
+import { PICKUPS, HANG_HOLE } from '../data/pickups.js';
 import { PICKGUARDS } from '../data/pickguards.js';
 import { edgeRounds } from './design.js';
 
@@ -75,6 +75,8 @@ export function buildPlates(design, g, tol = 0.02) {
       if (!body || !pointInPoly({ x: q.x, y: q.y }, outline)) continue;
       const big = largestOuter(offset(place(body, q.x, q.y, q.angle), p.gap, tol / 2));
       if (big) open.push({ poly: big, what: 'Pickup opening', pickup: q.id });
+      // a pickup that hangs from the plate has its two height screws through it
+      if (big && def.hang && q.hang !== false) for (const s of place([-1, 1].map((e) => ({ x: (e * def.hang) / 2, y: 0 })), q.x, q.y, q.angle)) holes.push({ ...s, d: HANG_HOLE, what: 'Pickup screw', pickup: q.id });
     }
     // the neck stands through the plate: whatever of its pocket lies under the plate is cut away, with a little air
     // and the same around the bridge, when asked

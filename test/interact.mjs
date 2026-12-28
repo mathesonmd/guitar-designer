@@ -1163,6 +1163,13 @@ await step('the words on the templates can be changed, added and dragged; the lo
   return `moved to ${was.x.toFixed(0)}, ${was.y.toFixed(0)}`;
 });
 
+await step('a pickup can take the Roswell rout, and a single coil hangs from the pickguard by two screws', async () => {
+  await page.keyboard.press('Escape'); await tab('Drawing'); const was = await state(); await openSec('pickups'); const p = was.pickups.find((q) => q.type === 'strat');
+  await page.locator('[data-grp="pickups-list"] .card .head').nth(was.pickups.indexOf(p)).click(); await page.selectOption('[data-k="pickup-rout"]', 'roswell'); await settle();
+  let q = (await state()).pickups.find((x) => x.id === p.id); assert(q.rout === 'roswell', 'chosen'); near(q.depth, (11 / 16) * 25.4, 1e-6, 'its printed depth');
+  await page.screenshot({ path: path.join(out, 'pickup-rout.png') }); await page.selectOption('[data-k="pickup-rout"]', ''); await settle(); q = (await state()).pickups.find((x) => x.id === p.id); assert(q.rout === null && Math.abs(q.depth - 19.05) < 1e-6, 'and back');
+});
+
 await step('add-on templates for another pickup and another bridge, on the same dowels; contours add slots to scribe through', async () => {
   await tab('Drawing'); await openSec('routing');
   const spots = () => page.locator('.stage [data-k="reg"] circle').evaluateAll((l) => l.map((c) => [+c.getAttribute('cx'), +c.getAttribute('cy')]).join());

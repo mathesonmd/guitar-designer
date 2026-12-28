@@ -290,9 +290,12 @@ export function buildTemplates(design, g) {
     return place ? { ...c, label: `${place} (${c.label.charAt(0).toLowerCase()}${c.label.slice(1)})`, short: place } : c;
   };
   const topCuts = g.cuts.filter((c) => c.side === 'top' && c.kind !== 'partslot' && c.kind !== 'pickupPart' && c.kind !== 'bridgePart').map(named);
+  // a pickup's own screw holes: beside its rout they go on the cavity template, in the floor of it on one of their own
+  const inRout = (h) => topCuts.some((c) => pointInPoly(h, c.poly)), covered = (h) => h.ring && g.plates.some((p) => pointInPoly(h, p.outer));
+  const pickupHoles = g.pickupHoles.filter((h) => !covered(h)), floorHoles = pickupHoles.filter(inRout);
   const backCuts = g.cuts.filter((c) => c.side === 'back' && c.kind !== 'cover' && c.kind !== 'bridgePart');
   const coverCuts = g.cuts.filter((c) => c.kind === 'cover');
-  const topHoles = g.holes.filter((h) => h.side === 'top' || h.side === 'through');
+  const topHoles = [...g.holes.filter((h) => h.side === 'top' || h.side === 'through'), ...pickupHoles.filter((h) => !inRout(h))];
   // (a neck screw with a washer has the washer's recess here instead: its own hole is drilled from the top)
   const backHoles = g.holes.filter((h) => h.side === 'back' || (h.side === 'through' && h.kind !== 'through' && !(h.kind === 'neckscrew' && g.washers.length)));
   const cavityOnly = [`Cavities: ${toolLabel(tool.cavity, u)}`], outlineOnly = [`Outline: ${toolLabel(tool.outline, u)}`];
@@ -313,6 +316,7 @@ export function buildTemplates(design, g) {
       cuts: topCuts.map((c) => (c.kind === 'pocket' ? { ...c, poly: g.pocketTo(enclosed.top) } : c)), notes: ['Neck pocket: start the bit past the body edge line, clear of the wood'] });
     specs.push({ id: 'outline', name: 'Body outline template', tag: 'BODY OUTLINE', side: 'top', outer: edge, toolLines: outlineOnly, checks: turned.some((h) => h.kind === 'neckscrew' || h.kind === 'washer'), cuts: [], holes: turned, sides: shared, scribe: allLines, notes: ['Rout the cavities first, then this', ...sideNotes, ...sawOff] });
   }
+  if (floorHoles.length) specs.push({ id: 'pickup-holes', name: 'Pickup screw template', tag: 'PICKUP SCREW HOLES', side: 'top', outer: body, cuts: [], holes: floorHoles, toolLines: ['Drill through this one after the pickups are routed'] });
   if (backCuts.length || (!shared && (backHoles.length || backLines.length)) || (one && backHoles.length)) specs.push({ id: 'back', name: 'Back template', tag: 'BACK', checks: backHoles.some((h) => h.kind === 'neckscrew' || h.kind === 'washer'), side: 'back', outer: body, cuts: backCuts, holes: backHoles, scribe: shared ? [] : backLines, toolLines: one ? undefined : cavityOnly });
   if (coverCuts.length) specs.push({ id: 'cover', name: 'Cover recess template', tag: 'BACK, COVER RECESS', side: 'back', outer: body, cuts: coverCuts, holes: [], toolLines: cavityOnly });
 
