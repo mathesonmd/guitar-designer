@@ -8,7 +8,8 @@ import { defaultDesign, newId } from '../src/model/design.js';
 import { derive } from '../src/model/derive.js';
 import { buildLayers } from '../src/model/solid.js';
 import { buildBodySolid, toSTL } from '../src/export/step.js';
-import { tStylePlate, defaultFollow, makeChannel, plateAround, makePart, pointsFor } from '../src/model/controls.js';
+import { tStylePlate, defaultFollow, makeChannel, plateAround, makePart, pointsFor, withGuard, startingGuard } from '../src/model/controls.js';
+import { cavityUnder, cavityPoints } from '../src/model/underplate.js';
 import { bbox } from '../src/core/poly.js';
 
 let oc;
@@ -38,4 +39,9 @@ test('a pickguard’s rout turned into drawn points, with a bent channel as deep
 test('a blade switch mounted in the wood, and a back channel out of the back cavity', () => {
   const d = defaultDesign(), c = d.cavities[0];
   sound({ ...d, controls: [makePart('b', 'blade', c.x, c.y)], channels: [{ ...makeChannel('c1', mid(c), { x: c.x - 50, y: c.y + 30 }, 'back'), depth: 25 }] }, 'blade in wood');
+});
+test('a cavity that fits under a plate, with its wood at the screws, is the same in both solids', () => {
+  const newOne = (p) => newId(p), d0 = defaultDesign(), t = tStylePlate(newOne, 92, -40), tele = { ...d0, controls: t.parts, plates: [t.plate], cavities: [] };
+  const guard = withGuard(d0, startingGuard(d0, 'singleSmall', 'guard'), newOne), points = (r) => { const g = derive(r.design); return { ...r.design, cavities: r.design.cavities.map((c) => (c.id === r.id ? { ...c, ...cavityPoints(r.design, g, c), depth: g.cavities.find((v) => v.id === c.id).depth } : c)) }; };
+  for (const [name, r] of [['control plate', cavityUnder(tele, t.plate.id, newOne)], ['pickguard', cavityUnder(guard, 'guard', newOne)]]) for (const [how, d] of [['filled', r.design], ['as points', points(r)]]) sound(d, `${name}, ${how}`);
 });

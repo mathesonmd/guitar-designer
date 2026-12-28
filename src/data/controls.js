@@ -149,9 +149,13 @@ export const TYPE_FOR_KIND = { pot: 'pot', switch: 'toggle', jack: 'jack' };
 //   room: a starting value (assumed). under: what is left under an Oak Grigsby blade switch in the 1-3/8 in cavity its
 //   seller asks for (34.93 - 33.53).
 export const FOLLOW_START = { room: 2, under: 1.4, r: 3.2 };
+// A cavity that fits under a plate: how far it stays in from the plate's edge, and the wood left round each screw's hole.
+export const UNDER_START = { rim: 3, post: 3 };
 export const FOLLOW_BASIS = {
   room: ['assumed', null, 'Air left between each part and the wall of the rout. Solder lugs and wires need room too.'],
   r: ['assumed', null, 'The tightest corner of the rout: a 1/4 in bit leaves 3.2 mm (1/8 in).'],
+  rim: ['assumed', null, 'How much of the plate rests on wood all round.'],
+  post: ['assumed', null, 'Wood left round the hole of each of the plate’s screws.'],
   under: ['published', 'oakBlade', 'What is left under an Oak Grigsby blade switch (33.5 mm) in the 1-3/8 in cavity its seller asks for.'],
 };
 

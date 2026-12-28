@@ -16,6 +16,7 @@ import { buildTruss, buildNut } from './truss.js';
 import { buildFretboard } from './fretboard.js';
 import { buildFit } from './fit.js';
 import { PICKUPS } from '../data/pickups.js';
+import { fitUnder } from './underplate.js';
 import { flatTop, buildPlates, cavityShape, cavityDepth, channelPoly, openings, partType, footprint, followed } from './controls.js';
 
 export function derive(design, { tol = 0.02 } = {}) {
@@ -124,6 +125,7 @@ export function derive(design, { tol = 0.02 } = {}) {
   }
   const cavities = design.cavities.map((c) => {
     const poly = cavityShape(design, c, tol), depth = cavityDepth(design, c);
+    if (c.within && c.side === 'top' && (design.plates || []).length) return { id: c.id, later: true, poly, cover: null, depth, parts: [] }; // (once its plate is made, below)
     if (!poly) return { id: c.id, poly: null, cover: null, depth, parts: [] }; // a rout that follows its parts, with no part to follow
     cuts.push({ id: c.id, kind: 'cavity', label: c.name, side: c.side, poly, depth, ref: c.id });
     let cover = null;
@@ -190,6 +192,13 @@ export function derive(design, { tol = 0.02 } = {}) {
   const R = edgeRounds(design).back; out.backRound = { R, eased: out.neckPlate && !(heel && !heel.why) ? easedRound(design, out, R) : null };
   out.flat = design.plates && design.plates.length ? flatTop(design, out, tol) : null;
   out.plates = buildPlates(design, out, tol);
+  // the cavities that have to fit under a plate (the plate's screws do not move for them: the wood is left where the screws are)
+  cavities.forEach((v, i) => {
+    if (!v.later) return;
+    const c = design.cavities[i], { poly, cropped, lost } = fitUnder(design, out, c, v.poly, tol);
+    cavities[i] = { id: v.id, poly, cover: null, depth: v.depth, parts: ['follow', 'under'].includes(c.shape) ? followed(design, c) : [], drawn: cropped ? v.poly : null, lost, tight: !poly && (c.shape !== 'follow' || !!v.poly) };
+    if (poly) cuts.push({ id: c.id, kind: 'cavity', label: c.name, side: c.side, poly, depth: v.depth, ref: c.id });
+  });
   out.parts = design.controls.map((c) => ({ id: c.id, part: c, foot: footprint(c, 0, tol), ...openings(c, tol) }));
   out.neck = buildNeck(design, out);
   out.truss = buildTruss(design, out);

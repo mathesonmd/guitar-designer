@@ -194,7 +194,9 @@ export function runChecks(design, g, solid) {
     const under = p.holes.filter((h) => h.what === 'Screw').find((h) => p.parts.some((c) => distToPoly(h, footprint(c)).d < h.d / 2 || pointInPoly(h, footprint(c))));
     if (under) out.push({ level: 'warn', ref: p.id, at: under, title: `A screw of the ${low(p.name)} runs into a part`, detail: 'Move the part or change the screws.' });
   }
-  for (const v of g.cavities) if (!v.poly) out.push({ level: 'note', ref: v.id, title: `${(design.cavities.find((c) => c.id === v.id) || {}).name || 'A rout'} has no parts to follow`, detail: 'It is drawn once parts are mounted there. Until then it is in no file.' });
+  for (const v of g.cavities) if (v.tight) out.push({ level: 'warn', ref: v.id, title: `No room for the ${low((design.cavities.find((c) => c.id === v.id) || {}).name || 'cavity')} under its plate`, detail: 'Nothing is left between the plate’s edge and its screws. Leave less wood there, move the cavity under the plate, or make the plate bigger. Until then it is in no file.' });
+    else if (v.lost > 20) out.push({ level: 'note', ref: v.id, title: `Part of the ${low((design.cavities.find((c) => c.id === v.id) || {}).name || 'cavity')} is cut off`, detail: 'The wood left for the plate’s edge and screws cuts it into pieces. Only the piece with the parts, or the largest, is drawn and saved.' });
+    else if (!v.poly) out.push({ level: 'note', ref: v.id, title: `${(design.cavities.find((c) => c.id === v.id) || {}).name || 'A rout'} has no parts to follow`, detail: 'It is drawn once parts are mounted there. Until then it is in no file.' });
   if (design.controls.length) {
     const w = wiring(design, g, fits);
     if (w.main) {

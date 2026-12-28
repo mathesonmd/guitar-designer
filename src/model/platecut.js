@@ -55,6 +55,11 @@ const curvesFor = (run, err) => {
   const first = p[0], last = p[p.length - 1], edges = [0, ...findCorners(p).filter((i) => Math.hypot(p[i].x - first.x, p[i].y - first.y) > 1 && Math.hypot(p[i].x - last.x, p[i].y - last.y) > 1), p.length - 1];
   return edges.slice(1).flatMap((e, i) => fewest(p.slice(edges[i], e + 1), err));
 };
+// A closed line as the fewest points to drag that follow it within `err`, in the coordinates it is given in.
+export function fewPoints(poly, err) {
+  const way = signedArea(poly) < 0 ? poly.slice().reverse() : poly, c = findCorners(way)[0] || 0, curves = curvesFor([...way.slice(c), ...way.slice(0, c), way[c]], err);
+  return pointsOf(curves.map((q, i) => { const b = curves[(i - 1 + curves.length) % curves.length][3]; return [{ x: b.x, y: b.y }, q[1], q[2], q[3]]; }), new Map());
+}
 const drawn = (p) => { // the plate's line in body coordinates, running counterclockwise
   let nodes = p.outline.nodes.map((n) => ({ ...n, x: n.x + p.x, y: n.y + p.y }));
   if (signedArea(flattenNodes(nodes, true, 0.05)) < 0) nodes = nodes.slice().reverse().map((n) => ({ ...n, ix: n.ox, iy: n.oy, ox: n.ix, oy: n.iy }));
@@ -146,7 +151,9 @@ export function splitPlate(design, g, id, line, newId) {
   // the parts go to the piece they are on, and a rout that follows them goes along; with parts on both, each piece gets its own
   const controls = design.controls.map((c) => (c.mount === id && which(c) === metal ? { ...c, mount: ids[metal] } : c));
   const cavities = design.cavities.flatMap((c) => (c.shape !== 'follow' || c.follow !== id || !count[metal] ? [c] : count[1 - metal] ? [c, { ...c, id: newId('cv'), follow: ids[metal] }] : [{ ...c, follow: ids[metal] }]));
-  return { design: { ...design, controls, cavities, plates: design.plates.flatMap((q) => (q.id === id ? [pieces[1 - metal], pieces[metal]] : [q])) }, pieces: [ids[1 - metal], ids[metal]], metal: ids[metal] };
+  // (a cavity kept under the whole plate is now kept under both pieces together)
+  const kept = cavities.map((c) => (c.within !== id ? c : c.shape === 'follow' ? { ...c, within: c.follow } : { ...c, within: 'all' }));
+  return { design: { ...design, controls, cavities: kept, plates: design.plates.flatMap((q) => (q.id === id ? [pieces[1 - metal], pieces[metal]] : [q])) }, pieces: [ids[1 - metal], ids[metal]], metal: ids[metal] };
 }
 
 /* ---------------- screws placed by hand ---------------- */

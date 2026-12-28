@@ -1112,7 +1112,7 @@ await step('controls are real parts on plates: a T-style plate, a loaded SVG and
   near(d.plates[0].outline.nodes[2].x, n1.x + 5, 0.8, 'point x'); near(d.plates[0].outline.nodes[2].y, n1.y - 4, 0.8, 'point y');
   assert(JSON.stringify(d.outline) === JSON.stringify(mark.outline), 'the body did not change');
   await page.locator(`${C} .card[data-card="cavity"] .head`).first().click();
-  await page.locator(`${C} .card.sel .seg[aria-label="Shape"] button:text-is("Drawn")`).click(); d = await state();
+  await page.selectOption('#cv-shape', 'free'); await settle(200); d = await state();
   assert(d.cavities[0].shape === 'free' && d.cavities[0].outline.nodes.length > 3, 'a drawn rout');
   assert(await page.locator('.stage [data-k="node"]').count() === d.cavities[0].outline.nodes.length, 'with its own points on the drawing');
 
@@ -1924,6 +1924,23 @@ await step('a pickguard is cut in two along a line; the control piece is chrome 
   await tab('3D'); await settle(1500); assert(!(await page.locator('#v3-plate').isChecked()), 'hidden in 3D too'); await menu(); assert(!(await page.locator('#show-grid').count()), 'only what the 3D picture has is listed'); await page.locator('#show-hardware').uncheck(); await settle(500); await menu(); await page.screenshot({ path: path.join(out, 'guard-hidden-3d.png') });
   await tab('Drawing'); await settle(300); await menu(); assert(await page.locator('#show-hardware').isChecked(), 'the drawing keeps its own hardware'); await menu(); await tab('3D'); await settle(1200); await menu(); await page.locator('#show-hardware').check(); await menu(); await tab('Drawing'); await settle(300); await openSec('controls'); await page.locator('[data-grp="ctl-plates"] .card .head').first().click(); await settle(300);
   assert(await plates.count() === 2, 'picking one brings them back');
+});
+// "make a cavity that is an inward offset of the control plate and/or pickguard, with points that can be further refined"
+await step('a cavity is made to fit under the control plate, keeps wood at its screws, and is refined by its points', async () => {
+  await openSec('controls'); await settle(200); const was = await state(), metal = was.plates.find((p) => p.finish === 'chrome'), menu = () => page.click('.top button:text-is("Show")');
+  await page.locator('[data-grp="ctl-plates"] .card .head', { hasText: metal.name }).click(); await settle(200); await page.click('[data-k="plate-under"]'); await settle(400);
+  let d = await state(), c = d.cavities.find((q) => q.shape === 'under'); assert(c && c.within === metal.id && d.cavities.length === was.cavities.length, 'it takes the place of the one around the parts');
+  assert(!(await findings()).some((f) => /shows past|over a rout|No room/.test(f.title)), 'covered, with its screws in wood'); await menu(); await page.locator('#show-plates').uncheck(); await menu(); await settle(200); await page.screenshot({ path: path.join(out, 'under-plate.png') });
+  const size = () => page.locator(`.stage path[data-k="cavity"][data-id="${c.id}"]`).first().evaluate((e) => { const b = e.getBBox(); return b.width * b.height; }), full = await size();
+  await setField('#cv-rim', '8 mm'); await settle(200); assert(await size() < full, 'more wood under the edge'); await setField('#cv-rim', '3 mm');
+  await page.click('[data-k="cavity-points"]'); await settle(300); d = await state(); c = d.cavities.find((q) => q.id === c.id); assert(c.shape === 'free' && c.within === metal.id, 'its points, still under the plate');
+  assert(await page.locator('.stage [data-k="node"]').count() === c.outline.nodes.length && c.outline.nodes.length < 25, `${c.outline.nodes.length} points`); await page.screenshot({ path: path.join(out, 'under-plate-points.png') });
+  const n = c.outline.nodes.reduce((m, q) => (q.x > m.x ? q : m)); await dragWorld({ x: c.x + n.x, y: c.y + n.y }, { x: c.x + n.x + 25, y: c.y + n.y }, { alt: true }); await settle(300);
+  near(await size(), full, full * 0.06, 'pulled past the plate, it stops at the wood left there'); assert(await page.locator('[data-k="cavity-drawn"]').count() === 1, 'and what was drawn shows dotted'); await page.screenshot({ path: path.join(out, 'under-plate-pulled.png') });
+  await menu(); await page.locator('#show-plates').check(); await menu(); const many = c.outline.nodes.length;
+  await addFrom('ctl-routs', '[data-k="cavity-under-all"]'); await settle(400); d = await state(); assert(d.cavities.some((q) => q.shape === 'under' && q.within === 'all'), 'and one under both plates together'); await page.screenshot({ path: path.join(out, 'under-all.png') });
+  for (let i = 0; i < 12 && JSON.stringify(await state()) !== JSON.stringify(was); i++) await page.click('button[aria-label="Undo"]'); assert(JSON.stringify(await state()) === JSON.stringify(was), 'undone');
+  return `${many} points`;
 });
 await step('the photo is stretched over an angled headstock, and the headstock is laid down on it', async () => {
   await openSec('head'); await settle(300); const d = await state(), ang = (d.neck.head.angle * Math.PI) / 180, img = page.locator('[data-k="photo-head"] > g');

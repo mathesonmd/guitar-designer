@@ -7,7 +7,7 @@ import { place, roundRect, circlePoly, bbox, signedArea, pointInPoly, distToPoly
 import { offset, union, difference, intersect, regionArea, toRegion, largestOuter, opening } from '../core/clip.js';
 import { flattenNodes, transformNodes } from '../core/path.js';
 import { fitClosed } from '../core/fit.js';
-import { PART_TYPES, FOLLOW_START, PLATE_START, T_PLATE, CHANNEL_START } from '../data/controls.js';
+import { PART_TYPES, FOLLOW_START, UNDER_START, PLATE_START, T_PLATE, CHANNEL_START } from '../data/controls.js';
 import { PICKUPS } from '../data/pickups.js';
 import { PICKGUARDS } from '../data/pickguards.js';
 import { edgeRounds } from './design.js';
@@ -146,9 +146,10 @@ export function makePlate(id, patch = {}) {
 export function makePart(id, type, x, y, patch = {}) {
   return { id, kind: PART_TYPES[type].kind, type, x, y, angle: 0, mount: null, ...partSizes(type), ...patch };
 }
-// Move or turn a plate with everything on it: the parts mounted on it go along.
+// Move or turn a plate with everything on it: the parts mounted on it go along, and so do the cavities kept under it.
+const ownShape = (c, id) => c.within === id && (c.shape === 'free' || c.shape === 'rect' || !c.shape);
 export function movePlate(design, id, dx, dy) {
-  return { ...design, plates: design.plates.map((p) => (p.id === id ? { ...p, x: p.x + dx, y: p.y + dy } : p)), controls: design.controls.map((c) => (c.mount === id ? { ...c, x: c.x + dx, y: c.y + dy } : c)) };
+  return { ...design, plates: design.plates.map((p) => (p.id === id ? { ...p, x: p.x + dx, y: p.y + dy } : p)), controls: design.controls.map((c) => (c.mount === id ? { ...c, x: c.x + dx, y: c.y + dy } : c)), cavities: design.cavities.map((c) => (ownShape(c, id) ? { ...c, x: c.x + dx, y: c.y + dy } : c)) };
 }
 export function turnPlate(design, id, by) {
   const p = design.plates.find((q) => q.id === id); if (!p) return design;
@@ -156,7 +157,8 @@ export function turnPlate(design, id, by) {
   const turn = (n) => { const a = rot(n.x, n.y), i = rot(n.ix, n.iy), o = rot(n.ox, n.oy); return { ...n, ...a, ix: i.x, iy: i.y, ox: o.x, oy: o.y }; };
   // a drawn plate is turned point by point, so its points can still be dragged straight across the drawing
   const next = p.shape === 'free' ? { ...p, outline: { ...p.outline, nodes: p.outline.nodes.map(turn) }, holes: p.holes.map((h) => ({ ...h, ...rot(h.x, h.y) })), cutouts: p.cutouts.map((q) => q.map((k) => rot(k.x, k.y))), ...(p.screws.at ? { screws: { ...p.screws, at: p.screws.at.map((h) => rot(h.x, h.y)) } } : {}) } : { ...p, angle: (p.angle || 0) + by };
-  return { ...design, plates: design.plates.map((q) => (q.id === id ? next : q)), controls: design.controls.map((c) => { if (c.mount !== id) return c; const v = rot(c.x - p.x, c.y - p.y); return { ...c, x: p.x + v.x, y: p.y + v.y, angle: (c.angle || 0) + by }; }) };
+  return { ...design, plates: design.plates.map((q) => (q.id === id ? next : q)), controls: design.controls.map((c) => { if (c.mount !== id) return c; const v = rot(c.x - p.x, c.y - p.y); return { ...c, x: p.x + v.x, y: p.y + v.y, angle: (c.angle || 0) + by }; }),
+    cavities: design.cavities.map((c) => { if (!ownShape(c, id)) return c; const v = rot(c.x - p.x, c.y - p.y), at = { x: p.x + v.x, y: p.y + v.y }; return c.shape === 'free' && c.outline ? { ...c, ...at, outline: { ...c.outline, nodes: c.outline.nodes.map(turn) } } : { ...c, ...at, angle: (c.angle || 0) + by }; }) };
 }
 // Scale a drawn or loaded plate to a real width (for a file that did not say its units). Round holes scale with it.
 export function scalePlate(p, k) {
@@ -254,8 +256,9 @@ export function partsForHoles(design, id, newId) {
 
 /* ---------------- routs ---------------- */
 // The parts a following rout goes around: those on one plate, or those mounted in the body's own wood.
-export const followed = (design, cav) => design.controls.filter((c) => (cav.follow === 'body' ? !c.mount : c.mount === cav.follow));
+export const followed = (design, cav) => design.controls.filter((c) => { const on = cav.shape === 'under' ? cav.within : cav.follow; return on === 'body' ? !c.mount : on === 'all' ? !!c.mount : c.mount === on; });
 export function cavityShape(design, c, tol = 0.02) {
+  if (c.shape === 'under') return null; // (it takes its shape from its plate: underplate.js)
   if (c.shape === 'follow') {
     const parts = followed(design, c);
     if (!parts.length) return null;
@@ -268,7 +271,7 @@ export function cavityShape(design, c, tol = 0.02) {
 }
 // How deep a following rout under a plate goes: the deepest part, and the room asked for under it.
 export function cavityDepth(design, c) {
-  if (c.shape === 'follow' && c.follow !== 'body' && c.deepest) { const parts = followed(design, c); if (parts.length) return Math.min(design.body.thickness, Math.max(...parts.map((q) => q.depth)) + c.under); }
+  if ((c.shape === 'under' || (c.shape === 'follow' && c.follow !== 'body')) && c.deepest) { const parts = followed(design, c); if (parts.length) return Math.min(design.body.thickness, Math.max(...parts.map((q) => q.depth)) + c.under); }
   return c.depth;
 }
 export function channelPoly(ch, tol = 0.02) {
@@ -363,7 +366,7 @@ export function uncovered(design, g) {
 }
 
 export function defaultFollow(plateId, id, name, thickness) {
-  return { id, name, side: plateId ? 'top' : 'back', shape: 'follow', follow: plateId || 'body', deepest: !!plateId, ...FOLLOW_START, x: 0, y: 0, w: 62, h: 118, angle: 0, depth: thickness, cover: false, ledge: 6, coverDepth: 3 };
+  return { id, name, side: plateId ? 'top' : 'back', shape: 'follow', follow: plateId || 'body', deepest: !!plateId, ...FOLLOW_START, x: 0, y: 0, w: 62, h: 118, angle: 0, depth: thickness, cover: false, ledge: 6, coverDepth: 3, within: null, ...UNDER_START };
 }
 // Lines and arcs that meet end to end (how many drawing programs write a closed shape) joined into closed loops.
 export function joinLines(polys, near = 0.05) {
@@ -383,14 +386,15 @@ export function joinLines(polys, near = 0.05) {
   }
   return done;
 }
-// Removing a plate leaves its parts on the guitar, mounted in the wood; a rout that followed it goes with it.
+// Removing a plate leaves its parts on the guitar, mounted in the wood; a rout that followed or filled it goes with it.
 export function removePlate(d, id) {
-  return { ...d, plates: d.plates.filter((p) => p.id !== id), controls: d.controls.map((c) => (c.mount === id ? { ...c, mount: null } : c)), cavities: d.cavities.filter((c) => !(c.shape === 'follow' && c.follow === id)) };
+  return { ...d, plates: d.plates.filter((p) => p.id !== id), controls: d.controls.map((c) => (c.mount === id ? { ...c, mount: null } : c)), cavities: d.cavities.filter((c) => !(c.shape === 'follow' && c.follow === id) && !(c.shape === 'under' && (c.within === id || (c.within === 'all' && d.plates.length < 2)))).map((c) => (c.within === id ? { ...c, within: null } : c)) };
 }
 // Moving a rout. One that follows its parts is moved by moving what it follows: the plate, or the parts themselves.
 export function moveCavity(d, id, dx, dy) {
   const c = d.cavities.find((q) => q.id === id); if (!c) return d;
   if (c.shape === 'follow') return c.follow === 'body' ? { ...d, controls: d.controls.map((q) => (q.mount ? q : { ...q, x: q.x + dx, y: q.y + dy })) } : movePlate(d, c.follow, dx, dy);
+  if (c.shape === 'under') return c.within === 'all' ? d.plates.reduce((n, p) => movePlate(n, p.id, dx, dy), d) : movePlate(d, c.within, dx, dy);
   return { ...d, cavities: d.cavities.map((q) => (q.id === id ? { ...q, x: q.x + dx, y: q.y + dy } : q)) };
 }
 // A part dragged close to an empty hole of its plate drops into it.

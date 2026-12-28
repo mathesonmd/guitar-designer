@@ -8,7 +8,7 @@ for cutting pockets and holes on a CNC router, and a 3D model of the body (STEP 
 
     npm install
     npm run build          # writes dist/index.html and dist/artifact.html
-    npm test               # 357 geometry and export tests (Node, no browser)
+    npm test               # 365 geometry and export tests (Node, no browser)
     npm run test:browser   # builds, then clicks through the page in headless Chromium
     python3 tools/check_exports.py   # re-reads the files the click-through saved, with its own parsers
 
@@ -468,6 +468,14 @@ source); `src/model/controls.js` does the geometry; `src/ui/ControlsPanel.jsx` i
   "Space them evenly" is pressed.
 - **Routs** (`design.cavities`) are a rectangle, drawn points, or `follow`: one plain shape around the parts mounted on
   a plate (or in the wood), as deep as the deepest part plus the room asked for.
+- **Cavities under a plate** (`src/model/underplate.js`; the owner, 28 December 2026: "have the cavities crop to inside the plate and
+  pickguard, also leaving wood for the screws", and "an inward offset of the control plate and/or pickguard, with points that can be further
+  refined"). Shape `under` is the plate's edge moved in (`rim`, 3 mm), less a round of wood at each screw (`post`, 3 mm; both assumed), less
+  the smallest wall beside the neck pocket, with no corner tighter than the bit. Any other top cavity can name a plate (one that follows its parts does not, to start: the air beside the parts comes first) (`within`: its id,
+  or `'all'` for the plates together) and is cut back to that same room; what was drawn is kept and shows dotted. As points, the line runs
+  straight past the screws, and their wood is still cut out of it afterwards: so there are few points, and moving a screw moves its wood.
+  Screws of a loaded plate are its small round holes within 12 mm of the edge. Cavities are shaped after the plates (`derive.js`), so a
+  plate's screws never move for one. Under a whole pickguard the cavity runs into the pickup routs and can leave no place for a dowel hole.
 - **Wiring channels** (`design.channels`) are cut in the top or back like any rout. A *drilled* one is on the drawing
   and in the wiring check only.
 - **What fits** (`partFits`, `clashes`, `uncovered`, `wiring`) feeds the build checks, the colors on the drawing and

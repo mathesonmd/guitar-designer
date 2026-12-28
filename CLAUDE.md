@@ -25,9 +25,9 @@ from what this app produces, so these rules carry more weight than speed.
 
 ## Before saying a change is done
 
-    npm test                  # 357 geometry and export tests (many of them build a CAD solid)
+    npm test                  # 365 geometry and export tests (many of them build a CAD solid)
     npm run build
-    node test/interact.mjs    # 72 click-through steps in headless Chromium
+    node test/interact.mjs    # 73 click-through steps in headless Chromium
     node test/viewer.mjs      # 25 checks of the claude.ai artifact build
 
 All must pass. Add a test for every new behavior and for every bug fixed. The two browser scripts need
@@ -295,6 +295,9 @@ confirmed. If the `gmsh` Python package is installed it also opens the STEP file
   from real measurements, starting with those on the guitar he is copying, and that a maker's STEP or STL could be loaded for the picture.
 - 28 December 2026: "The photo should have fade controls. You should be able to turn off the pickguard to see the cavities below." Both are in
   the Show menu, which the drawing and the 3D picture share (`show` in `App.jsx`). A long file name must never push a control off a panel.
+- Same day: "It would be nice to have the cavities crop to inside the plate and pickguard, also leaving wood for the screws, so you can easily
+  create them and be sure they are covered and can be screwed in solid. Let's have the option to make a cavity that is an inward offset of the
+  control plate and/or pickguard, with points that can be further refined": `src/model/underplate.js`; README "Controls, plates and routs".
 - Look at the neck before sending him any change: the "Back of headstock" view in the app, and a shaded
   rendering of the saved STL itself (he judges the STL in a shiny viewer, where seams show that the app's
   picture hides). The first headstock was sent checked by numbers only.
@@ -434,6 +437,9 @@ colors in the 3D picture.
 **Also built, 28 December 2026 (second round):** hardware with its real shapes in the 3D picture: pole pieces, knobs, saddles, tremolo arms, screws;
 dragging twice as quick with an edge bevel on (`EdgeIndex.nearest`).
 
+**Also built, 28 December 2026 (third round):** a fade slider for photos, hiding the pickguard; cavities that fill the room under a plate or are
+cut back to it, with wood left at its screws, as points to refine.
+
 **Not built:** loading a maker's STEP or STL for the picture, a neck plate in any file, a gap between the two pieces of a cut pickguard, correcting a photo for a camera tipped sideways, an add-on template for another neck pocket, router-base insert plugs like the one in the StewMac set, a neck template in the set, neck screws tilted to the heel's slope, a contoured heel on the neck itself, a purfling channel on the back, rounding a corner to a radius, tracing anything but the body from a photo, correcting a lens's bending; drafting curves in the 3D volute view and the truss rod view, a side view drawn over a U ridge; the Neck Angle Calculator's own page
 and templates, other numbers of strings on a guitar, side dots on the guitar's drawing, the fretboard's radius in the 3D picture, a carved top's
 rise in the bridge height check, bass strings, necks and bridges, EverTune T and G,
@@ -463,6 +469,7 @@ the saddle heights; LuthierXpert itself was never run (its website was read); th
 cloud session, not by the owner), but no toolpath or G-code has been made from one.
 
 **Waiting on the owner:**
+- Cavities under a plate (28 December 2026): the wood he leaves under a plate's edge and around its screws (3 mm each, assumed).
 - The neck plate (28 December 2026): its small roundover (1/16 in) and taper (30 mm), both assumed; makes or caliper sizes of the pickups, knobs,
   bridge and tremolo on the guitar he is copying.
 - His five points (27 December 2026): whether dragging is quick on his computer; whether his photo's headstock lines up once its angle is

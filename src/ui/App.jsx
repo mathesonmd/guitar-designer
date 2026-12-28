@@ -21,7 +21,7 @@ import { POCKET_SHEET, SCRIBE, ADDON_SHEET, DOWEL, TAB, LETTER, DEEPEST } from '
 import { SOURCES, BASIS_LABEL } from '../data/sources.js';
 import { SETUP_START, SADDLE_HEIGHTS } from '../data/setup.js';
 import { NUT_THICKNESS_START, TUNER_START, NECK_PROFILES, NECK_PROFILE_BASIS } from '../data/neckprofiles.js';
-import { PART_TYPES, PLATE_START } from '../data/controls.js';
+import { PART_TYPES, PLATE_START, UNDER_START } from '../data/controls.js';
 import { expandOutline, nodesToSvgPath, flattenNodes } from '../core/path.js';
 import { fitClosed } from '../core/fit.js';
 import { signedArea, bbox } from '../core/poly.js';
@@ -513,7 +513,7 @@ function SourcesDialog({ design, onClose }) {
             <td>{key(t.basis.hole[0])} {t.slot ? '' : `${fmtWithUnit(t.d, u)}. `}{t.basis.hole[2]}{src(t.basis.hole[1])}</td></tr>
         ))}
       </tbody></table></div>
-      <p>{key('assumed')} Knob sizes, pickguard thickness ({fmtWithUnit(PLATE_START.thickness, u)}), plate screws, the air around parts and the size of a wiring channel are starting values. {key('published')} The T-style control plate’s length, width, thickness and screw spacing. {src(['fenderTPlate', 'tPlate'])}</p>
+      <p>{key('assumed')} Knob sizes, pickguard thickness ({fmtWithUnit(PLATE_START.thickness, u)}), plate screws, the air around parts, the wood left under a plate’s edge ({fmtWithUnit(UNDER_START.rim, u)}) and around its screws ({fmtWithUnit(UNDER_START.post, u)}), and the size of a wiring channel are starting values. {key('published')} The T-style control plate’s length, width, thickness and screw spacing. {src(['fenderTPlate', 'tPlate'])}</p>
       <h4>Tuners</h4>
       <p>{key('assumed')} The post each string winds on starts at {fmtWithUnit(TUNER_START.post, u)} across, the size in shops’ listings for one Gotoh tuner; other tuners are sold with 6 mm posts. The hole size, the spacing and the distance to the headstock’s edge are starting values. Measure your tuners.</p>
       <h4>Neck thickness</h4>

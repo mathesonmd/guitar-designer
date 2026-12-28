@@ -9,6 +9,7 @@ import { PART_TYPES, PART_FAMILIES, FOLLOW_BASIS, PLATE_BASIS, CHANNEL_KINDS } f
 import { newId, makeCavity } from '../model/design.js';
 import { makePart, partSizes, partFits, partType, makePlate, plateAround, startingGuard, withGuard, tStylePlate, turnPlate, movePlate, scalePlate, partsForHoles, defaultFollow, makeChannel, pointsFor, removePlate } from '../model/controls.js';
 import { trimPlate, screwsByThemselves, setScrewInset, screwsOffLine } from '../model/platecut.js';
+import { cavityUnder, cavityPoints } from '../model/underplate.js';
 import { bbox } from '../core/poly.js';
 
 const DEG = 180 / Math.PI;
@@ -70,6 +71,8 @@ export default function ControlsPanel({ design, g, sel, setSel, change, onImport
     const at = last ? { x: last.x, y: last.y - 32 } : p ? { x: p.x, y: p.y } : { x: 100, y: -40 };
     add('controls', makePart(newId('ct'), type, at.x, at.y, { mount: host }), 'control');
   };
+  // a cavity that fills the room under a plate ('all': under every plate together)
+  const fitUnder = (within) => { const id = cavityUnder(design, within, () => made).id; change((d) => cavityUnder(d, within, () => made).design); setSel({ kind: 'cavity', id }); }, made = newId('cv');
   const mount = (c, id) => change((d) => ({ ...d, controls: d.controls.map((q) => (q.id === c.id ? { ...q, mount: id || null } : q)) }));
   const startPlate = (p, parts, extra) => { change((d) => ({ ...d, plates: [...d.plates, p], ...extra(d, parts) })); setSel({ kind: 'plate', id: p.id }); };
 
@@ -151,7 +154,8 @@ export default function ControlsPanel({ design, g, sel, setSel, change, onImport
             <button className="btn small" data-k="plate-cut" onClick={() => { if (!free) change((d) => drawnOut(d, p, b)); onLay('cut', p.id); }}>Cut it in two…</button>
             <button className="btn small" data-k="plate-screw" onClick={() => onLay('screw', p.id)}>Add screws by hand…</button>
             {holes > 0 && <button className="btn small" data-k="plate-parts" onClick={() => change((d) => partsForHoles(d, p.id, newId))}>Put a part in each large hole</button>}
-            {!rout && <button className="btn small" data-k="plate-rout" onClick={() => add('cavities', defaultFollow(p.id, newId('cv'), 'Control cavity', design.body.thickness), 'cavity')}>Rout the top to fit its parts</button>}
+            <button className="btn small" data-k="plate-under" onClick={() => fitUnder(p.id)}>Make a cavity that fits under it</button>
+            {!rout && <button className="btn small" data-k="plate-rout" onClick={() => add('cavities', defaultFollow(p.id, newId('cv'), 'Control cavity', design.body.thickness), 'cavity')}>Make a cavity around its parts</button>}
           </div>
           <Tip>Drag the plate on the drawing: its parts, and any rout that follows them, go with it. Drag any screw to place it yourself. If it runs past the body, press “Trim its points to what shows”, then shape the rest.{(p.holes || []).length ? ` Its file brought ${p.holes.length} holes: press “Put a part in each large hole” to fit your controls.` : ''}</Tip>
         </>);
@@ -162,41 +166,49 @@ export default function ControlsPanel({ design, g, sel, setSel, change, onImport
       </Group>
 
       <Group id="ctl-routs" title="Control cavities" hint={design.cavities.length || ''} open={!!(sel && design.cavities.some((c) => c.id === sel.id)) || undefined} defaultOpen action={<AddMenu>
+        {plates.map((p) => <button key={p.id} role="menuitem" data-k="cavity-under" onClick={() => fitUnder(p.id)}>Under the {low(p.name)}<small>Its shape moved in, with wood left for the screws</small></button>)}
+        {plates.length > 1 && <button role="menuitem" data-k="cavity-under-all" onClick={() => fitUnder('all')}>Under all the plates together<small>Runs on from one plate to the next</small></button>}
         <button role="menuitem" onClick={() => add('cavities', makeCavity(95, -30, design.body.thickness), 'cavity')}>Back cavity</button>
         <button role="menuitem" data-k="rout-follow" onClick={() => add('cavities', { ...defaultFollow(null, newId('cv'), 'Control cavity', design.body.thickness), depth: makeCavity(0, 0, design.body.thickness).depth, room: 6 }, 'cavity')}>Back cavity that follows the parts</button>
-        <button role="menuitem" onClick={() => add('cavities', { ...makeCavity(95, -30, design.body.thickness), side: 'top', w: 36, h: 100, r: 8 }, 'cavity')}>Top rout</button>
+        <button role="menuitem" onClick={() => { const p = plates.find((q) => sel && q.id === sel.id) || plates[0]; add('cavities', { ...makeCavity(p ? p.x : 95, p ? p.y : -30, design.body.thickness), side: 'top', w: 36, h: 100, r: 8, within: p ? p.id : null }, 'cavity'); }}>Top rout</button>
       </AddMenu>}>
       {design.cavities.map((c) => {
-        const set = (patch) => setItem('cavities', c.id, patch), v = g.cavities.find((q) => q.id === c.id), follow = c.shape === 'follow', free = c.shape === 'free', top = c.side === 'top', auto = follow && c.follow !== 'body' && c.deepest;
-        return card('cavities', 'cavity', c, `${c.name} (${top ? 'top' : 'back'})`, v && v.poly ? `${fmtLen(v.depth, u)} deep` : 'no parts', () => <>
+        const set = (patch) => setItem('cavities', c.id, patch), v = g.cavities.find((q) => q.id === c.id), follow = c.shape === 'follow', fills = c.shape === 'under', free = c.shape === 'free', top = c.side === 'top', auto = (fills || (follow && c.follow !== 'body')) && c.deepest, hung = design.controls.some((q) => (c.within === 'all' ? q.mount : q.mount === c.within));
+        const toPoints = () => { const f = cavityPoints(design, g, c); if (!f) return; set({ ...f, depth: v.depth }); setSel({ kind: 'outline', of: 'cavity', id: c.id }); };
+        return card('cavities', 'cavity', c, `${c.name} (${top ? 'top' : 'back'})`, v && v.poly ? `${fmtLen(v.depth, u)} deep` : v && v.tight ? 'no room' : 'no parts', () => <>
           <Row label="Name" wide><input id="cv-name" type="text" value={c.name} onChange={(e) => set({ name: e.target.value || 'Cavity' })} /></Row>
-          <Row label="Cut from the"><Seg label="Cut from the" value={c.side} onChange={(s) => set({ side: s, cover: s === 'top' ? false : c.cover, ...(follow ? { follow: s === 'top' ? (plates[0] ? plates[0].id : c.follow) : 'body', deepest: s === 'top' } : {}) })} options={[{ value: 'top', label: 'Top' }, { value: 'back', label: 'Back' }]} /></Row>
-          <Row label="Shape" wide><Seg label="Shape" value={c.shape || 'rect'} onChange={(s) => {
-            if (s === 'free') { const poly = v && v.poly; if (!poly) return; const b = bbox(poly); set({ shape: 'free', x: b.cx, y: b.cy, angle: 0, depth: v.depth, outline: pointsFor(poly, b.cx, b.cy) }); setSel({ kind: 'outline', of: 'cavity', id: c.id }); }
+          <Row label="Cut from the"><Seg label="Cut from the" value={c.side} onChange={(s) => set({ ...(s === 'back' && fills ? { ...(cavityPoints(design, g, c) || {}), shape: v.poly ? 'free' : 'rect', depth: v.depth } : {}), side: s, within: null, cover: s === 'top' ? false : c.cover, ...(follow ? { follow: s === 'top' ? (plates[0] ? plates[0].id : c.follow) : 'body', deepest: s === 'top' } : {}) })} options={[{ value: 'top', label: 'Top' }, { value: 'back', label: 'Back' }]} /></Row>
+          <Row label="Shape" wide><select id="cv-shape" aria-label="Shape" value={c.shape || 'rect'} onChange={(e) => { const s = e.target.value;
+            if (s === 'free') toPoints();
+            else if (s === 'under') set({ shape: 'under', within: c.within || (follow && c.follow !== 'body' ? c.follow : plates[0].id), deepest: true, cover: false });
             else if (s === 'follow') { const f = defaultFollow(top ? (plates[0] || {}).id : null, c.id, c.name, design.body.thickness); set({ ...f, side: c.side, follow: top ? (plates[0] ? plates[0].id : 'body') : 'body', deepest: top, depth: v ? v.depth : c.depth, cover: c.cover, ledge: c.ledge, coverDepth: c.coverDepth }); }
             else { const b = v && v.poly ? bbox(v.poly) : null; set({ shape: 'rect', depth: v ? v.depth : c.depth, ...(b ? { x: b.cx, y: b.cy, w: b.w, h: b.h, angle: 0 } : {}), r: Math.max(c.r, 6) }); }
-          }} options={[{ value: 'follow', label: 'Follows parts' }, { value: 'rect', label: 'Rectangle' }, { value: 'free', label: 'Drawn' }]} /></Row>
+          }}>{top && plates.length > 0 && <option value="under">Fills the room under a plate</option>}<option value="follow">Follows its parts</option><option value="rect">Rectangle</option><option value="free">Drawn with points</option></select></Row>
+          {top && plates.length > 0 && <Row label={fills ? 'Fits under' : 'Keep it under'} wide><select id="cv-within" aria-label={fills ? 'Fits under' : 'Keep it under'} value={c.within || ''} onChange={(e) => set({ within: e.target.value || null })}>{!fills && <option value="">Nothing: leave it as drawn</option>}{plates.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}{plates.length > 1 && <option value="all">All the plates together</option>}</select></Row>}
+          {top && c.within && <Row label="Wood under the plate’s edge" htmlFor="cv-rim" basis={badge(FOLLOW_BASIS.rim, ROUT_HOW.rim)}><Len id="cv-rim" units={u} value={c.rim} min={0} max={60} onChange={(q) => set({ rim: q })} /></Row>}
+          {top && c.within && <Row label="Wood around each screw" htmlFor="cv-post" basis={badge(FOLLOW_BASIS.post, ROUT_HOW.post)}><Len id="cv-post" units={u} value={c.post} min={0} max={30} onChange={(q) => set({ post: q })} /></Row>}
+          {v && v.drawn && !follow && <p className="note" data-k="cavity-cut-back">Cut back to stay under the plate and clear of its screws. The dotted line is what you drew.</p>}
           {follow && top && plates.length > 1 && <Row label="Parts on" wide><select value={c.follow} aria-label="Follows the parts on" onChange={(e) => set({ follow: e.target.value })}>{plates.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Row>}
           {follow && <Row label="Room beside the parts" htmlFor="cv-room" basis={badge(FOLLOW_BASIS.room, ROUT_HOW.room)}><Len id="cv-room" units={u} value={c.room} min={0} max={60} onChange={(q) => set({ room: q })} /></Row>}
-          {follow && <Row label="Tightest corner radius" htmlFor="cv-r" basis={badge(FOLLOW_BASIS.r, ROUT_HOW.r)}><Len id="cv-r" units={u} value={c.r} min={0} max={60} onChange={(q) => set({ r: q })} /></Row>}
-          {!follow && !free && <>
+          {(follow || fills) && <Row label="Tightest corner radius" htmlFor="cv-r" basis={badge(FOLLOW_BASIS.r, ROUT_HOW.r)}><Len id="cv-r" units={u} value={c.r} min={0} max={60} onChange={(q) => set({ r: q })} /></Row>}
+          {!follow && !fills && !free && <>
             <Row label="Length" htmlFor="cv-h"><Len id="cv-h" units={u} value={c.h} min={5} max={400} onChange={(q) => set({ h: q })} /></Row>
             <Row label="Width" htmlFor="cv-w"><Len id="cv-w" units={u} value={c.w} min={5} max={400} onChange={(q) => set({ w: q })} /></Row>
             <Row label="Corner radius" htmlFor="cv-r"><Len id="cv-r" units={u} value={c.r} min={0} max={150} onChange={(q) => set({ r: q })} /></Row>
             <Row label="Turn" htmlFor="cv-a"><Num id="cv-a" value={c.angle * DEG} step={1} digits={1} suffix="°" min={-180} max={180} onChange={(q) => set({ angle: q / DEG })} /></Row>
           </>}
-          {!follow && <Row label="Across, from the centerline" htmlFor="cv-x"><Len id="cv-x" units={u} value={c.x} onChange={(q) => set({ x: q })} /></Row>}
-          {!follow && <Row label="Along, from the scale line" htmlFor="cv-y"><Len id="cv-y" units={u} value={c.y} onChange={(q) => set({ y: q })} /></Row>}
-          {follow && c.follow !== 'body' && <Row label=""><Check id="cv-deepest" checked={c.deepest} onChange={(q) => set({ deepest: q, depth: v ? v.depth : c.depth })}>As deep as the deepest part needs</Check></Row>}
-          {auto && <Row label="Room under it" htmlFor="cv-under" basis={badge(FOLLOW_BASIS.under, ROUT_HOW.under)}><Len id="cv-under" units={u} value={c.under} min={0} max={30} onChange={(q) => set({ under: q })} /></Row>}
-          {!auto && <Row label={`Depth from the ${top ? 'top' : 'back'}`} htmlFor="cv-depth" basis={<Basis kind="shop" text={ROUT_HOW.depth} />}><Len id="cv-depth" units={u} value={c.depth} min={1} max={design.body.thickness} onChange={(q) => set({ depth: q })} /></Row>}
+          {!follow && !fills && <Row label="Across, from the centerline" htmlFor="cv-x"><Len id="cv-x" units={u} value={c.x} onChange={(q) => set({ x: q })} /></Row>}
+          {!follow && !fills && <Row label="Along, from the scale line" htmlFor="cv-y"><Len id="cv-y" units={u} value={c.y} onChange={(q) => set({ y: q })} /></Row>}
+          {((follow && c.follow !== 'body') || (fills && hung)) && <Row label=""><Check id="cv-deepest" checked={c.deepest} onChange={(q) => set({ deepest: q, depth: v ? v.depth : c.depth })}>As deep as the deepest part needs</Check></Row>}
+          {auto && (follow || hung) && <Row label="Room under it" htmlFor="cv-under" basis={badge(FOLLOW_BASIS.under, ROUT_HOW.under)}><Len id="cv-under" units={u} value={c.under} min={0} max={30} onChange={(q) => set({ under: q })} /></Row>}
+          {(!auto || (fills && !hung)) && <Row label={`Depth from the ${top ? 'top' : 'back'}`} htmlFor="cv-depth" basis={<Basis kind="shop" text={ROUT_HOW.depth} />}><Len id="cv-depth" units={u} value={c.depth} min={1} max={design.body.thickness} onChange={(q) => set({ depth: q })} /></Row>}
           {!top && <Row label=""><Check checked={c.cover} onChange={(q) => set({ cover: q })}>Recess for a cover plate</Check></Row>}
           {!top && c.cover && <>
             <Row label="Ledge width" basis={<Basis kind="assumed" text="Set how far the recess extends past the cavity. Leave enough for the cover’s screws." />}><Len units={u} value={c.ledge} min={1} max={30} onChange={(q) => set({ ledge: q })} /></Row>
             <Row label="Recess depth" basis={<Basis kind="assumed" text="Measure the thickness of your cover plate." />}><Len units={u} value={c.coverDepth} min={0.5} max={12} onChange={(q) => set({ coverDepth: q })} /></Row>
           </>}
-          {free && <div className="addrow"><button className="btn small" onClick={() => setSel({ kind: 'outline', of: 'cavity', id: c.id })}>Reshape its outline</button></div>}
-          <Tip>{follow ? 'Move a part and this rout changes with it. Choose Drawn to shape it by hand.' : free ? 'Drag its points on the drawing, or drag inside it to move it.' : 'Drag it on the drawing to move it.'}</Tip>
+          {v && v.poly && <div className="addrow"><button className="btn small" data-k="cavity-points" onClick={() => (free ? setSel({ kind: 'outline', of: 'cavity', id: c.id }) : toPoints())}>Reshape its outline</button></div>}
+          <Tip>{fills ? 'It changes with the plate and its screws. Press “Reshape its outline” to pull its points in where you want to keep more wood. It still cannot run past the plate or into its screws.' : follow ? 'Move a part and this rout changes with it. Press “Reshape its outline” to shape it by hand.' : free ? 'Drag its points on the drawing, or drag inside it to move it.' : 'Drag it on the drawing to move it.'}</Tip>
         </>);
       })}
       

@@ -5,7 +5,7 @@ import { cleanAddOns } from './addons.js';
 import { cleanCurves } from './curves.js';
 import { cleanRest } from './push.js';
 import { makePart, makePlate, makeChannel } from './controls.js';
-import { PART_TYPES, TYPE_FOR_KIND } from '../data/controls.js';
+import { PART_TYPES, TYPE_FOR_KIND, UNDER_START } from '../data/controls.js';
 import { NECK_PRESETS } from '../data/necks.js';
 import { cleanSections } from './bevelsections.js';
 import { cleanHeel, heelFromBefore } from './heel.js';
@@ -94,6 +94,7 @@ export function makeCavity(x, y, thickness) {
   return {
     id: newId('cv'), name: 'Control cavity', side: 'back', shape: 'rect', x, y, w: 62, h: 118, r: 14, angle: 0,
     depth: Math.max(5, thickness - WOOD_LEFT_UNDER_CONTROLS), cover: false, ledge: 6, coverDepth: 3,
+    within: null, ...UNDER_START, // (the plate that has to cover it, if any: underplate.js)
   };
 }
 

@@ -663,7 +663,8 @@ export default function Canvas2D({ design, settled, g, sel, setSel, edit, begin,
               {p.holes.filter((h) => !h.part && h.screw === undefined).map((h, i) => <circle key={i} data-k="plate" data-id={p.id} cx={h.x} cy={h.y} r={h.d / 2} fill="var(--ink)" stroke="var(--bone)" strokeWidth="1" {...NS} style={{ cursor: 'move' }} />)}
             </g>;
           })}
-          {item && of === 'cavity' && <path data-k="outline" data-of="cavity" data-id={ofId} d={polyD((g.cavities.find((c) => c.id === ofId) || {}).poly)} fill="none" stroke="transparent" strokeWidth="14" {...NS} style={{ cursor: 'pointer' }} />}
+          {show.cavities && !back && g.cavities.filter((c) => c.drawn && sel && sel.id === c.id && (design.cavities.find((q) => q.id === c.id) || {}).shape !== 'follow').map((c) => <path key={'cd' + c.id} data-k="cavity-drawn" d={polyD(c.drawn)} fill="none" stroke="var(--torch)" strokeWidth="1" strokeDasharray="3 5" {...NS} style={{ pointerEvents: 'none' }} />)}
+          {item && of === 'cavity' && <path data-k="outline" data-of="cavity" data-id={ofId} d={polyD(((c) => (c ? c.drawn || c.poly : null))(g.cavities.find((c) => c.id === ofId)))} fill="none" stroke="transparent" strokeWidth="14" {...NS} style={{ cursor: 'pointer' }} />}
           {!back && g.parts.map(({ id, part, foot, hole, slot, screws }) => {
             const on = sel && sel.id === id, bad = badFit(id), line = on ? 'var(--torch)' : bad ? 'var(--torch)' : 'var(--steel)';
             return <g key={id} data-part={id} data-bad={bad ? '1' : undefined}>

@@ -86,6 +86,8 @@ export const ROUT_HOW = {
   room: 'Set the space to leave beside each part. Solder lugs and wires need room too.',
   r: 'Set this to the radius of your router bit, or larger.',
   under: 'Set the space to leave under the deepest part.',
+  rim: 'Set how much of the plate should rest on wood all the way round.',
+  post: 'Set how much wood to leave around each screw hole, so the screw bites into solid wood.',
   depth: 'Go deeper than your deepest part, and check how much wood is left on the other side.',
 };
 
