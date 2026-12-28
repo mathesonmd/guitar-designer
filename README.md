@@ -561,6 +561,13 @@ shown behind the guitar, with a tracing of the black marker line. Body stage, Ph
 Asked for on 27 December 2026: "tell the scale length of the guitar in the image, then place a guideline at nut, the 12th fret and
 the bridge and it will accurately scale it and place it as a faded ghost image." Body stage, Photos and outlines, Add, Photo of a guitar.
 
+Each photo has a Fade slider under its name, and the Show menu has one for every photo at once (28 December 2026: "The photo should have
+fade controls"; it was there before, but a long file name pushed it off the panel). 0% is the photo as it is. While the slider moves only
+the picture follows; letting go keeps it, as one step to undo. The Show menu also hides the pickguard and plates by themselves, on the
+drawing and in 3D ("turn off the pickguard to see the cavities below"). In 3D the menu lists only what that picture has, and
+hiding the neck or the hardware there leaves the drawing as it was. Picking a
+hidden plate in the panel brings the plates back.
+
 - `src/core/photoscale.js` is the working out. The nut and bridge lines give size and direction, for a photo lying any way round. The
   12th fret is half a scale length from the nut, so where its line falls between the others says how far the camera was tipped along
   the guitar. One perspective puts all three lines where they belong, and the photo is redrawn through it, upright.

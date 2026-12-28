@@ -294,6 +294,15 @@ await step('a photo can be added as a reference and sized to real dimensions', a
   d = await state();
   near(d.ghosts[0].w, 254, 1e-6, 'width set to 10 in');
   const box = await page.locator('.stage image').evaluate((el) => ({ w: +el.getAttribute('width'), h: +el.getAttribute('height') }));
+  // "The photo should have fade controls": a long file name must not push them off the panel, and one drag is one step to undo
+  const fadeAt = () => page.locator('.stage g[opacity]:has(> image), .stage g[opacity]:has(image)').first().evaluate((e) => +e.getAttribute('opacity'));
+  await page.evaluate(() => { document.querySelector('section[data-sec="shape"] .card .head .t').textContent = '010d7a62-b0e0-41e0-9d61-28141f8ce386-a-very-long-file-name'; });
+  const inside = await page.evaluate(() => { const c = document.querySelector('section[data-sec="shape"] .card'), r = c.getBoundingClientRect(); return [...c.querySelectorAll('.head .x, [data-k="fade"]')].map((e) => e.getBoundingClientRect()).every((q) => q.width > 10 && q.right <= r.right && q.left >= r.left); });
+  assert(inside, 'the fade slider and the remove button stay on the panel');
+  const slide = async (loc, to) => { const b = await loc.boundingBox(), n = +(await loc.inputValue()); await page.mouse.move(b.x + 8 + (b.width - 16) * (n / 95), b.y + b.height / 2); await page.mouse.down(); await page.mouse.move(b.x + b.width * 0.5, b.y + b.height / 2, { steps: 4 }); await page.mouse.move(b.x + 8 + (b.width - 16) * to, b.y + b.height / 2, { steps: 4 }); };
+  const was = d.ghosts[0].opacity; await slide(page.locator(`#fade-${id}`), 0.9); assert(await fadeAt() < 0.25, 'the photo fades while the slider moves'); near((await state()).ghosts[0].opacity, was, 1e-9, 'kept only on letting go'); await page.mouse.up(); await settle(700);
+  assert((await state()).ghosts[0].opacity < 0.25, 'kept'); await page.click('button[aria-label="Undo"]'); near((await state()).ghosts[0].opacity, was, 1e-9, 'one step to undo');
+  await page.click('.top button:text-is("Show")'); await slide(page.locator('#show-fade'), 0); await page.mouse.up(); await settle(700); near((await state()).ghosts[0].opacity, 1, 1e-9, 'the Show menu has it too'); await page.screenshot({ path: path.join(out, 'fade.png') }); await page.keyboard.press('Escape'); await page.mouse.click(700, 8);
   near(box.w, 254, 1e-6, 'drawn width'); near(box.h, 127, 1e-6, 'drawn height keeps the proportions');
   await page.locator('section[data-sec="shape"] .card button[aria-label^="Remove"]').click();
   assert((await state()).ghosts.length === 0, 'photo removed');
@@ -1909,6 +1918,12 @@ await step('a pickguard is cut in two along a line; the control piece is chrome 
   const d = await state(); assert(d.plates.length === 2, 'two plates'); const metal = d.plates.find((p) => p.finish === 'chrome'); assert(metal && metal.name === 'Control plate', 'one is chrome');
   assert(d.controls.filter((c) => c.mount === metal.id).length > 1, 'the controls went with it'); assert(await page.locator('path[data-chrome="1"]').count() === 1, 'it is gray on the drawing');
   await page.screenshot({ path: path.join(out, 'guard-cut.png') }); await tab('3D'); await settle(1800); await page.screenshot({ path: path.join(out, 'guard-chrome-3d.png') }); await tab('Drawing'); await settle(300);
+  // "You should be able to turn off the pickguard to see the cavities below": on the drawing and in 3D, from the same menu
+  const menu = () => page.click('.top button:text-is("Show")'), plates = page.locator('.stage path[data-k="plate"]'); await menu(); await page.locator('#show-plates').uncheck(); await settle(200);
+  assert(!(await plates.count()) && await page.locator('.stage path[data-k="pickup"], .stage path[data-k="cavity"]').count() > 0, 'the plates are gone and the cavities are there'); await menu(); await page.screenshot({ path: path.join(out, 'guard-hidden.png') });
+  await tab('3D'); await settle(1500); assert(!(await page.locator('#v3-plate').isChecked()), 'hidden in 3D too'); await menu(); assert(!(await page.locator('#show-grid').count()), 'only what the 3D picture has is listed'); await page.locator('#show-hardware').uncheck(); await settle(500); await menu(); await page.screenshot({ path: path.join(out, 'guard-hidden-3d.png') });
+  await tab('Drawing'); await settle(300); await menu(); assert(await page.locator('#show-hardware').isChecked(), 'the drawing keeps its own hardware'); await menu(); await tab('3D'); await settle(1200); await menu(); await page.locator('#show-hardware').check(); await menu(); await tab('Drawing'); await settle(300); await openSec('controls'); await page.locator('[data-grp="ctl-plates"] .card .head').first().click(); await settle(300);
+  assert(await plates.count() === 2, 'picking one brings them back');
 });
 await step('the photo is stretched over an angled headstock, and the headstock is laid down on it', async () => {
   await openSec('head'); await settle(300); const d = await state(), ang = (d.neck.head.angle * Math.PI) / 180, img = page.locator('[data-k="photo-head"] > g');

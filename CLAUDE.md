@@ -293,6 +293,8 @@ confirmed. If the `gmsh` Python package is installed it also opens the STEP file
   rendering issue" across a cutaway was the 3D picture's triangulator, never the files. "I'd like to be able to apply colors to render":
   built. "How do we go about getting more accurate and realistic hardware models and knobs?": he was told that common parts will be modeled
   from real measurements, starting with those on the guitar he is copying, and that a maker's STEP or STL could be loaded for the picture.
+- 28 December 2026: "The photo should have fade controls. You should be able to turn off the pickguard to see the cavities below." Both are in
+  the Show menu, which the drawing and the 3D picture share (`show` in `App.jsx`). A long file name must never push a control off a panel.
 - Look at the neck before sending him any change: the "Back of headstock" view in the app, and a shaded
   rendering of the saved STL itself (he judges the STL in a shiny viewer, where seams show that the app's
   picture hides). The first headstock was sent checked by numbers only.

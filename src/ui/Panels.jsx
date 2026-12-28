@@ -9,7 +9,7 @@ import BevelSections from './BevelSections.jsx';
 import CurvesPanel from './CurvesPanel.jsx';
 import BoardPanel from './BoardPanel.jsx';
 import { changeNeck, pickNeckStandard, mmPer } from '../fretboard/board.js';
-import { Len, Num, Seg, Check, Row, Basis } from './widgets.jsx';
+import { Len, Num, Seg, Check, Fade, Row, Basis } from './widgets.jsx';
 import { NECK_PRESETS, NECK_FIELDS } from '../data/necks.js';
 import { BRIDGES, BRIDGE_FAMILIES, HOLE_DEPTH_GROUPS } from '../data/bridges.js';
 import { PICKUPS, PICKUP_FAMILIES } from '../data/pickups.js';
@@ -36,7 +36,7 @@ import { bevelPlane, bellyDish } from '../model/solid.js';
 
 const DEG = 180 / Math.PI;
 
-export default function Panels({ step, tab, go, onSaveCnc, design, g, sel, setSel, change, edit, begin, commit, onStarter, onAddGhost, onPrintSheet, onSheetPhoto, onGuitarPhoto, onRescale, onTraceGhost, onImportFretboard, onImportPlate, onLay, solid, fretboard }) {
+export default function Panels({ step, tab, go, onSaveCnc, design, g, sel, setSel, change, edit, begin, commit, onStarter, onAddGhost, onPrintSheet, onSheetPhoto, onGuitarPhoto, onRescale, onTraceGhost, onImportFretboard, onImportPlate, onLay, solid, fretboard, fade }) {
   const u = design.units;
   const fileRef = useRef(null), sheetRef = useRef(null), guitarRef = useRef(null), fbRef = useRef(null);
   // change(fn) records one undo step
@@ -212,11 +212,10 @@ export default function Panels({ step, tab, go, onSaveCnc, design, g, sel, setSe
         {design.ghosts.map((gh) => (
           <div className="card" key={gh.id}>
             <div className="head">
-              <Check checked={gh.visible !== false} onChange={(v) => setItem('ghosts', gh.id, { visible: v })}><span className="t">{gh.name}</span></Check>
-              <span style={{ flex: 1 }} />
-              <input type="range" min="0.1" max="1" step="0.05" aria-label={`${gh.name} opacity`} value={gh.opacity ?? 0.6} onChange={(e) => setItem('ghosts', gh.id, { opacity: +e.target.value })} style={{ width: 64 }} />
+              <Check checked={gh.visible !== false} onChange={(v) => setItem('ghosts', gh.id, { visible: v })}><span className="t" title={gh.name}>{gh.name}</span></Check>
               <button className="x" aria-label={`Remove ${gh.name}`} onClick={() => delItem('ghosts', gh.id)}>×</button>
             </div>
+            <Fade id={`fade-${gh.id}`} value={fade.of(gh)} onLive={(v) => fade.live([gh.id], v)} onDone={fade.done} />
             {gh.image && (
               <div className="body">
                 <div className="acts" style={{ display: 'flex', flexWrap: 'wrap', gap: 6, margin: '8px 0' }}>

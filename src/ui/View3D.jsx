@@ -45,14 +45,15 @@ function paint(st, looks, wood) {
   });
 }
 
-export default function View3D({ design, g, solid, back: fromBack = false, looks, change, edit, begin, commit }) {
+export default function View3D({ design, g, solid, back: fromBack = false, looks, change, edit, begin, commit, show, showLayer }) {
   const wrap = useRef(null), canvas = useRef(null);
   const size = useSize(wrap);
   const three = useRef(null);
-  const [parts, setParts] = useState(true);
-  const [plateOn, setPlateOn] = useState(true); // pickguards and control plates, which hide the routs under them
+  // what is shown on the body, chosen in the Show menu or here: the neck, the hardware, and the pickguards and control plates
+  // that hide the routs under them
+  const { neck3: neckOn, hardware3: hardOn, plates: plateOn } = show, parts = neckOn || hardOn;
   const [boardOn, setBoardOn] = useState(true); // the fretboard, nut and strings, which hide the truss rod channel
-  const rod = g.truss && g.truss.ready ? g.truss : null, bare = !!rod && !boardOn;
+  const rod = g.truss && g.truss.ready ? g.truss : null, bare = !neckOn || (!!rod && !boardOn);
   const [failed, setFailed] = useState(false);
 
   // one-time scene setup
@@ -142,7 +143,6 @@ export default function View3D({ design, g, solid, back: fromBack = false, looks
     const st = three.current;
     if (!st || !solid) return;
     clear(st.extras);
-    if (!parts) { st.render(); return; }
     const T = solid.T, nk = design.neck;
     const zHeelTop = T + nk.heelStandProud, zBoardTop = zHeelTop + (g.neck ? g.neck.board : 5);
     const mat = (color, rough = 0.6, metal = 0, part) => new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal, ...(part ? { userData: { part } } : {}) });
@@ -159,7 +159,7 @@ export default function View3D({ design, g, solid, back: fromBack = false, looks
     // headstock, as one skin (model/neckmesh.js)
     const h = g.neckHalf;
     const neck = g.neck, zTop = neck ? neck.top : zHeelTop;
-    if (neck) {
+    if (neck && neckOn) {
       const hd = neck.head, skin = neckTriangles(neck, rod ? [{ poly: rod.channel, z: neck.top - rod.depth }, ...(rod.access ? [{ poly: rod.access.poly, z: neck.top - rod.access.depth }] : [])] : []);
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.BufferAttribute(skin.positions, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(skin.normals, 3));
@@ -178,7 +178,7 @@ export default function View3D({ design, g, solid, back: fromBack = false, looks
         }
       }
     }
-    if (rod && rod.adjuster) { // the rod's adjuster, lying along the neck
+    if (neckOn && rod && rod.adjuster) { // the rod's adjuster, lying along the neck
       const a = rod.adjuster, m = new THREE.Mesh(new THREE.CylinderGeometry(a.r, a.r, a.len, 32), metal);
       m.position.set(0, (a.y0 + a.y1) / 2, zTop - a.c); st.extras.add(m);
     }
@@ -201,18 +201,18 @@ export default function View3D({ design, g, solid, back: fromBack = false, looks
     // bridge, pickups, knobs
     const solids = [], thick = plateOn ? Math.max(0, ...g.plates.map((p) => p.thickness)) : 0, onTop = T + Math.max(0, thick - 2.5), L = looksNow.current || LOOKS_START;
     const zSaddle = T + (g.bridgeDef.tall ? g.bridgeDef.tall + 2 : 8), halfway = g.fretboard ? Math.min(...g.fretboard.map((q) => q.y)) / 2 : 100;
-    solids.push(...bridgeSolids(g, design.bridge.type, T, zSaddle));
-    for (const p of g.pickups) {
+    if (hardOn) solids.push(...bridgeSolids(g, design.bridge.type, T, zSaddle));
+    if (hardOn) for (const p of g.pickups) {
       const own = design.pickups.find((q) => q.id === p.id), a = ((own.angle || 0) * Math.PI) / 180, at = (q) => ({ x: own.x + q.x * Math.cos(a) - q.y * Math.sin(a), y: own.y + q.x * Math.sin(a) + q.y * Math.cos(a) });
       const made = pickupSolids(own, p.def, at, onTop, L.pickups === 'metal', own.y < halfway); if (made) solids.push(...made); else if (p.body) solids.push({ k: 'slab', part: 'pickups', poly: p.body, z0: T - 2, z1: onTop + 4, ease: 1.2 });
     }
     if (plateOn) for (const p of g.plates) solids.push(...plateScrews(p, T));
     // the neck screws' washers and heads, in their recesses in the back
-    for (const w of g.washers) for (const [r0, r1, deep, at] of [[w.d / 2 - 0.3, w.d / 2 - 0.3, w.floor - w.head, 0], [design.neck.screwBodyHole * 0.95, design.neck.screwBodyHole * 0.55, 1, -0.6]]) {
+    if (hardOn) for (const w of g.washers) for (const [r0, r1, deep, at] of [[w.d / 2 - 0.3, w.d / 2 - 0.3, w.floor - w.head, 0], [design.neck.screwBodyHole * 0.95, design.neck.screwBodyHole * 0.55, 1, -0.6]]) {
       if (!(deep > 0.05)) continue; const k = new THREE.Mesh(new THREE.CylinderGeometry(r1, r0, deep, 32), at ? black : metal); k.rotation.x = Math.PI / 2; k.position.set(w.x, w.y, w.head + at + deep / 2); st.extras.add(k);
     }
     // the flat neck plate on the back, and its screws' heads
-    if (g.neckPlate) {
+    if (hardOn && g.neckPlate) {
       const pl = g.neckPlate, ease = Math.min(0.5, pl.thickness / 3), m = new THREE.Mesh(new THREE.ExtrudeGeometry(new THREE.Shape(pl.outline.map((q) => new THREE.Vector2(q.x, q.y))), { depth: pl.thickness - 2 * ease, bevelEnabled: true, bevelThickness: ease, bevelSize: ease, bevelOffset: -ease, bevelSegments: 2, curveSegments: 1 }), metal);
       m.name = 'neckplate'; m.position.z = -pl.thickness - 0.02 + ease; st.extras.add(m);
       for (const q of pl.screws) { const r = design.neck.screwBodyHole * 0.95; for (const [r0, r1, h, z, what] of [[r, r, 0.4, -pl.thickness - 0.42, metal], [r * 0.45, r * 0.45, 0.1, -pl.thickness - 0.5, black]]) { const k = new THREE.Mesh(new THREE.CylinderGeometry(r0, r1, h, 32), what); k.rotation.x = Math.PI / 2; k.position.set(q.x, q.y, z + h / 2); st.extras.add(k); } }
@@ -227,7 +227,7 @@ export default function View3D({ design, g, solid, back: fromBack = false, looks
       m.position.z = T + 0.02 + ease; st.extras.add(m);
     }
     // each pot, switch and jack at its real size: its body behind the panel, its threads through it, its knob on top
-    for (const f of partFits(design, g)) {
+    if (hardOn) for (const f of partFits(design, g)) {
       const c = f.part, on = f.host === 'plate' ? T + f.panel : T, under = f.host === 'plate' ? T : f.cut ? f.cut.depth : null;
       if (under !== null) {
         ex(footprint(c, 0, 0.1), Math.max(0.2, under - c.depth), under - 0.05, metal);
@@ -254,7 +254,7 @@ export default function View3D({ design, g, solid, back: fromBack = false, looks
     const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3));
     st.extras.add(new THREE.LineSegments(sg, new THREE.LineBasicMaterial({ color: 0xd9dde2 })));
     paint(st, looksNow.current, WOOD_COLOR[design.body.wood] || WOOD_COLOR.alder); st.render();
-  }, [solid, g, parts, bare, plateOn, design.neck, design.bridge.type, looks && looks.knobShape, looks && looks.pickups === 'metal']);
+  }, [solid, g, neckOn, hardOn, bare, plateOn, design.neck, design.bridge.type, looks && looks.knobShape, looks && looks.pickups === 'metal']);
 
   // a color changed: nothing is built again for that
   useEffect(() => { const st = three.current; if (st) { paint(st, looks, WOOD_COLOR[design.body.wood] || WOOD_COLOR.alder); st.render(); } }, [looks]); // eslint-disable-line
@@ -275,11 +275,11 @@ export default function View3D({ design, g, solid, back: fromBack = false, looks
       <div className="viewopts">
         <Colors looks={looks || LOOKS_START} change={change} edit={edit} begin={begin} commit={commit} />
         <Seg label="View" value="" onChange={(v) => look(...{ front: [0, Math.PI / 2 - 0.001], back: [Math.PI, Math.PI / 2 - 0.001], angle: [-0.5, 1.22], edge: [Math.PI / 2, Math.PI / 2 - 0.001], joint: [Math.PI - 0.35, 1.2, 'joint'], head: [Math.PI - 0.75, 1.15, 'nut'] }[v])}
-          options={[{ value: 'angle', label: 'Angle' }, { value: 'front', label: 'Front' }, { value: 'back', label: 'Back' }, { value: 'edge', label: 'Edge' }, { value: 'joint', label: 'Neck joint' }, ...(g.neck && g.neck.head && parts ? [{ value: 'head', label: 'Back of headstock' }] : [])]} />
-        <div className="float" style={{ position: 'static' }}><Check checked={parts} onChange={setParts}>Neck and hardware</Check></div>
-        {rod && parts && <div className="float" style={{ position: 'static' }}><Check id="v3-board" checked={boardOn} onChange={setBoardOn}>Fretboard and strings</Check></div>}
-        {g.plates.length > 0 && parts && <div className="float" style={{ position: 'static' }}><Check id="v3-plate" checked={plateOn} onChange={setPlateOn}>{g.plates.length > 1 ? 'Plates' : g.plates[0].name}</Check></div>}
-        {rod && parts && <button className="btn" data-k="look-rod" onClick={() => { setBoardOn(false); st3(); }}>Look at the truss rod</button>}
+          options={[{ value: 'angle', label: 'Angle' }, { value: 'front', label: 'Front' }, { value: 'back', label: 'Back' }, { value: 'edge', label: 'Edge' }, { value: 'joint', label: 'Neck joint' }, ...(g.neck && g.neck.head && neckOn ? [{ value: 'head', label: 'Back of headstock' }] : [])]} />
+        <div className="float" style={{ position: 'static' }}><Check checked={parts} onChange={(v) => { showLayer('neck3', v); showLayer('hardware3', v); }}>Neck and hardware</Check></div>
+        {rod && neckOn && <div className="float" style={{ position: 'static' }}><Check id="v3-board" checked={boardOn} onChange={setBoardOn}>Fretboard and strings</Check></div>}
+        {g.plates.length > 0 && <div className="float" style={{ position: 'static' }}><Check id="v3-plate" checked={plateOn} onChange={(v) => showLayer('plates', v)}>{g.plates.length > 1 ? 'Plates' : g.plates[0].name}</Check></div>}
+        {rod && neckOn && <button className="btn" data-k="look-rod" onClick={() => { setBoardOn(false); st3(); }}>Look at the truss rod</button>}
       </div>
       <div className="zoomctl"><button type="button" aria-label="Closer" onClick={() => three.current && three.current.zoom(0.8)}>+</button><button type="button" aria-label="Farther" onClick={() => three.current && three.current.zoom(1.25)}>−</button><button type="button" className="z" aria-label="See the whole guitar" onClick={() => { const st = three.current; if (st) look(st.az, st.pol); }}>fit</button></div>
       <div className="hintline"><span>Drag to turn · right-drag or Shift-drag to slide · scroll to zoom</span><span>The fretboard and hardware are shown for looks</span></div>

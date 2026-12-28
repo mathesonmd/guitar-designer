@@ -170,6 +170,12 @@ input[type=range]{accent-color:var(--blue);width:110px}
 .card.sel{border-color:var(--blue)}
 .card > .head{display:flex;align-items:center;gap:8px;padding:7px 6px 7px 11px;cursor:pointer}
 .card > .head .t{flex:1;min-width:0;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card > .head > .check{flex:1;min-width:0}
+.fade{display:flex;align-items:center;gap:10px;padding:4px 11px 8px;font-size:13px}
+.fade input[type=range]{flex:1;min-width:0;width:auto}
+.fade b{font-weight:400;font-variant-numeric:tabular-nums;color:var(--muted);width:34px;text-align:right}
+.menu .fade{flex-wrap:wrap;gap:3px 8px;padding:0 10px 8px 33px;font-size:12px;color:var(--muted)}
+.menu .fade span{flex:0 0 100%}
 .card > .head .s{color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
 .card > .body{padding:3px 11px 9px;border-top:1px solid var(--edge)}
 .card[data-k="eb-point"]{padding:2px 11px}

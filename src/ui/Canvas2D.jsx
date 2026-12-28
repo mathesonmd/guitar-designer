@@ -652,7 +652,7 @@ export default function Canvas2D({ design, settled, g, sel, setSel, edit, begin,
           )}
 
           {!back && g.channels.filter((c) => c.side === 'drilled').map((c) => <path key={c.id} data-k="channel" data-id={c.id} d={polyD(c.poly)} stroke={sel && sel.id === c.id ? 'var(--torch)' : 'var(--steel)'} strokeWidth="1.2" strokeDasharray="2 4" fill="rgba(154,160,166,.08)" {...NS} style={{ cursor: 'move' }} />)}
-          {show.hardware && !back && g.plates.map((p) => {
+          {show.plates && !back && g.plates.map((p) => {
             const on = sel && sel.id === p.id, reshaping = on && of === 'plate';
             return <g key={p.id}>
               <path data-k="plate" data-id={p.id} fillRule="evenodd" d={p.region.map((e) => polyD(e.outer) + e.holes.map(polyD).join('')).join('')} fill={p.chrome ? 'var(--chrome)' : 'var(--plate)'} data-chrome={p.chrome ? '1' : undefined} stroke={on ? 'var(--torch)' : 'var(--bone)'} strokeWidth={on ? 1.8 : 1.2} {...NS} style={{ cursor: 'move' }} />

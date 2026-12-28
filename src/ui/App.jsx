@@ -43,7 +43,7 @@ import TongueView from './TongueView.jsx';
 import TrussView from './TrussView.jsx';
 import Model3DDialog from './Model3DDialog.jsx';
 import TemplatesView from './TemplatesView.jsx';
-import { Seg, Check, Dialog, Menu, memory } from './widgets.jsx';
+import { Seg, Check, Dialog, Fade, Menu, memory } from './widgets.jsx';
 import { saveFile, readText, slug } from './files.js';
 import { parseDXF, parseSVG, recenter } from './ghostImport.js';
 import { openGuitarPhoto, openPhoto, plainPhoto, reopenPhoto, tracePhoto } from './sheetPhoto.js';
@@ -52,7 +52,9 @@ import { linesOn } from '../core/photoscale.js';
 import { PrintSheetDialog, SheetPhotoDialog } from './SheetDialogs.jsx';
 
 const TABS = [{ value: 'design', label: 'Drawing' }, { value: 'view3d', label: '3D' }, { value: 'templates', label: 'Templates' }];
-const LAYERS = [['ghost', 'Photos and outlines'], ['curves', 'Drafting curves'], ['neck', 'Neck, frets and strings'], ['hardware', 'Bridge and pickup bodies'], ['cavities', 'Cavities'], ['marks', 'Problem markers'], ['grid', 'Grid']];
+const LAYERS = [['ghost', 'Photos and outlines'], ['curves', 'Drafting curves'], ['neck', 'Neck, frets and strings'], ['hardware', 'Bridge, pickups and knobs'], ['plates', 'Pickguard and plates'], ['cavities', 'Cavities'], ['marks', 'Problem markers'], ['grid', 'Grid']];
+// The ones the 3D picture has too. Hiding a pickguard hides it in both; the neck and hardware are put away in each by itself.
+const IN_3D = { neck: 'neck3', hardware: 'hardware3', plates: 'plates' };
 const unflat = (a) => { const p = []; for (let i = 0; i < a.length; i += 2) p.push({ x: a[i], y: a[i + 1] }); return p; };
 const BUILTIN_GHOSTS = { tStyle: { name: 'T-style (shop template)' }, jStyle: { name: 'J-style (shop template)' } };
 const readTab = () => { const h = (typeof location !== 'undefined' ? location.hash : '').replace('#', ''); return TABS.some((t) => t.value === h) ? h : 'design'; };
@@ -84,10 +86,20 @@ export default function App({ keep, setMode, onAlone }) {
   // the list beside the drawing: 'checks', 'measure', or null when it is shrunk to a thin bar; remembered
   const [side, setSideNow] = useState(() => memory.get('bcs.gd.side', null));
   const setSide = (v) => { setSideNow(v); memory.set('bcs.gd.side', v); };
-  const [show, setShow] = useState({ ghost: true, curves: true, neck: true, hardware: true, cavities: true, marks: true, grid: true });
+  const [show, setShow] = useState({ ghost: true, curves: true, neck: true, hardware: true, plates: true, cavities: true, marks: true, grid: true, neck3: true, hardware3: true });
   // how points settle as they are dragged, on every line that can be drawn; remembered
   const [snap, setSnapNow] = useState(() => ({ ...SNAP_START, ...memory.get('bcs.gd.snap', {}) }));
   const setSnap = (patch) => { const v = { ...snap, ...patch }; setSnapNow(v); memory.set('bcs.gd.snap', v); };
+  // Work on a pickguard brings it back into sight, and hiding it puts it down.
+  const onPlate = (s) => !!s && (['plate', 'pscrew'].includes(s.kind) || s.of === 'plate');
+  const showLayer = (k, v) => { setShow((q) => ({ ...q, [k]: v })); if (k === 'plates' && !v && onPlate(sel)) setSel(null); };
+  // How faded a photo is while its slider is held: only the picture follows it. It goes into the design, as one step, on letting go.
+  const [fading, setFading] = useState({}), fadingNow = useRef({});
+  const fade = {
+    live: (ids, opacity) => { fadingNow.current = { ...fadingNow.current, ...Object.fromEntries(ids.map((id) => [id, opacity])) }; setFading(fadingNow.current); },
+    done: () => { const f = fadingNow.current; if (!Object.keys(f).length) return; fadingNow.current = {}; setFading({}); if (ref.current.ghosts.some((q) => f[q.id] !== undefined && f[q.id] !== q.opacity)) change((d) => ({ ...d, ghosts: d.ghosts.map((q) => (f[q.id] === undefined ? q : { ...q, opacity: f[q.id] })) })); },
+    of: (gh) => fading[gh.id] ?? gh.opacity ?? 0.6,
+  };
   const [dialog, setDialog] = useState(null);
   const [toastMsg, setToast] = useState('');
   const [viewCmd, setViewCmd] = useState(null);
@@ -175,11 +187,14 @@ export default function App({ keep, setMode, onAlone }) {
     setSlow({ solid, g3, findings, of: design });
   }), [design]); // eslint-disable-line
 
-  const ghosts = useMemo(() => design.ghosts.map((gh) => {
+  useEffect(() => { if (onPlate(sel) || (lay && ['plate', 'cut', 'screw'].includes(lay.what))) setShow((q) => (q.plates ? q : { ...q, plates: true })); }, [sel, lay]);
+  const ghosts = useMemo(() => design.ghosts.map((q) => (fading[q.id] === undefined ? q : { ...q, opacity: fading[q.id] })).map((gh) => {
     if (gh.builtin) return { ...gh, polys: [unflat(SHOP.ghosts[gh.builtin])] };
     if (gh.image) return gh;
     return { ...gh, polys: gh.polys.map((p) => unflat(p.pts)), closedFlags: gh.polys.map((p) => p.closed) };
-  }), [design.ghosts]);
+  }), [design.ghosts, fading]);
+
+  const photos = design.ghosts.filter((q) => q.image && q.visible !== false);
 
   /* ---- the fretboard ---- */
   const live = boardLive(design);
@@ -241,7 +256,7 @@ export default function App({ keep, setMode, onAlone }) {
     change((d) => { const n = scale ? changeNeck(d, 'scale', scale) : d; return { ...n, ghosts: scaling.of ? n.ghosts.map((q) => (q.id === scaling.of ? { ...q, sheet: undefined, ...gh } : q)) : [...n.ghosts, { id: newId('gh'), name: scaling.name, opacity: 0.5, visible: true, ...gh }] }; });
     setScaling(null); setShow((v) => ({ ...v, ghost: true })); if (tab !== 'design') setTab('design'); setBackNow(false); setViewCmd({ type: 'whole', n: Date.now() });
   };
-  const useScaled = (gh, scale) => { putPhoto(gh, scale); toast(`The photo is behind the guitar at true size.${scale ? ` The design’s scale length is now ${fmtWithUnit(scale, design.units)}: check the neck’s heel and pocket against your neck.` : ''} The slider beside its name sets how faded it is.`, 9000); };
+  const useScaled = (gh, scale) => { putPhoto(gh, scale); toast(`The photo is behind the guitar at true size.${scale ? ` The design’s scale length is now ${fmtWithUnit(scale, design.units)}: check the neck’s heel and pocket against your neck.` : ''} The Fade slider under its name, or in the Show menu, sets how faded it is.`, 9000); };
   const useByHand = async () => { const ph = await plainPhoto(scaling); putPhoto({ ...ph, w: g.bbox.w, x: 0, y: g.bbox.cy, rot: 0 }, null); toast('Photo added. Set its real width under Body, Photos and outlines, then line it up.'); };
 
   // A photo of the printed grid sheet: find its marks, let them be checked, then put it behind the guitar at true size.
@@ -388,7 +403,10 @@ export default function App({ keep, setMode, onAlone }) {
         <Seg label="View" value={tab} onChange={go} options={TABS} />
         <div className="spacer" />
         <Menu label="Show" keep>
-          {LAYERS.map(([k, label]) => <Check key={k} checked={show[k]} onChange={(v) => setShow({ ...show, [k]: v })}>{label}</Check>)}
+          {LAYERS.filter(([k]) => tab !== 'view3d' || IN_3D[k]).map(([k, label]) => [k, label, tab === 'view3d' ? IN_3D[k] : k]).map(([k, label, as]) => <React.Fragment key={k}>
+            <Check id={'show-' + k} checked={show[as]} onChange={(v) => showLayer(as, v)}>{label}</Check>
+            {k === 'ghost' && show.ghost && photos.length > 0 && <Fade id="show-fade" label={photos.length > 1 ? 'Fade the photos' : 'Fade the photo'} value={fade.of(photos[0])} onLive={(v) => fade.live(photos.map((q) => q.id), v)} onDone={fade.done} />}
+          </React.Fragment>)}
         </Menu>
         <Menu label="Snap" keep>
           <Check id="snap-line" checked={snap.line} onChange={(v) => setSnap({ line: v })}>Line up with points, pickups and bridge</Check>
@@ -405,7 +423,7 @@ export default function App({ keep, setMode, onAlone }) {
 
       <div className={'main' + (side ? ' withrail' : '')}>
         <Stages stage={stage} setStage={setStage} tab={tab} go={go} onSaveCnc={() => setDialog('model3d')} design={design} g={g} sel={sel} setSel={setSel} change={change} edit={edit} begin={begin} commit={commit} solid={stale ? null : slow.solid}
-          onStarter={() => setDialog('starter')} onAddGhost={addGhost} onPrintSheet={() => setDialog('sheet')} onSheetPhoto={addSheetPhoto} onGuitarPhoto={openScaling} onRescale={rescale} onTraceGhost={traceGhost} onImportFretboard={importFretboard} onImportPlate={importPlate} onLay={startLay} fretboard={fretboard} />
+          onStarter={() => setDialog('starter')} onAddGhost={addGhost} onPrintSheet={() => setDialog('sheet')} onSheetPhoto={addSheetPhoto} onGuitarPhoto={openScaling} onRescale={rescale} onTraceGhost={traceGhost} onImportFretboard={importFretboard} onImportPlate={importPlate} onLay={startLay} fade={fade} fretboard={fretboard} />
         <main className="stage">
           <div className="stagebody">
           {/* (lineView: which drawn guide line of the neck is being reshaped in place of the drawing, if any) */}
@@ -417,7 +435,7 @@ export default function App({ keep, setMode, onAlone }) {
           {boardView && <BoardView p={board} d={boardDrawing} set={setBoard} table={false} onClose={() => showBoard(false)} />}
           {tab === 'design' && !boardView && !lineView && !trussView && !voluteView && !heelView && <Canvas2D design={design} settled={slow.of} g={g} sel={sel} setSel={setSel} edit={edit} begin={begin} commit={commit} show={show} findings={stale ? [] : slow.findings} viewCmd={viewCmd} ghosts={ghosts} snap={snap} back={back} setBack={lay ? null : setBack} lay={lay} setLay={setLay} onLaid={laid} />}
           {tab === 'design' && lay && <LayBar lay={lay} setLay={setLay} onFinish={() => laid()} />}
-          {tab === 'view3d' && slow.solid && <View3D looks={design.looks} change={change} edit={edit} begin={begin} commit={commit} back={back} design={slow.of || design} g={slow.g3} solid={slow.solid} />}
+          {tab === 'view3d' && slow.solid && <View3D show={show} showLayer={showLayer} looks={design.looks} change={change} edit={edit} begin={begin} commit={commit} back={back} design={slow.of || design} g={slow.g3} solid={slow.solid} />}
           {tab === 'templates' && <TemplatesView design={design} toast={toast} />}
           {toastMsg && <div className="toast" role="status" aria-live="polite">{toastMsg}</div>}
           </div>

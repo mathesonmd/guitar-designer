@@ -89,6 +89,13 @@ export function Check({ checked, onChange, children, id }) {
   return <label className="check"><input id={id} type="checkbox" checked={!!checked} onChange={(e) => onChange(e.target.checked)} />{children}</label>;
 }
 
+// How faded something is: 0% as it is, higher is fainter. `value` is how solid it is drawn (1 is solid). The picture follows
+// while the slider moves (`onLive`), and it is kept on letting go (`onDone`).
+export function Fade({ id, label = 'Fade', value, onLive, onDone }) {
+  const f = Math.round((1 - value) * 100);
+  return <label className="fade" htmlFor={id}><span>{label}</span><input id={id} data-k="fade" type="range" min="0" max="95" step="5" value={f} aria-valuetext={`${f}%`} onChange={(e) => onLive((100 - e.target.value) / 100)} onPointerUp={onDone} onKeyUp={onDone} onBlur={onDone} /><b>{f}%</b></label>;
+}
+
 export function Row({ label, htmlFor, children, wide, basis }) {
   return (
     <div className={'row' + (wide ? ' wide' : '') + (label ? '' : ' solo')}>
