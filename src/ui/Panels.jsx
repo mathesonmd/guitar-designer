@@ -24,6 +24,7 @@ import { layoutStart, tunersAligned, changeTuners, pickShape, untouchedShape } f
 import { unmirrored } from '../model/bevelsections.js';
 import { asBack, bevelKeys } from '../model/backside.js';
 import HeelPanel from './HeelPanel.jsx';
+import CarvePanel from './CarvePanel.jsx';
 import { HEADSTOCK_SHAPES } from '../data/headstocks.js';
 import { INLAY_WORDS } from '../model/fretboard.js';
 import { SETUP_LABELS, SETUP_BASIS, SADDLE_BASIS } from '../data/setup.js';
@@ -552,6 +553,7 @@ export default function Panels({ step, tab, go, onSaveCnc, design, g, sel, setSe
               {backOn && <Row label="Back roundover radius" htmlFor="b-rb"><Len id="b-rb" units={u} value={design.body.roundBack} min={0} max={25} onChange={(v) => set('body', { roundBack: v })} /></Row>}
                 {!topOn && !backOn && <p className="note">Both edges are left square.</p>}
               </Group>
+              <CarvePanel design={design} g={g} sel={sel} setSel={setSel} change={change} edit={edit} begin={begin} commit={commit} />
               <Group id="cont-binding" title="Binding channel around the top edge" check={{ checked: bd.on, onChange: (v) => setB({ on: v }) }}>
 
               {bd.on && <Row label="Channel width" htmlFor="bind-w" basis={size('Measure the thickness of your binding strip.')}><Len id="bind-w" units={u} value={bd.width} min={0.5} max={10} onChange={(v) => setB({ width: v })} /></Row>}
@@ -561,7 +563,7 @@ export default function Panels({ step, tab, go, onSaveCnc, design, g, sel, setSe
               {bd.on && <p className="note">Not on the routing templates.</p>}
               </Group>
               {/* the bevel around the top edge, and the same around the back edge (backside.js) */}
-              {[false, true].map((back) => {
+              {(design.body.carve.on ? [true] : [false, true]).map((back) => {
                 const keys = bevelKeys(back), eb = design.body[keys.store], made = g[keys.made], id = (k) => (back ? 'bb-' : 'eb-') + k, word = back ? 'back' : 'top', line0 = { kind: 'outline', of: 'bevel', ...(back ? { id: 'back' } : {}) };
                 const setE = (patch) => set('body', { [keys.store]: { ...eb, ...patch } });
                 const strip = (text) => <Basis kind="assumed" text={text} />;
@@ -612,7 +614,7 @@ export default function Panels({ step, tab, go, onSaveCnc, design, g, sel, setSe
           const a = design.contours.arm, b = design.contours.belly;
           return (
             <>
-              <Group id="cont-arm" title="Arm bevel on the top" check={{ checked: a.on, onChange: (v) => setC('arm', { on: v }) }}>
+              {!design.body.carve.on && <Group id="cont-arm" title="Arm bevel on the top" check={{ checked: a.on, onChange: (v) => setC('arm', { on: v }) }}>
                 {!a.on && <Tip>Turn this on for a slanted cut where your forearm rests. Then drag its two blue squares on the drawing.</Tip>}
               {a.on && <Row label="Depth at the body edge" htmlFor="arm-drop"><Len id="arm-drop" units={u} value={a.drop} min={1} max={design.body.thickness - 3} onChange={(v) => setC('arm', { drop: v })} /></Row>}
               {a.on && (() => {
@@ -629,7 +631,7 @@ export default function Panels({ step, tab, go, onSaveCnc, design, g, sel, setSe
                   </>
                 );
               })()}
-              </Group>
+              </Group>}
               <Group id="cont-belly" title="Belly cut on the back" check={{ checked: b.on, onChange: (v) => { setC('belly', { on: v }); if (v) setSel({ kind: 'bevel', id: 'belly' }); } }}>
                 {!b.on && <Tip>Turn this on for a hollow in the back where the body sits against your ribs. Then drag its three blue squares on the drawing.</Tip>}
               {b.on && <Row label="Depth at its center" htmlFor="belly-drop"><Len id="belly-drop" units={u} value={b.drop} min={1} max={design.body.thickness - 3} onChange={(v) => setC('belly', { drop: v })} /></Row>}
@@ -678,6 +680,8 @@ export default function Panels({ step, tab, go, onSaveCnc, design, g, sel, setSe
             options={[{ value: 'one', label: 'Both sides on one' }, { value: 'two', label: 'Back on its own' }]} />
         </Row>
         <Tip>{tool.marks === 'two' ? 'The belly cut and other lines for the back get a template of their own, with its lettering up when it lies on the back.' : 'Turn the outline template over for the back. Long dashes are for the front, short dashes for the back, and each label says which.'}</Tip>
+        {g.carve && !g.carve.why && <Check checked={tool.carveSteps} onChange={(v) => change((d) => ({ ...d, tooling: { ...d.tooling, carveSteps: v } }))}>A template for each step of the carved top</Check>}
+        {g.carve && !g.carve.why && tool.carveSteps && <Tip>Rout the pockets first. Then work from template 1 up, each time cutting the wood outside the shape to the depth it says. Where a template has lost its dowel holes, line up its centerline and hold it with tape. Sand the steps away last.</Tip>}
         </Group>
         <Group id="out-pins" title="Dowel holes" check={{ checked: dowels.length > 0, onChange: (v) => change((d) => ({ ...d, tooling: { ...d.tooling, regHoles: v ? null : [] } })) }}>
         {!dowels.length && <Tip>Turn this on for two holes that every template shares, so each one goes back in the same place on the wood.</Tip>}

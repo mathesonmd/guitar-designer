@@ -301,7 +301,7 @@ export function partFits(design, g) {
     if (!at.length) return out;
     const home = at.reduce((a, b) => (b.depth > a.depth ? b : a)), cav = design.cavities.find((q) => q.id === home.ref);
     out.cut = home; out.floor = home.depth;
-    if (!plate) out.panel = T - home.depth;
+    if (!plate) out.panel = T - home.depth - g.topAt(c.x, c.y); // (thinner under a carved top)
     const cover = !plate && cav && cav.cover && cav.ledge > 0 ? cav.coverDepth : 0;
     // beside it: against every rout deep enough for it, joined
     const enough = here.filter((q) => q.depth >= Math.min(c.depth, home.depth) - 1e-6 && (plate || Math.abs(q.depth - home.depth) < 1e-6)), open = union(enough.map((q) => q.poly)), left = difference(fp, open);

@@ -241,12 +241,35 @@ function measured(rc, oc, shape) {
 
 // What the neck heel's contour takes off: everything under one smooth face, the very surface the pictures are made from (its control
 // heights, model/heelfield.js, with the ends of the B-spline brought to its edges).
-function heelTool(rc, oc, f) {
+// (the face: one B-spline surface through a grid of heights, its control heights in `f.poles`)
+function surfaceFace(rc, oc, f, height = (d) => d) {
   const P = f.nx + 2, ends = (n) => { const l = [[[0, 1 / 6], [1, 4 / 6], [2, 1 / 6]], [[1, 2 / 3], [2, 1 / 3]]]; for (let i = 2; i < n; i++) l.push([[i, 1]]); return [...l, [[n - 1, 1 / 3], [n, 2 / 3]], [[n - 1, 1 / 6], [n, 4 / 6], [n + 1, 1 / 6]]]; };
   const U = ends(f.nx), V = ends(f.ny), pts = new oc.NCollection_Array2_gp_Pnt(1, U.length, 1, V.length);
-  U.forEach((us, a) => V.forEach((vs, b) => { let x = 0, y = 0, z = 0; for (const [i, p] of us) for (const [j, q] of vs) { x += p * q * (i - 1); y += p * q * (j - 1); z += p * q * f.poles[j * P + i]; } const p = new oc.gp_Pnt(f.x0 + x * f.H, f.y0 + y * f.H, z); pts.SetValue(a + 1, b + 1, p); p.delete(); }));
+  U.forEach((us, a) => V.forEach((vs, b) => { let x = 0, y = 0, z = 0; for (const [i, p] of us) for (const [j, q] of vs) { x += p * q * (i - 1); y += p * q * (j - 1); z += p * q * f.poles[j * P + i]; } const p = new oc.gp_Pnt(f.x0 + x * f.H, f.y0 + y * f.H, height(z)); pts.SetValue(a + 1, b + 1, p); p.delete(); }));
   const knots = (n) => { const k = new oc.NCollection_Array1_double(1, n), m = new oc.NCollection_Array1_int(1, n); for (let i = 1; i <= n; i++) { k.SetValue(i, i - 1); m.SetValue(i, i === 1 || i === n ? 4 : 1); } return [k, m]; }, [ku, mu] = knots(f.nx), [kv, mv] = knots(f.ny);
-  const face = new oc.BRepBuilderAPI_MakeFace(new oc.Geom_BSplineSurface(pts, ku, kv, mu, mv, 3, 3), 1e-6), down = new oc.gp_Vec(0, 0, -60), solid = rc.cast(new oc.BRepPrimAPI_MakePrism(face.Face(), down).Shape());
+  return rc.cast(new oc.BRepBuilderAPI_MakeFace(new oc.Geom_BSplineSurface(pts, ku, kv, mu, mv, 3, 3), 1e-6).Face());
+}
+function heelTool(rc, oc, f) {
+  const solid = rc.cast(new oc.BRepPrimAPI_MakePrism(surfaceFace(rc, oc, f).wrapped, new oc.gp_Vec(0, 0, -60)).Shape());
+  oc.BRepLib.OrientClosedSolid(solid.wrapped); return solid;
+}
+
+// A carved top on the slab. No cut makes it: the flat top of the slab is exchanged for two faces, a level band out to the edge and the
+// carved surface inside it, and the skin is sewn up again. (Cutting it, the engine took minutes: along the rim the surface all but
+// touches the slab's top the whole way round.) The surface is the one the pictures are made from (model/carve.js).
+function carveTop(rc, oc, slab, f, T, E) {
+  const verts = fitArcs(f.rim, 0.01, true), whole = surfaceFace(rc, oc, f, (d) => T - d);
+  const inUV = verts.map((v) => ({ ...v, x: (v.x - f.x0) / f.H, y: (v.y - f.y0) / f.H }));
+  const wire = drawVerts(rc, inUV).sketchOnFace(whole, 'native').wire;
+  const skin = rc.cast(new oc.BRepBuilderAPI_MakeFace(oc.BRep_Tool.Surface(whole.wrapped), wire.wrapped, true).Face());
+  const isTop = (q) => q.geomType === 'PLANE' && Math.abs(q.center.z - E) < 1e-4 && Math.abs(q.normalAt().z) > 0.999, faces = slab.faces, kind = faces.map(isTop), top = faces.filter((_, i) => kind[i]), rest = faces.filter((_, i) => !kind[i]);
+  if (top.length !== 1) throw new Error('top');
+  // (the hole's edge has to run the other way round from the outer one)
+  const outer = top[0].outerWire(), hole = drawVerts(rc, verts).sketchOnPlane('XY', E).wire, bandOf = (h) => { const m = new oc.BRepBuilderAPI_MakeFace(outer.wrapped, true); m.Add(h); return rc.cast(m.Face()); },
+    ways = [hole.wrapped, oc.TopoDS.Wire(hole.wrapped.Reversed())].map(bandOf), band = rc.measureArea(ways[0]) < rc.measureArea(ways[1]) ? ways[0] : ways[1];
+  const sew = new oc.BRepBuilderAPI_Sewing(0.05, true, true, true, false); for (const q of [...rest, band, skin]) sew.Add(q.wrapped);
+  sew.Perform(new oc.Message_ProgressRange()); if (sew.NbFreeEdges() > 0) throw new Error(`free ${sew.NbFreeEdges()}`);
+  const shell = rc.cast(sew.SewedShape()), solid = rc.cast(new oc.BRepBuilderAPI_MakeSolid(shell.wrapped).Solid());
   oc.BRepLib.OrientClosedSolid(solid.wrapped); return solid;
 }
 
@@ -296,8 +319,9 @@ function buildOnce(rc, oc, design, g, { roundovers = true, pockets = true, smoot
 
   // (a roundover that gets small beside a neck plate is built into the slab: easedslab.js)
   const eased = rB > 0.05 && g.backRound && g.backRound.eased && Math.abs(g.backRound.eased.R - rB) < 1e-6 ? g.backRound.eased : null;
-  let held = 1; const slabOf = (chain) => { const made = easedSlab(rc, oc, chain, T, rT > 0.05 ? rT : 0); held = Math.min(made.least, made.leastTop); return made.solid; };
-  let body; try { body = eased ? slabOf(eased.chain()) : prism(drawOutline(rc, design.outline), 0, T); } catch (err) { throw tooLarge('back'); }
+  let held = 1; const slabOf = (chain) => { const made = easedSlab(rc, oc, chain, E, rT > 0.05 ? rT : 0); held = Math.min(made.least, made.leastTop); return made.solid; };
+  const E = g.carve && !g.carve.why ? T - g.carve.drop : T; // (the body's top edge: lower than its middle on a carved top)
+  let body; try { body = eased ? slabOf(eased.chain()) : prism(drawOutline(rc, design.outline), 0, E); } catch (err) { throw tooLarge('back'); }
   // The outline's straight edges that end in a sharp corner at both ends (the body's edge across the neck
   // pocket is the usual one) are left square, and the rest is rolled. The engine cannot be trusted to roll
   // a roundover along such an edge: on some outlines it returned a flawed face there, on others a face it
@@ -331,12 +355,30 @@ function buildOnce(rc, oc, design, g, { roundovers = true, pockets = true, smoot
       throw tooLarge(z > 0 ? 'top' : 'back');
     }
   };
-  if (!eased) try { roll(rT, T); roll(rB, 0); } catch (err) {
+  if (!eased) try { roll(rT, E); roll(rB, 0); } catch (err) {
     // more than the engine can roll: both edges are built into the slab instead, a little smaller round the tightest curves
     if (!(rB > 0.05)) throw err;
     const own = expandOutline(design.outline), nodes = signedArea(own) > 0 ? own : own.slice().reverse().map((n) => ({ ...n, ix: n.ox, iy: n.oy, ox: n.ix, oy: n.iy }));
     try { body = slabOf({ nodes, radii: nodes.map(() => rB) }); squareEdges = false; } catch (e) { throw err; }
   }
+
+  // binding channel: everything outside its inner edge, from the channel floor up
+  function bindingCut() {
+    if (!g.binding || !g.binding.inner.length) return [];
+    const b = g.bbox, m = 20, zf = E - g.binding.depth;
+    let ring = prism(rc.drawRoundedRectangle(b.w + 2 * m, b.h + 2 * m).translate(b.x0 + b.w / 2, b.y0 + b.h / 2), zf, T + PAST);
+    for (const inner of g.binding.inner) ring = ring.cut(prism(drawVerts(rc, fitArcs(inner, 0.01, true)), zf - PAST, T + 2 * PAST));
+    // In two pieces that overlap by a millimeter, not as one closed ring: the engine has handed the body
+    // back uncut, with no error, for a whole ring (a 2 mm channel on one outline, where 1.9 and 2.01 mm
+    // cut cleanly), and cut the same ring correctly in pieces.
+    const half = (x0, x1) => ring.intersect(prism(rc.drawRectangle(x1 - x0, b.h + 4 * m).translate((x0 + x1) / 2, b.y0 + b.h / 2), zf - 2 * PAST, T + 3 * PAST));
+    const split = b.x0 + b.w * 0.53;
+    return [half(b.x0 - 2 * m, split + 0.5), half(split - 0.5, b.x1 + 2 * m)];
+  }
+
+  // (a binding channel round a carved top is cut while the slab's top is still one flat face)
+  if (E < T && g.binding) body = cutAll(rc, oc, body, bindingCut(), fuzz);
+  if (E < T) body = carveTop(rc, oc, body, g.carve, T, E);
 
   // The bevels along the top edge first, one at a time, while the body is still a plain slab: the one all the way round,
   // then each section that is a cut of its own. (Cut together they overlap, and outside the body their surfaces lie on
@@ -384,18 +426,7 @@ function buildOnce(rc, oc, design, g, { roundovers = true, pockets = true, smoot
   const dish = bellyDish(design.contours.belly, T - 3);
   if (dish) tools.push(bellyCone(rc, oc, dish));
 
-  // binding channel: everything outside its inner edge, from the channel floor up
-  if (g.binding && g.binding.inner.length) {
-    const b = g.bbox, m = 20, zf = T - g.binding.depth;
-    let ring = prism(rc.drawRoundedRectangle(b.w + 2 * m, b.h + 2 * m).translate(b.x0 + b.w / 2, b.y0 + b.h / 2), zf, T + PAST);
-    for (const inner of g.binding.inner) ring = ring.cut(prism(drawVerts(rc, fitArcs(inner, 0.01, true)), zf - PAST, T + 2 * PAST));
-    // In two pieces that overlap by a millimeter, not as one closed ring: the engine has handed the body
-    // back uncut, with no error, for a whole ring (a 2 mm channel on one outline, where 1.9 and 2.01 mm
-    // cut cleanly), and cut the same ring correctly in pieces.
-    const half = (x0, x1) => ring.intersect(prism(rc.drawRectangle(x1 - x0, b.h + 4 * m).translate((x0 + x1) / 2, b.y0 + b.h / 2), zf - 2 * PAST, T + 3 * PAST));
-    const split = b.x0 + b.w * 0.53;
-    tools.push(half(b.x0 - 2 * m, split + 0.5), half(split - 0.5, b.x1 + 2 * m));
-  }
+  if (E === T) tools.push(...bindingCut());
 
   for (const c of pockets ? g.cuts : []) {
     const d = Math.min(c.depth, T);

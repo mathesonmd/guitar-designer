@@ -15,6 +15,7 @@ import { textStrokes, textWidth } from '../core/text.js';
 import { fmtLen, fractionLabel, MM_PER_IN } from '../core/units.js';
 import { bevelPlane, bellyDish } from './solid.js';
 import { unverifiedNeckKeys } from './design.js';
+import { topoLines } from './carve.js';
 import { dowelsOf, onTabs, withTabs } from './dowels.js';
 import { addOnDesign, addOnName, pickupPlace } from './addons.js';
 import { makePlacer } from './placer.js';
@@ -78,7 +79,7 @@ export function buildTemplates(design, g) {
     // (a hole inside an opening or off the sheet is left out)
     const drilled = o.holes.map(T).filter(solidAt);
     const pins = (o.pins === false ? [] : dowels).map((r) => T({ x: r.x, y: r.y, d: tool.regPin, label: 'Dowel', pin: true })).filter((q) => solidAt(q) && Array.from({ length: 12 }, (_, i) => i * Math.PI / 6).every((a) => solidAt({ x: q.x + (q.d / 2 + 0.5) * Math.cos(a), y: q.y + (q.d / 2 + 0.5) * Math.sin(a) })));
-    if (o.pins !== false && pins.length < dowels.length) problems.push(`${name}: a dowel hole runs into an opening or off the template, so it was left out there. Drag the dowels to solid spots on the drawing.`);
+    if (o.pins !== false && !o.few && pins.length < dowels.length) problems.push(`${name}: a dowel hole runs into an opening or off the template, so it was left out there. Drag the dowels to solid spots on the drawing.`);
     const allHoles = [...drilled, ...pins];
     for (const h of allHoles) items.push(holeItem(h.x, h.y, Math.max(0.3, h.d / 2 - k)));
     let solid = allHoles.length ? difference(sheet, allHoles.map((h) => circlePoly(h.x, h.y, h.d / 2, 0.05))) : sheet;
@@ -149,6 +150,7 @@ export function buildTemplates(design, g) {
             + (others.some((q) => gapTo(q, x, y, w, h) < len + 4) ? 25 : 0); // and not as near to another opening, which it could be read as naming
           if (len < 9 || len > 130 || c >= top) return Infinity;
           for (let t = 0; t < len - 3; t += 1.5) { const p = { x: from.x + ((to.x - from.x) * t) / len, y: from.y + ((to.y - from.y) * t) / len }; if (!placer.onSheet(p) || placer.isTaken(p)) return Infinity; }
+          for (const t of [2.4, 1.8, 1.2]) { const p = { x: to.x - ((to.x - from.x) * t) / len, y: to.y - ((to.y - from.y) * t) / len }; if (!solid.some((e) => pointInPoly(p, e.outer) && !e.holes.some((q) => pointInPoly(p, q)))) return Infinity; } // (a small hole can stand close beside the opening)
           return c;
         });
         if (spot && (!made || spot.c < made.c)) made = { ...spot, lines, w, h };
@@ -323,6 +325,15 @@ export function buildTemplates(design, g) {
   // a deeper step inside a bridge's rout has a template of its own, to go on after the first
   const steps = (from, id, outer) => { for (const c of from.filter((q) => q.kind === 'bridgePart')) specs.push({ id: id + c.id.replace(':', '-'), name: `${c.label} template`, tag: `${c.side === 'back' ? 'BACK, ' : ''}${c.label.toUpperCase()}`, side: c.side, outer: outer || body, cuts: [c], holes: [], toolLines: cavityOnly }); };
   steps(g.cuts, '');
+
+  // a carved top, roughed out in steps: a template for each line, the deepest first (the rim), all on the same dowels
+  if (g.carve && !g.carve.why && tool.carveSteps) {
+    const f = g.carve, ds = topoLines(f).map((t) => t.d).filter((d) => d < f.drop - 0.02).reverse(), grown = (p) => (oOut > 0 ? largestOuter(offset(p, -oOut, 0.004)) : p);
+    [f.drop, ...ds].forEach((d, i) => {
+      const area = i ? largestOuter(difference([f.rim], f.region(d))) : f.rim, outer = area && grown(area); if (!outer) return;
+      specs.push({ id: `carve${i + 1}`, name: `Carving template ${i + 1}`, tag: `TOP CARVE ${i + 1} OF ${ds.length + 1}`, side: 'top', outer, cuts: [], holes: [], few: true, toolLines: [`Outside this shape: rout ${lenLabel(d, u)} deep, from the flat middle`, `Edge: ${toolLabel(tool.outline, u)}`, ...(i === ds.length ? ['Then smooth the steps down to their inside corners'] : [])] });
+    });
+  }
 
   // the add-on templates: one other pickup or bridge each, on the same dowels
   for (const e of tool.extras) {

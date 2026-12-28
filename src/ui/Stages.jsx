@@ -20,9 +20,9 @@ export const STAGES = [
 // The stage that holds the settings of whatever is picked on the drawing.
 export function stageOf(sel, now) {
   if (!sel) return null;
-  if (sel.kind === 'outline' || sel.kind === 'node' || sel.kind === 'span') return sel.of === 'head' ? 'head' : ['bevel', 'bsec', 'heel'].includes(sel.of) ? 'body' : sel.of ? 'controls' : now === 'body' ? null : 'shape';
+  if (sel.kind === 'outline' || sel.kind === 'node' || sel.kind === 'span') return sel.of === 'head' ? 'head' : ['bevel', 'bsec', 'heel', 'flat'].includes(sel.of) ? 'body' : sel.of ? 'controls' : now === 'body' ? null : 'shape';
   if (sel.kind === 'curve') return now === 'head' ? null : 'shape'; // (the headstock stage has the curves too)
-  return { truss: 'neck', side: 'head', tongue: 'head', volute: 'head', tuner: 'head', pickup: 'pickups', control: 'controls', plate: 'controls', pscrew: 'controls', cavity: 'controls', channel: 'controls', bevel: 'body', bsec: 'body', nscrew: 'body', neckplate: 'body', heel: 'body', heelrib: 'body' }[sel.kind] || null;
+  return { truss: 'neck', side: 'head', tongue: 'head', volute: 'head', tuner: 'head', pickup: 'pickups', control: 'controls', plate: 'controls', pscrew: 'controls', cavity: 'controls', channel: 'controls', bevel: 'body', bsec: 'body', carve: 'body', nscrew: 'body', neckplate: 'body', heel: 'body', heelrib: 'body' }[sel.kind] || null;
 }
 
 export default function Stages({ stage, setStage, ...rest }) {

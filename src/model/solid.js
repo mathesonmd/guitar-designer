@@ -11,6 +11,7 @@ import { easedAway, roundIn } from './neckplate.js';
 const ROUND_STEPS = 8, roundSteps = (r) => Math.max(ROUND_STEPS, Math.min(24, Math.ceil(r * 1.6))); // (a large roundover showed its slices as rings)
 const BEVEL_STEP = 1.0;
 const DISH_STEP = 0.75;
+const CARVE_STEP = 0.35; // (the picture then sets the edge of every slice on the carved surface itself, mesh.js)
 const SHALLOW_STEPS = 12;
 const EDGE_STEPS = 32;
 const HEEL_STEPS = 60; // (looked at up close in its own 3D view)
@@ -250,6 +251,7 @@ export function buildLayers(design, g) {
   const bind = g.binding || null;
   const edges = [...bevelsOf(g).map((e) => ({ e, back: false })), ...backBevelsOf(g).filter((e) => !e.field).map((e) => ({ e, back: true }))], heel = (g.backParts || []).find((e) => e.field && e.deepest > 0) || null;
   const base = toRegion([g.outline]);
+  const carve = g.carve && !g.carve.why ? g.carve : null, E = carve ? T - carve.drop : T; // (E: the height of the body's top edge)
   const arm = bevelPlane(design.contours.arm, g.outline, g.centroid, T - 3);
   const dish = bellyDish(design.contours.belly, T - 3);
 
@@ -271,7 +273,8 @@ export function buildLayers(design, g) {
   const zs = new Set([0, T]);
   const add = (z) => { if (z > 1e-6 && z < T - 1e-6) zs.add(Math.round(z * 1e4) / 1e4); };
   for (const r of removed) { add(r.z0); add(r.z1); }
-  if (bind) add(T - bind.depth);
+  if (bind) add(E - bind.depth);
+  if (carve) { const n = Math.ceil(carve.deepest / CARVE_STEP); add(E); for (const d of [0.02, 0.08]) add(T - d); for (let i = 1; i < n; i++) add(T - (carve.deepest * i) / n); }
   for (const { e, back } of edges) for (let i = 0; i <= EDGE_STEPS; i++) { const v = (e.deepest * i) / EDGE_STEPS; add(back ? v : T - v); }
   // (a drawn cross-section can run out nearly level at the edge: more slices just short of each depth it has there)
   for (const { e, back } of edges) if (e.cuts) { const ends = [...new Set(e.lines.map((k, i) => (k >= 0 && e.depths[i] > 0.5 ? Math.round(e.depths[i] * 10) / 10 : 0)))].filter(Boolean); for (const d of ends) for (const f of [0.004, 0.012, 0.025, 0.045, 0.07, 0.1]) add(back ? d * (1 - f) : T - d * (1 - f)); }
@@ -281,7 +284,7 @@ export function buildLayers(design, g) {
   const purfRing = purf ? difference(toRegion(purf.outer), toRegion(purf.inner)) : null;
   if (purf) add(T - purf.depth);
   const topBand = [], backBand = [];
-  if (rT > 0.05) for (let i = 0; i <= roundSteps(rT); i++) { const th = (i / roundSteps(rT)) * (Math.PI / 2); const z = T - rT + rT * Math.sin(th); topBand.push({ z, th }); add(z); }
+  if (rT > 0.05) for (let i = 0; i <= roundSteps(rT); i++) { const th = (i / roundSteps(rT)) * (Math.PI / 2); const z = E - rT + rT * Math.sin(th); topBand.push({ z, th }); add(z); }
   if (rB > 0.05) for (let i = 0; i <= roundSteps(rB); i++) { const th = (i / roundSteps(rB)) * (Math.PI / 2); const z = rB - rB * Math.sin(th); backBand.push({ z, th }); add(z); }
   if (eased) for (const r of [eased.small, (eased.small + rB) / 2]) for (let i = 1; i <= ROUND_STEPS; i++) add(r - r * Math.sin((i / ROUND_STEPS) * (Math.PI / 2)));
   if (arm) for (let z = T - arm.drop; z < T; z += BEVEL_STEP) add(z);
@@ -303,8 +306,8 @@ export function buildLayers(design, g) {
     if (z1 - z0 < 1e-5) continue;
     const tag = {};
     let inset = 0;
-    if (rT > 0.05 && zm > T - rT) {
-      const th0 = Math.asin(Math.min(1, Math.max(0, (z0 - (T - rT)) / rT))), th1 = Math.asin(Math.min(1, Math.max(0, (z1 - (T - rT)) / rT)));
+    if (rT > 0.05 && zm > E - rT && zm < E) {
+      const th0 = Math.asin(Math.min(1, Math.max(0, (z0 - (E - rT)) / rT))), th1 = Math.asin(Math.min(1, Math.max(0, (z1 - (E - rT)) / rT)));
       inset = rT * (1 - Math.cos((th0 + th1) / 2));
       tag.round = { th0, th1, dir: 1, inset };
     } else if (rB > 0.05 && zm < rB) {
@@ -314,7 +317,7 @@ export function buildLayers(design, g) {
       if (eased) { inset = roundIn(eased.small, zm); Object.assign(tag.round, { inset, eased, z0, z1, zm }); }
     }
     // the binding channel is a square ledge: above its floor the body is narrower by the channel's width
-    if (bind && zm > T - bind.depth) inset = Math.max(inset, bind.width);
+    if (bind && zm > E - bind.depth) inset = Math.max(inset, bind.width);
     let region = insetRegion(inset);
     if (tag.round && tag.round.eased) { const more = easedAway(eased, zm); if (more.length) region = difference(region, more).filter((e) => Math.abs(signedArea(e.outer)) > 5); /* (never a hair of wood left along the edge) */ }
     // bevel around the top edge: at this height the body is the shape partway from the outline to the inner line
@@ -344,6 +347,12 @@ export function buildLayers(design, g) {
     }
     // the neck heel: everywhere its surface is deeper than this slice (heelfield.js)
     if (heel && zm < heel.deepest) { const gone = heel.field.region(zm); if (gone.length) region = difference(region, gone); tag.heel = { z: zm, z0, z1 }; }
+    // the carved top: above its rim only what stands higher than this slice, below it all but where it dips deeper
+    if (carve && zm > T - carve.deepest) {
+      const gone = carve.region(T - zm); region = zm > E ? toRegion([carve.rim]) : region;
+      if (zm > E) { if (gone.length) region = difference(region, gone); } else if (gone.length) region = difference(region, intersect(gone, [carve.rim]));
+      tag.carve = { d: T - zm, half: (z1 - z0) / 2 };
+    }
     const active = removed.filter((r) => zm > r.z0 && zm < r.z1).map((r) => r.poly);
     if (active.length && region.length) region = difference(region, active);
     const c = regionCentroid(region);
@@ -356,7 +365,7 @@ export function buildLayers(design, g) {
   const density = design.body.wood === 'custom' ? design.body.customDensity : wood.density;
   const mass = V * density * 1e-9; // mm^3 * kg/m^3 -> kg
   return {
-    T, rT, rB, arm, dish, heel: heel && heel.field, layers,
+    T, rT, rB, arm, dish, heel: heel && heel.field, carve, layers,
     volume: V, mass, density,
     center: V > 0 ? { x: mx / V, y: my / V, z: mz / V } : { x: 0, y: 0, z: T / 2 },
   };

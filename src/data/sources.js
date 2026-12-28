@@ -75,6 +75,7 @@ export const SOURCES = {
   warmothBassNut: { title: 'Warmoth: bass nut widths', url: 'https://warmoth.com/bass-neck-nut-width' },
   warmothBassProfiles: { title: 'Warmoth: bass neck profiles', url: 'https://warmoth.com/bass-neck-profiles' },
   warmothBassBridges: { title: 'Warmoth: bass bridge routs', url: 'https://warmoth.com/bass-bridge-routs' },
+  lfCarve: { title: 'Luthiers Forum: a builder working from plans of a 1959 single-cut', url: 'https://luthiersforum.com/forum/viewtopic.php?p=747298' },
   bassHeel: { title: 'TalkBass: neck lengths (a builder’s figure, not a maker’s)', url: 'https://www.talkbass.com/threads/design-help-neck-lengths-and-such.1408551/' },
   hipshotA4: { title: 'Hipshot: 4-string A Style bass bridge drawings', url: 'https://hipshotproducts.com/products/a-style-bass-bridge' },
   hipshotA5: { title: 'Hipshot: 5-string A Style bass bridge drawings', url: 'https://hipshotproducts.com/products/5-string-a-style-bass-bridge' },

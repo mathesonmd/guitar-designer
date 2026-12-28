@@ -226,6 +226,20 @@ export function runChecks(design, g, solid) {
 
   /* ---- contours on the back, and the neck screws' washers ---- */
   const hollows = [design.contours.belly.on, g.backEdge, g.backParts.length].some(Boolean);
+  if (g.carve && g.carve.why) out.push({ level: 'warn', ref: 'carve', title: g.carve.why === 'flat' ? 'The carved top’s flat middle comes too close to the edge' : 'The carved top’s level rim fills the body', detail: 'The top is left flat until this is mended on the Contours stage.' });
+  if (g.carve && !g.carve.why) {
+    const most = (poly) => { let d = 0, at = null; for (const p of densify(poly, 4)) { if (!pointInPoly(p, g.outline)) continue; const v = g.topAt(p.x, p.y); if (v > d) { d = v; at = p; } } return { d, at }; };
+    // the wood left between a rout in the back and the carved face
+    for (const c of backCuts.filter((q) => q.depth < T - 1e-6)) {
+      const m = most(c.poly), left = T - c.depth - m.d;
+      if (m.d > 0.05 && left < minWall) out.push({ level: 'warn', ref: c.ref || c.id, at: m.at, title: left <= 0 ? `The carved top breaks into the ${low(c.label)}` : `Only ${L(left)} of wood between the ${low(c.label)} and the carved top`, detail: `Make that cavity shallower, move it toward the middle, or drag the lines there toward the edge. Your minimum wall is set to ${L(minWall)}.` });
+    }
+    // what sits on the top has to sit on its flat middle
+    for (const c of topCuts.filter((q) => q.kind === 'pickup')) { const m = most(c.poly); if (m.d > 0.3) out.push({ level: 'warn', ref: c.ref || c.id, at: m.at, title: `${c.label} runs onto the carved slope`, detail: `The top is ${L(m.d)} lower there, so a ring or cover will not sit flat. Reshape the flat middle to take it in.` }); }
+    { let d = 0, at = null; for (const h of g.bridge.holes) { const v = g.topAt(h.x, h.y); if (v > d) { d = v; at = h; } } if (d > 0.3) out.push({ level: 'warn', ref: 'bridge', at, title: 'The bridge sits on the carved slope', detail: `The top is ${L(d)} lower there than at the flat middle. Reshape the flat middle to take the bridge in.` }); }
+    for (const p of g.plates) { const m = most(p.outer); if (m.d > 0.3) out.push({ level: 'note', ref: p.id, at: m.at, title: `${p.name} hangs over the carved slope`, detail: `A flat plate stands ${L(m.d)} off the top there. Reshape the flat middle, make the plate smaller, or hold it up on a bracket.` }); }
+    { const pocket = g.cuts.find((c) => c.kind === 'pocket'), m = most(pocket ? pocket.poly : []); if (m.d > design.neck.pocketDepth - 4) out.push({ level: 'warn', ref: 'carve', at: m.at, title: `The carve leaves only ${L(Math.max(0, design.neck.pocketDepth - m.d))} of wall beside the neck pocket`, detail: 'Drag the lines there toward the edge, or make the rim higher.' }); }
+  }
   if (hollows) for (const c of topCuts.filter((q) => q.depth < T - 1e-6)) {
     let least = Infinity, at = null;
     const mid = { x: c.poly.reduce((v, p) => v + p.x, 0) / c.poly.length, y: c.poly.reduce((v, p) => v + p.y, 0) / c.poly.length };

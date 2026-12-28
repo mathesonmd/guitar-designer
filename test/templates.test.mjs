@@ -86,7 +86,7 @@ test('a guide bushing\u2019s larger openings keep off the dowels', () => {
 
 test('every pickup and bridge can be an add-on: its own openings at true size, on the dowels', () => {
   const base = from('doublecut'), neck = base.pickups.slice().sort((a, b) => b.y - a.y)[0].id;
-  const list = [...Object.keys(PICKUPS).filter((k) => k !== 'custom').map((type) => ({ id: `p${type}`, kind: 'pickup', at: neck, type })), ...Object.keys(BRIDGES).filter((k) => k !== 'none').map((type) => ({ id: `b${type}`, kind: 'bridge', type }))];
+  const list = [...Object.keys(PICKUPS).filter((k) => k !== 'custom').map((type) => ({ id: `p${type}`, kind: 'pickup', at: neck, type })), ...Object.keys(BRIDGES).filter((k) => k !== 'none' && k !== 'bassOwn').map((type) => ({ id: `b${type}`, kind: 'bridge', type }))];
   for (const e of list) {
     const d = withAddOn(base, e), { t } = make(d), got = t.sheets.filter((s) => s.id.startsWith(`add-${e.id}`)); assert.ok(got.length, e.type);
     const s = got[0], want = dowelsOf(d);

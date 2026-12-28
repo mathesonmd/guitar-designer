@@ -11,6 +11,7 @@ import { buildEdgeBevel, buildBevelParts } from './edgebevel.js';
 import { asBack, backSurface } from './backside.js';
 import { buildHeel } from './heel.js';
 import { heelPart } from './heelfield.js';
+import { buildCarve } from './carve.js';
 import { buildNeck } from './neck.js';
 import { buildTruss, buildNut } from './truss.js';
 import { buildFretboard } from './fretboard.js';
@@ -165,7 +166,9 @@ export function derive(design, { tol = 0.02 } = {}) {
   const bevelEdge = buildEdgeBevel(design, outline, tol);
   // the bevel sections that are cuts of their own, and the part of the top each one takes
   const partsOf = (ds, edge = outline) => buildBevelParts(ds, edge, tol).map((p) => ({ ...p, area: difference(toRegion([edge]), toRegion([p.innerPoly])).filter((e) => Math.abs(signedArea(e.outer)) > 1).map((e) => e.outer) }));
-  const bevelParts = partsOf(design);
+  // a carved top (carve.js): its rim is at least as wide as the roundover or binding channel that runs round it
+  const carve = buildCarve(design, outline, tol, Math.max(edgeRounds(design).top, bind ? bind.width : 0) + 0.3), shaped = carve && !carve.why ? carve : null;
+  const bevelParts = carve ? [] : partsOf(design);
   // the same around the back edge, and the contour of the neck heel (backside.js: worked out as if the back were the top)
   const backEdge = buildEdgeBevel(over, outline, tol), backParts = [...partsOf(over, outline), ...(heel && !heel.why ? [heelPart(design, heel)] : [])], backAt = backSurface(design, [backEdge, ...backParts]);
   // each washer's recess goes in from the back until its whole rim is at least the washer's depth under the wood there
@@ -186,6 +189,7 @@ export function derive(design, { tol = 0.02 } = {}) {
     scale, nutY, heelY, boardEndY, neckHalf, pocketHalf, pocketMouthWidth: 2 * neckHalf(heelY + nk.pocketLength),
     pocket, pocketTo, mouthY, fretboard, frets, board, strings, stringXAt, saddleSpread,
     bridge, bridgeDef: bdef, pickups, cavities, cuts, holes, pickupHoles, binding, bevelEdge, bevelParts, backEdge, backParts, backAt, washers, neckScrews: screws.map((p, i) => ({ i, ...p })), heel, purfling,
+    carve, topAt: shaped ? shaped.at : () => 0, // (how far the top is carved away at a place)
     join: { treble: joinFret(1), bass: joinFret(-1) },
     heelToScale: heelY,
   };

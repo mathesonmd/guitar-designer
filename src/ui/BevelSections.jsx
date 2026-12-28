@@ -11,7 +11,7 @@ const NAMES = { treble: 'Treble cutaway', bass: 'Bass cutaway' };
 const nextId = (list) => { let k = 1; while (list.some((s) => s.id === `bs${k}`)) k++; return `bs${k}`; };
 
 export default function BevelSections({ design, g, sel, setSel, change }) {
-  const u = design.units, all = design.body.bevelSections || [], list = all, half = design.outline.symmetric;
+  const u = design.units, all = design.body.bevelSections || [], list = design.body.carve.on ? all.filter((s) => s.side === 'back') : all, half = design.outline.symmetric;
   const mainOf = (s) => (s.side === 'back' ? design.body.backBevel : design.body.edgeBevel).on;
   const setAll = (fn) => change((d) => ({ ...d, body: { ...d.body, bevelSections: fn(d.body.bevelSections || []) } }));
   const setOne = (id, patch) => setAll((all) => all.map((s) => (s.id === id ? { ...s, ...patch } : s)));
@@ -22,7 +22,7 @@ export default function BevelSections({ design, g, sel, setSel, change }) {
   return (
     <Group id="cont-sections" title="Bevel sections" fixed action={(
       <AddMenu>
-        {[['top', 'On the top', ''], ['back', 'On the back', 'back-']].map(([side, label, pre]) => (
+        {[['top', 'On the top', ''], ['back', 'On the back', 'back-']].filter(([side]) => side === 'back' || !design.body.carve.on).map(([side, label, pre]) => (
           <MenuGroup key={side} label={label}>
             {Object.entries(NAMES).map(([k, name]) => cuts[k] && <button key={k} role="menuitem" data-k={`bsec-${pre}${k}`} onClick={() => add(side === 'back' ? `${name}, back` : name, cuts[k], side)}>{name}</button>)}
             <button role="menuitem" data-k={`bsec-${pre}any`} onClick={() => anywhere(side)}>Anywhere on the edge</button>

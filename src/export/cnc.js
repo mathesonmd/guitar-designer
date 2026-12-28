@@ -9,6 +9,7 @@
 // read-me says when), so a CAM program that centers the vectors and the 3D model puts them in register.
 // The back file is mirrored across the centerline, as the body looks once it is turned over like the
 // page of a book.
+import { topoLines, edgeDrop } from '../model/carve.js';
 import { fitArcs } from '../core/arcfit.js';
 import { mirrorX } from '../core/poly.js';
 import { unverifiedNeckKeys } from '../model/design.js';
@@ -61,6 +62,13 @@ export function buildCncVectors(design, g, { units = 'mm' } = {}) {
       const name = `TOP_EDGE_BEVEL_INNER_LINE_UP_TO_${sized(g.bevelEdge.deepest, units)}_DEEP_AT_THE_BODY_EDGE`;
       poly(layer(name, 'Bevel around the top edge, inner line', g.bevelEdge.deepest, 'the bevel runs from this line, at the top, down to the body outline, where it is that deep at its deepest; a guide for 3D work, not a pocket'), g.bevelEdge.innerPoly);
     }
+    // a carved top: its topographic lines, each named with its depth below the flat middle
+    if (!flip && g.carve && !g.carve.why) {
+      const f = g.carve, why = 'a guide for 3D work, not a pocket';
+      poly(layer('TOP_CARVE_FLAT_MIDDLE', 'Carved top, flat middle', null, `the top is flat inside this line; ${why}`), f.flat);
+      for (const t of topoLines(f)) { const name = layer(`TOP_CARVE_LINE_${sized(t.d, units)}_DEEP`, `Carved top, line ${both(t.d)} below the flat middle`, t.d, `the finished top is this deep along the line; ${why}`); layers.get(name).count += t.lines.length - 1; for (const l of t.lines) { const shut = Math.hypot(l[0].x - l[l.length - 1].x, l[0].y - l[l.length - 1].y) < 1e-6; paths.push({ layer: name, closed: shut, verts: S(fitArcs(shut ? l.slice(0, -1) : l, 0.02, shut)) }); } }
+      poly(layer(`TOP_CARVE_RIM_${sized(f.drop, units)}_DEEP`, 'Carved top, inner edge of the level rim', f.drop, `from here to the body outline the top is level, this deep; ${why}`), f.rim);
+    }
     // a bevel section that is a cut of its own: the part of the top it takes, a guide like the line above
     if (!flip) (g.bevelParts || []).filter((e) => e.deepest > 0 && e.area.length).forEach((e, i) => {
       const name = `TOP_BEVEL_SECTION_${i + 1}_AREA_UP_TO_${sized(e.deepest, units)}_DEEP_AT_THE_BODY_EDGE`;
@@ -81,7 +89,7 @@ export function buildCncVectors(design, g, { units = 'mm' } = {}) {
     }
     if (!flip && g.binding) {
       const name = `TOP_BINDING_CHANNEL_INNER_EDGE_${sized(g.binding.width, units)}_WIDE_${sized(g.binding.depth, units)}_DEEP`;
-      for (const inner of g.binding.inner) poly(layer(name, 'Binding channel, inner edge', g.binding.depth, `the channel is the ${both(g.binding.width)} between this line and the body outline`), inner);
+      for (const inner of g.binding.inner) poly(layer(name, 'Binding channel, inner edge', g.binding.depth, `${edgeDrop(design) ? 'its depth is measured from the carved rim, not from the flat middle; ' : ''}the channel is the ${both(g.binding.width)} between this line and the body outline`), inner);
     }
 
     const SIDE = flip ? 'BACK' : 'TOP';

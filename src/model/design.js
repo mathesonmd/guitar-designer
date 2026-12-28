@@ -9,6 +9,7 @@ import { makePart, makePlate, makeChannel } from './controls.js';
 import { PART_TYPES, TYPE_FOR_KIND, UNDER_START } from '../data/controls.js';
 import { neckStandard } from '../data/necks.js';
 import { cleanSections } from './bevelsections.js';
+import { cleanCarve } from './carve.js';
 import { cleanHeel, heelFromBefore } from './heel.js';
 import { WASHERS, WASHERS_START, NECK_PLATE_START } from '../data/washers.js';
 import { LOOKS_START, cleanLooks } from '../data/colors.js';
@@ -278,7 +279,7 @@ export function defaultDesign() {
     name: 'Untitled guitar',
     units: 'in',
     outline: seatOnPocket(JSON.parse(JSON.stringify(STARTERS.doublecut.outline)), applyNeckPreset({}, 'fender22')),
-    body: { thickness, roundTop: IN / 8, roundTopOn: true, roundBack: IN / 8, roundBackOn: true, binding: { on: false, ...BINDING_START }, edgeBevel: { on: false, ...EDGE_BEVEL_START, roll: 0, purfling: false, purflingWidth: PURFLING_START.width, purflingDepth: PURFLING_START.depth }, backBevel: { on: false, ...EDGE_BEVEL_START, roll: 0, line: null }, bevelSections: [], wood: 'alder', customDensity: 500 , heel: null},
+    body: { thickness, roundTop: IN / 8, roundTopOn: true, roundBack: IN / 8, roundBackOn: true, binding: { on: false, ...BINDING_START }, edgeBevel: { on: false, ...EDGE_BEVEL_START, roll: 0, purfling: false, purflingWidth: PURFLING_START.width, purflingDepth: PURFLING_START.depth }, backBevel: { on: false, ...EDGE_BEVEL_START, roll: 0, line: null }, bevelSections: [], wood: 'alder', customDensity: 500, heel: null, carve: cleanCarve(null, thickness) },
     neck: { ...applyNeckPreset({}, 'fender22'), back: makeNeckBack('standardThin'), head: makeHeadstock(), washers: JSON.parse(JSON.stringify(WASHERS_START)), plate: { ...NECK_PLATE_START }, truss: { ...TRUSS_START }, nut: { ...NUT_START } },
     strings: { count: 6, nutSpread: 1.375 * IN, spacing: null }, // spacing: at the bridge, for a bridge that takes any (null: the usual)
     compensation: { treble: 0.03 * IN, bass: 0.09 * IN },
@@ -303,6 +304,7 @@ export function defaultDesign() {
       cavity: { mode: 'bearing', bit: IN / 4, bushing: (5 / 8) * IN },
       kerf: 0, regPin: IN / 4, minWall: 5,
       layout: 'set',  // 'set' = cavities and body outline on templates of their own; 'one' = both on one, the pocket a notch
+      carveSteps: true,   // a template for each topographic line of a carved top
       marks: 'one',       // 'one' = lines for the front and the back on the outline template; 'two' = the back's on a template of their own
       text: { edits: {}, added: [] }, // the builder's own words on the templates (model/sheettext.js)
       dowelPlace: 'body', // 'body' = dowel holes in the body; 'tabs' = on tabs outside it, sawn off at the end
@@ -336,6 +338,8 @@ export function normalizeDesign(raw) {
   out.body.bevelSections = cleanSections((raw.body || {}).bevelSections); // see model/bevelsections.js
   out.body.heel = cleanHeel((raw.body || {}).heel); // see heel.js
   delete out.body.heelEnd;
+  out.body.carve = cleanCarve((raw.body || {}).carve, out.body.thickness); // see carve.js
+  if (out.body.carve.on) out.body.edgeBevel.on = false; // (a carved top takes the place of the bevel round the top edge, and of the arm bevel below)
   out.neck = { ...d.neck, ...(raw.neck || {}) };
   out.neck.back = { ...d.neck.back, ...((raw.neck || {}).back || {}) };
   const rawHead = (raw.neck || {}).head;
@@ -375,6 +379,7 @@ export function normalizeDesign(raw) {
   // a belly cut saved as two points (older files) is turned into center, angle, length and reach
   const rawBelly = (raw.contours || {}).belly || {};
   out.contours = { arm: { ...d.contours.arm, ...((raw.contours || {}).arm || {}) }, belly: { ...d.contours.belly, ...(rawBelly.x1 !== undefined && rawBelly.x === undefined ? bellyParams({ ...d.contours.belly, x: undefined, ...rawBelly }) : rawBelly) } };
+  if (out.body.carve.on) out.contours.arm.on = false;
   for (const k of ['x1', 'y1', 'x2', 'y2']) delete out.contours.belly[k];
   // a file from before the arm bevel was rolled keeps the cut it was drawn with: flat (or its own curve in
   // millimeters) and kept between its two squares; and its belly cut keeps the rim it had
@@ -392,6 +397,7 @@ export function normalizeDesign(raw) {
   out.tooling.layout = rawTool.layout === 'one' ? 'one' : 'set';
   out.tooling.dowelPlace = rawTool.dowelPlace === 'tabs' ? 'tabs' : 'body';
   out.tooling.marks = rawTool.marks === 'two' ? 'two' : 'one';
+  out.tooling.carveSteps = rawTool.carveSteps !== false;
   out.tooling.text = cleanSheetText(rawTool.text);
   out.tooling.extras = cleanAddOns(rawTool.extras);
   out.tooling.regHoles = Array.isArray(spots) && (spots.length || rawTool.layout) ? out.tooling.regHoles.filter((r) => r && Number.isFinite(r.x) && Number.isFinite(r.y)) : null;

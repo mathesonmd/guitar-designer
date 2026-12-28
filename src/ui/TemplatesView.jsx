@@ -30,11 +30,12 @@ function howToUse(t) {
   const pinWords = t.tabs ? 'Leave wood for the two tabs when you saw the blank. Drill the two dowel holes through the template into them, and right through: the back template uses the same two holes.' : null;
   const last = t.tabs ? ['When all the routing is done, saw the two tabs off along the engraved body edge and sand that spot flush. Nothing is left of the holes.'] : [];
   const deep = t.sheets.some((s) => s.labels.some((l) => /DEEPEST/.test(l.text.join(' ')))) ? ['Scribe the short slot marked DEEPEST too, and carry its line to the edge and square down the side of the body. Measure the depth on its label down from that face and mark it there. Draw the side reference line through that mark, up to where the dashed line meets the edge at each end, and shape to it.'] : [];
+  const carve = has('carve1') ? ['For the carved top, rout every pocket first, with its depth measured from the flat middle. Then work through the carving templates in order: cut the wood outside each shape to the depth on it. Carve and sand the steps away until only their inside corners are left. Those corners lie on the finished surface.'] : [];
   if (t.layout === 'one') return [
     'The neck pocket is a notch in the edge of the top template. Rout it to pocket depth only. When you trim the body outline, stop at each side of the notch: following it would cut the pocket right through the body.',
     ...(pins ? [pinWords || 'Drill the dowel holes through the top template into the body, and put a dowel in each to bring a template back to the same place.'] : []),
     ...(t.sheets.some((s) => s.sides) ? ['The top template marks both faces. With its lettering up, use the long dashes and the FRONT labels. Turn it over on the same dowels for the back, and use the short dashes, whose labels say BACK.'] : []),
-    ...deep, ...last,
+    ...deep, ...carve, ...last,
   ];
   return [
     'Draw a centerline on the blank. Lay the cavity template on it, line to line, and fix it down while the blank is still oversize.',
@@ -43,7 +44,7 @@ function howToUse(t) {
     `Change to the body outline template on the same dowels. Trace it, saw outside the line${t.tabs ? ', tabs and all' : ''}, and rout to the edge.`,
     ...(t.sheets.some((s) => s.slots.length) ? ['Scribe through the dashed slots with a pencil or a knife to mark where each contour starts. Where a slot would come too near an edge or a hole, the line is engraved instead: carry it across by eye.'] : []),
     ...(t.sheets.some((s) => s.sides) ? ['The outline template marks both faces. With its lettering up, use the long dashes and the FRONT labels. Turn it over on the same dowels for the back, and use the short dashes, whose labels say BACK.'] : []),
-    ...deep,
+    ...deep, ...carve,
     ...(t.sheets.some((s) => s.id.startsWith('add-')) ? ['Use an add-on template in place of the cavity template for that one pickup or bridge, on the same dowels.'] : []),
     ...last,
   ];

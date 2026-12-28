@@ -147,7 +147,7 @@ export default function Model3DDialog({ design, onClose, toast }) {
         <li>In it: the body outline, {pcCount('Cut from the top')} {pcCount('Cut from the top') === 1 ? 'pocket' : 'pockets'} cut from the top{pureCut.backWork ? `, ${pcCount('Cut from the back')} cut from the back (with a setup that turns the body over like the page of a book)` : ''}, and {pcCount('Right through the body')} {pcCount('Right through the body') === 1 ? 'hole' : 'holes'} right through.</li>
         {pcCount('Holes with no depth entered: guides only') > 0 && <li>{pcCount('Holes with no depth entered: guides only')} holes have no depth entered, so they go in as guides that cut nothing.</li>}
         <li>Not in it: any bit, feed, speed or toolpath. You choose those in PureCut.</li>
-        <li>Not in it: the arm bevel, belly cut, roundovers and edge bevel (they are 3D shapes: use the 3D model below), and the neck and headstock.</li>
+        <li>Not in it: the arm bevel, belly cut, roundovers, edge bevel and carved top (they are 3D shapes: use the 3D model below), and the neck and headstock.</li>
         <li>The stock is set to the exact size of the body, {size(g.bbox.w)} by {size(g.bbox.h)} by {size(T)}, because the size of your blank is not known here. Change it to your real blank in PureCut.</li>
       </ul>
       <p className="note" style={{ color: 'var(--check)' }}>Checked so far: files like this one, in millimeters and in inches, opened in PureCut CNC (the version of 20 December 2026) with every shape, depth and the back setup in place. No toolpath or G-code has been made from one, and nothing has been cut. PureCut has not reached version 1.0 and its file format is still changing, so a later version may not open this file; the DXF vectors above are the fallback.</p>
@@ -187,6 +187,7 @@ export default function Model3DDialog({ design, onClose, toast }) {
         {hasRound && (roll
           ? <li>Edge roundovers rolled around the outline{rT > 0.05 ? `, top ${both(rT)}` : ''}{rB > 0.05 ? `, back ${both(rB)}` : ''}.</li>
           : <li>Square edges. The roundovers are left for you to rout by hand.</li>)}
+        {g.carve && !g.carve.why && <li>The carved top, as one smooth surface, from the flat middle down to {both(g.carve.deepest)} lower. The rim is {both(g.carve.drop)} below the middle. Pocket depths are measured from the flat middle.</li>}
         {g.bevelEdge && g.bevelEdge.deepest > 0 && <li>The bevel around the top edge, {g.bevelEdge.roll > 0 ? `rolled ${Math.round(g.bevelEdge.roll * 100)}%` : 'flat'}, from the inner line you shaped down to as much as {both(g.bevelEdge.deepest)} at the body edge{g.bevelEdge.widths.some((w) => w < 0.05) ? ', tapering to nothing where you set it to' : ''}.</li>}
         {(g.bevelEdge ? g.bevelEdge.views : []).filter((v) => !v.twin).map((v) => { const s = design.body.bevelSections.find((q) => q.id === v.id); return s && <li key={s.id}>{s.name}: the bevel changes to {both(s.drop)} deep along that stretch, and back again.</li>; })}
         {(g.bevelParts || []).filter((p) => p.deepest > 0 && p.area.length && !p.twin).map((p) => <li key={p.id}>{p.name}: a bevel cut of its own, {p.rolled ? `rolled ${Math.round(p.roll * 100)}%` : 'flat'}, down to as much as {both(p.deepest)} at the body edge.</li>)}

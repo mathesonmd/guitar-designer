@@ -3,6 +3,7 @@ import Colors from './Colors.jsx';
 import { METALS, LOOKS_START } from '../data/colors.js';
 import { bindingColor } from '../data/binding.js';
 import { partFits, footprint } from '../model/controls.js';
+import { edgeDrop } from '../model/carve.js';
 import { difference } from '../core/clip.js';
 import { circlePoly, nest, pointInPoly } from '../core/poly.js';
 import React, { useRef, useEffect, useState } from 'react';
@@ -131,7 +132,7 @@ export default function View3D({ design, g, solid, back: fromBack = false, looks
       const taken = (g.bevelParts || []).flatMap((p) => p.area), vec = (p) => p.map((q) => new THREE.Vector2(q.x, q.y));
       const rings = (taken.length ? difference(difference([g.outline], g.binding.inner), taken) : [{ outer: g.outline, holes: g.binding.inner }]).map((e) => { const r = new THREE.Shape(vec(e.outer)); r.holes = e.holes.map((q) => new THREE.Path(vec(q))); return r; });
       const strip = new THREE.Mesh(new THREE.ExtrudeGeometry(rings, { depth: g.binding.depth, bevelEnabled: false, curveSegments: 1 }), new THREE.MeshStandardMaterial({ color: bindingColor(design.body.binding.material), roughness: 0.45 }));
-      strip.position.z = solid.T - g.binding.depth + 0.02; st.body.add(strip);
+      strip.position.z = solid.T - edgeDrop(design) - g.binding.depth + 0.02; st.body.add(strip);
     }
     st.home = [0, (g.bbox.y0 + g.bbox.y1) / 2 + (parts ? 90 : 0), solid.T / 2]; st.nut = [0, (g.neck ? g.neck.headY : g.nutY) + 25, solid.T]; st.joint = [0, g.neckScrews.reduce((v, q) => v + q.y, 0) / 4 + 10, 0];
     if (!st.placed) { st.target.set(...st.home); st.placed = true; } // after that only the person moves it: a change to the design never does
@@ -199,12 +200,13 @@ export default function View3D({ design, g, solid, back: fromBack = false, looks
     }
     if (!bare) for (const f of g.frets) { const m = new THREE.Mesh(new THREE.BoxGeometry(f.half * 2, 2.2, 1.1), metal); m.position.set(0, f.y, zBoardTop + 0.5); st.extras.add(m); }
     // bridge, pickups, knobs
+    const lowAt = (x, y) => g.topAt(x, y); // (how far a carved top has fallen away there)
     const solids = [], thick = plateOn ? Math.max(0, ...g.plates.map((p) => p.thickness)) : 0, onTop = T + Math.max(0, thick - 2.5), L = looksNow.current || LOOKS_START;
     const zSaddle = T + (g.bridgeDef.tall ? g.bridgeDef.tall + 2 : 8), halfway = g.fretboard ? Math.min(...g.fretboard.map((q) => q.y)) / 2 : 100;
-    if (hardOn) solids.push(...bridgeSolids(g, design.bridge.type, T, zSaddle));
+    if (hardOn) solids.push(...bridgeSolids(g, design.bridge.type, T - lowAt(0, -4), zSaddle - lowAt(0, -4)));
     if (hardOn) for (const p of g.pickups) {
       const own = design.pickups.find((q) => q.id === p.id), a = ((own.angle || 0) * Math.PI) / 180, at = (q) => ({ x: own.x + q.x * Math.cos(a) - q.y * Math.sin(a), y: own.y + q.x * Math.sin(a) + q.y * Math.cos(a) });
-      const made = pickupSolids(own, p.def, at, onTop, L.pickups === 'metal', own.y < halfway); if (made) solids.push(...made); else if (p.body) solids.push({ k: 'slab', part: 'pickups', poly: p.body, z0: T - 2, z1: onTop + 4, ease: 1.2 });
+      const dip = lowAt(own.x, own.y), made = pickupSolids(own, p.def, at, onTop - dip, L.pickups === 'metal', own.y < halfway); if (made) solids.push(...made); else if (p.body) solids.push({ k: 'slab', part: 'pickups', poly: p.body, z0: T - dip - 2, z1: onTop - dip + 4, ease: 1.2 });
     }
     if (plateOn) for (const p of g.plates) solids.push(...plateScrews(p, T));
     // the neck screws' washers and heads, in their recesses in the back
@@ -228,7 +230,7 @@ export default function View3D({ design, g, solid, back: fromBack = false, looks
     }
     // each pot, switch and jack at its real size: its body behind the panel, its threads through it, its knob on top
     if (hardOn) for (const f of partFits(design, g)) {
-      const c = f.part, on = f.host === 'plate' ? T + f.panel : T, under = f.host === 'plate' ? T : f.cut ? f.cut.depth : null;
+      const c = f.part, on = f.host === 'plate' ? T + f.panel : T - lowAt(f.part.x, f.part.y), under = f.host === 'plate' ? T : f.cut ? f.cut.depth : null;
       if (under !== null) {
         ex(footprint(c, 0, 0.1), Math.max(0.2, under - c.depth), under - 0.05, metal);
         const r = (c.d > 0 ? c.d : c.slotW) / 2 - 0.2, z1 = Math.max(on, under + c.bush);

@@ -2,7 +2,7 @@
 // roundover and bevel surfaces so the thin slices read as smooth curves.
 import { ShapeUtils, Vector2 } from 'three';
 import { difference, intersect } from '../core/clip.js';
-import { bbox, signedArea } from '../core/poly.js';
+import { bbox, pointInPoly, signedArea } from '../core/poly.js';
 import { EdgeIndex } from '../core/edgeindex.js';
 import { roundIn } from './neckplate.js';
 
@@ -12,10 +12,11 @@ const cw = (p) => (signedArea(p) > 0 ? p.slice().reverse() : p);
 export function buildBodyMesh(solid, outline) {
   const pos = [], nor = [];
   const idx = new EdgeIndex(outline, 12), ccwIdx = signedArea(outline) > 0;
-  const { layers, arm, dish, heel, T } = solid;
+  const { layers, arm, dish, heel, carve, T } = solid;
   const push = (x, y, z, nx, ny, nz) => { pos.push(x, y, z); nor.push(nx, ny, nz); };
 
   const seen = [new Map(), new Map()]; // (most points are asked about several times over)
+  const onTop = new Map(), idxRim = carve ? new EdgeIndex(carve.rim, 12) : null;
   const NEAR = 0.12; // the same for the neck heel, whose level curves are read off a grid
   const ON = 6e-3; // how close a slice edge must sit to a contour's own depth to count as part of it
 
@@ -41,6 +42,7 @@ export function buildBodyMesh(solid, outline) {
           let A0, A1, B0, B1; // normals at a/b, bottom/top
           const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
           let done = false, on = null;
+          if (tag.carve && [a, mid, b].every((p) => onCarve(p, tag.carve))) continue; // (the steps of the carved top are closed by the caps, below)
           if (tag.arm && Math.abs(arm.depth(a.x, a.y) - tag.arm.dz) < ON && Math.abs(arm.depth(b.x, b.y) - tag.arm.dz) < ON && Math.abs(arm.depth(mid.x, mid.y) - tag.arm.dz) < 0.05) {
             A0 = A1 = arm.normal(a.x, a.y); B0 = B1 = arm.normal(b.x, b.y); done = true;
           } else if (tag.dish && Math.abs(dish.depth(a.x, a.y) - tag.dish.z) < ON && Math.abs(dish.depth(b.x, b.y) - tag.dish.z) < ON) {
@@ -69,11 +71,12 @@ export function buildBodyMesh(solid, outline) {
     const above = layers[k + 1], below = layers[k - 1];
     const topCap = above ? (above.region.length ? difference(L.region, above.region) : L.region) : L.region;
     const botCap = below ? (below.region.length ? difference(L.region, below.region) : L.region) : L.region;
-    emitCap(topCap, z1, 1, above ? above.tag : {});
+    emitCap(topCap, z1, 1, above ? above.tag : {}, carve && (tag.carve || (above && above.tag.carve)) ? Math.max(z1 - z0, above ? above.z1 - above.z0 : 0) : 0);
     emitCap(botCap, z0, -1, below ? below.tag : {});
   }
 
-  function emitCap(region, z, dir, ntag) {
+  // `slack`: this cap may belong to the carved top, whose places are set at their true height when that is no farther off than this
+  function emitCap(region, z, dir, ntag, slack = 0) {
     for (const e of region) {
       const outer = ccw(e.outer), holes = e.holes.map(cw);
       if (outer.length < 3 || Math.abs(signedArea(outer)) < 1e-4) continue;
@@ -82,12 +85,19 @@ export function buildBodyMesh(solid, outline) {
         const area = (b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y);
         if (Math.abs(area) < 1e-9) continue;
         if ((area > 0) !== (dir > 0)) [b, c] = [c, b];
-        const put = (tri) => { for (const p of tri) { const nn = capNormal(p, dir, ntag); push(p.x, p.y, z, nn[0], nn[1], nn[2]); } };
+        const put = (tri) => { for (const p of tri) { const up = slack && carveAt(p); if (up && Math.abs(T - up.d - z) < slack) push(p.x, p.y, T - up.d, ...up.n); else { const nn = capNormal(p, dir, ntag); push(p.x, p.y, z, nn[0], nn[1], nn[2]); } } };
         // (the steps of the neck heel come out as long slivers, and the skin turns along them: they are halved until its shading shows no streaks)
         if (dir < 0 && ntag.heel) halved([a, b, c], (tri) => { const n = tri.filter((p) => inHeel(p, dir, ntag)); if (!n.length) return Infinity; const r = n.filter((p) => backNormal(p, ntag).round).length; return r && r < 3 ? 0.7 : 1.6; }, put); else put([a, b, c]);
       }
     }
   }
+
+  // The carved top at a place: its depth and which way it faces. Null past its rim, which is level.
+  function carveAt(p) {
+    const key = Math.round(p.x * 1e3) * 2 ** 24 + Math.round(p.y * 1e3); let v = onTop.get(key);
+    if (v === undefined) { v = idxRim.nearest(p.x, p.y).d < 0.02 || pointInPoly(p, carve.rim) ? { d: Math.max(0, carve.depth(p.x, p.y)), n: carve.normal(p.x, p.y) } : null; onTop.set(key, v); } return v;
+  }
+  function onCarve(p, tag) { const v = carveAt(p); return !!v && Math.abs(v.d - tag.d) < Math.max(0.05, tag.half * 0.6); }
 
   // Shading normal for a point on a horizontal step. Steps that belong to a roundover or bevel take
   // that surface's normal; true flats (top, back, cavity floors) face straight up or down.

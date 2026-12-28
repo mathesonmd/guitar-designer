@@ -20,6 +20,7 @@ import { PICKUP_ROUTS } from '../data/pickuprouts.js';
 import { BRIDGES } from '../data/bridges.js';
 import { WOODS, BEVEL_SECTION_START } from '../data/parts.js';
 import { KNOB_SHAPES, PICKUP_LOOK, BRIDGE_LOOK } from '../data/hardware3d.js';
+import { CARVE_BASIS } from '../data/carve.js';
 import { WASHERS, HEEL_START, NECK_PLATE_START, NECK_PLATE_CLEAR } from '../data/washers.js';
 import { POCKET_SHEET, SCRIBE, ADDON_SHEET, DOWEL, TAB, LETTER, DEEPEST } from '../data/templates.js';
 import { SOURCES, BASIS_LABEL } from '../data/sources.js';
@@ -38,6 +39,7 @@ import FitBar from './FitBar.jsx';
 import View3D from './View3D.jsx';
 import VoluteView from './VoluteView.jsx';
 import HeelView from './HeelView.jsx';
+import CarveView from './CarveView.jsx';
 import SideView from './SideView.jsx';
 import { plateFromLines, joinLines, makePlate, withGuard } from '../model/controls.js';
 import { laidOutline, laidHead, throughSpots } from '../model/laying.js';
@@ -73,6 +75,7 @@ function faceOf(sel, design) {
   if (sel.of === 'bevel') return sel.id === 'back' ? 'back' : 'front';
   if (sel.kind === 'bevel') return sel.id === 'belly' ? 'back' : 'front';
   if (sel.kind === 'nscrew' || sel.kind === 'neckplate' || sel.kind === 'heel' || sel.kind === 'heelrib' || sel.of === 'heel') return 'back';
+  if (sel.kind === 'carve' || sel.of === 'flat') return 'front';
   return ['pickup', 'plate', 'control', 'pscrew'].includes(sel.of || sel.kind) ? 'front' : null;
 }
 
@@ -126,7 +129,7 @@ export default function App({ keep, setMode, onAlone }) {
   const edit = useCallback((fn) => apply(fn(ref.current)), [apply]);
   const change = useCallback((fn) => { begin(); apply(fn(ref.current)); hist.current.open = null; bump((n) => n + 1); }, [begin, apply]);
   // (a step back while shaping the heel keeps its lines and handles on the screen)
-  const stay = (s) => (s && ['heel', 'heelrib'].includes(s.kind) ? s : s && s.of === 'heel' ? { kind: 'outline', of: 'heel' } : null);
+  const stay = (s) => (s && (['heel', 'heelrib'].includes(s.kind) || s.kind === 'carve' && s.in3d) ? s : s && s.of === 'heel' ? { kind: 'outline', of: 'heel' } : null);
   // undo and redo step through the design; the unit choice is a display setting and stays as it is
   const undo = useCallback(() => { if (laying.current && laying.current.spots.length) { setLay((l) => ({ ...l, spots: l.spots.slice(0, -1) })); return; } const h = hist.current; if (!h.past.length) return; h.future.push(ref.current); apply({ ...h.past.pop(), units: ref.current.units }); setSel(stay); }, [apply]);
   const redo = useCallback(() => { const h = hist.current; if (!h.future.length) return; h.past.push(ref.current); apply({ ...h.future.pop(), units: ref.current.units }); setSel(stay); }, [apply]);
@@ -175,7 +178,7 @@ export default function App({ keep, setMode, onAlone }) {
     setStageNow(k); memory.set('bcs.gd.stage', k);
     if (k === 'routing') go('templates'); else if (tab === 'templates') go('design');
     // a close-up of the neck belongs to its own stage
-    if (sel && ['side', 'tongue', 'volute', 'truss', 'heel'].includes(sel.kind) && stageOf(sel) !== k) setSel(null);
+    if (sel && ['side', 'tongue', 'volute', 'truss', 'heel', 'carve'].includes(sel.kind) && stageOf(sel) !== k) setSel(null);
   };
   // Picking something on the drawing opens the stage that holds its settings.
   useEffect(() => { const k = stageOf(sel, stage); if (k && k !== stage) { setStageNow(k); memory.set('bcs.gd.stage', k); } }, [sel]); // eslint-disable-line
@@ -387,8 +390,9 @@ export default function App({ keep, setMode, onAlone }) {
   const lineView = !sel || !nh ? null : sel.kind === 'side' && nh.side ? 'side' : sel.kind === 'tongue' && nh.tongue && nh.tongue.line ? 'tongue' : null;
   const voluteView = !!sel && sel.kind === 'volute' && !!nh;
   const trussView = !!sel && sel.kind === 'truss' && !!g.neck && !!g.truss && g.truss.ready;
+  const carveView = !!sel && sel.kind === 'carve' && !!sel.in3d && !!g.carve && !g.carve.why;
   const heelView = !!sel && sel.kind === 'heel' && !!g.heel && !g.heel.why;
-  const boardView = tab === 'design' && stage === 'neck' && part === 'board' && live && !lineView && !trussView && !voluteView && !heelView;
+  const boardView = tab === 'design' && stage === 'neck' && part === 'board' && live && !lineView && !trussView && !voluteView && !heelView && !carveView;
   return (
     <div className="app">
       <header className="top">
@@ -437,9 +441,10 @@ export default function App({ keep, setMode, onAlone }) {
           {tab === 'design' && lineView === 'tongue' && <TongueView snap={snap} design={design} g={g} setSel={setSel} edit={edit} begin={begin} commit={commit} />}
           {tab === 'design' && trussView && <TrussView design={design} g={g} setSel={setSel} edit={edit} begin={begin} commit={commit} />}
           {tab === 'design' && voluteView && <VoluteView design={design} g={g} sel={sel} setSel={setSel} edit={edit} begin={begin} commit={commit} />}
+          {tab === 'design' && carveView && <CarveView design={design} g={g} slow={slow} sel={sel} setSel={setSel} edit={edit} begin={begin} commit={commit} />}
           {tab === 'design' && heelView && <HeelView design={design} g={g} slow={slow} sel={sel} setSel={setSel} edit={edit} begin={begin} commit={commit} />}
           {boardView && <BoardView p={board} d={boardDrawing} set={setBoard} table={false} onClose={() => showBoard(false)} />}
-          {tab === 'design' && !boardView && !lineView && !trussView && !voluteView && !heelView && <Canvas2D design={design} settled={slow.of} g={g} sel={sel} setSel={setSel} edit={edit} begin={begin} commit={commit} show={show} findings={stale ? [] : slow.findings} viewCmd={viewCmd} ghosts={ghosts} snap={snap} back={back} setBack={lay ? null : setBack} lay={lay} setLay={setLay} onLaid={laid} />}
+          {tab === 'design' && !boardView && !lineView && !trussView && !voluteView && !heelView && !carveView && <Canvas2D design={design} settled={slow.of} g={g} sel={sel} setSel={setSel} edit={edit} begin={begin} commit={commit} show={show} findings={stale ? [] : slow.findings} viewCmd={viewCmd} ghosts={ghosts} snap={snap} back={back} setBack={lay ? null : setBack} lay={lay} setLay={setLay} onLaid={laid} />}
           {tab === 'design' && lay && <LayBar lay={lay} setLay={setLay} onFinish={() => laid()} />}
           {tab === 'view3d' && slow.solid && <View3D show={show} showLayer={showLayer} looks={design.looks} change={change} edit={edit} begin={begin} commit={commit} back={back} design={slow.of || design} g={slow.g3} solid={slow.solid} />}
           {tab === 'templates' && <TemplatesView design={design} toast={toast} change={change} edit={edit} begin={begin} commit={commit} />}
@@ -536,6 +541,7 @@ function SourcesDialog({ design, onClose }) {
       <p>{key('assumed')} The neck heel’s contour starts {fmtWithUnit(HEEL_START.drop, u)} deep at the edge and reaches at least {fmtWithUnit(HEEL_START.reach, u)} in from the end of the body, which rounds out {fmtWithUnit(HEEL_START.lobe, u)} under the neck. Its curve, its red line and where that line’s ends start were set by eye from a builder’s sketch and photos of built guitars, not measured. How far a screw may go into the neck is the pocket’s depth plus the heel’s height above the body.</p>
       <p>{key('published')} The flat neck plate starts at 2 x 2-1/2 in and {fmtWithUnit(NECK_PLATE_START.thickness, u)} thick, which reaches {fmtWithUnit(NECK_PLATE_START.margin, u)} past the centers of its screws. {src('neckPlateSize')}</p>
       <p>{key('assumed')} The plate’s corners are drawn at a {fmtWithUnit(NECK_PLATE_START.corner, u)} radius. Beside it the back roundover starts at {fmtWithUnit(NECK_PLATE_START.round, u)}, tapers over {fmtWithUnit(NECK_PLATE_START.taper, u)}, and keeps {fmtWithUnit(NECK_PLATE_CLEAR, u)} from the plate.</p>
+      <p>A carved top: {Object.entries({ drop: 'height of the rise', rim: 'level rim', dip: 'dip inside the rim', flat: 'flat middle', cut: 'slope' }).map(([k, name]) => <React.Fragment key={k}>{key(CARVE_BASIS[k].basis)} {name}: {CARVE_BASIS[k].note}. {CARVE_BASIS[k].src.map(src)} </React.Fragment>)}</p>
       <h4>Hardware in the 3D picture</h4>
       <p>{key('published')} {Object.values(KNOB_SHAPES).map((k) => <React.Fragment key={k.label}>{k.label} knob: {fmtWithUnit(k.d, u)} across, {fmtWithUnit(k.h, u)} tall. {src(k.source)} </React.Fragment>)}</p>
       <p>{key('published')} A humbucker’s outer pole pieces are {fmtWithUnit(PICKUP_LOOK.poleSpread, u)} apart. {src('cedistCover')} Barrel saddles are {fmtWithUnit(BRIDGE_LOOK.barrel, u)} across with 6-32 length screws. {src('plutBarrel')} The tremolo’s arm reaches {fmtWithUnit(BRIDGE_LOOK.armLong, u)}, less its bend. {src('stewmacOffsetTrem')}</p>

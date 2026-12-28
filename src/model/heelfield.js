@@ -75,8 +75,8 @@ function relax(z, { nx, ny, x0, y0, inside, past, air }, line) {
 }
 
 // The control heights of a cubic B-spline surface that passes through every height on the grid, one more all round than the grid has.
-const B = (t) => { const r = 1 - t; return [(r * r * r) / 6, (3 * t * t * t - 6 * t * t + 4) / 6, (3 * r * r * r - 6 * r * r + 4) / 6, (t * t * t) / 6]; };
-function polesOf(z, nx, ny) {
+export const B = (t) => { const r = 1 - t; return [(r * r * r) / 6, (3 * t * t * t - 6 * t * t + 4) / 6, (3 * r * r * r - 6 * r * r + 4) / 6, (t * t * t) / 6]; };
+export function polesOf(z, nx, ny) {
   const line = (n, get, put) => { // each height is a sixth of its neighbors' control heights and two thirds of its own; the ends run on straight
     const c = new Float64Array(n), e = new Float64Array(n); c[0] = get(0); for (let i = 1; i < n - 1; i++) { const m = 4 - e[i - 1]; e[i] = 1 / m; c[i] = (6 * get(i) - c[i - 1]) / m; } c[n - 1] = get(n - 1); for (let i = n - 2; i > 0; i--) c[i] -= e[i] * c[i + 1];
     put(-1, 2 * c[0] - c[1]); for (let i = 0; i < n; i++) put(i, c[i]); put(n, 2 * c[n - 1] - c[n - 2]);
@@ -128,11 +128,12 @@ export function heelField(design, h) {
 }
 
 // Loops round everything above `d` on a grid of heights, with whatever runs off the grid closed along its edge.
-function levels(f, nx, ny, H, x0, y0, d) {
+export function levels(f, nx, ny, H, x0, y0, d) {
   const at = (i, j) => (i < 0 || j < 0 || i >= nx || j >= ny ? -1e3 : f[j * nx + i] - d), next = new Map(), pts = new Map(), W = nx + 2, id = (i, j, e) => ((j + 1) * W + i + 1) * 2 + e;
   // a crossing on the grid's line from (i, j) to the right (e = 0) or up (e = 1)
   const cross = (i, j, e) => { const k = id(i, j, e); if (!pts.has(k)) { const a = at(i, j), b = e ? at(i, j + 1) : at(i + 1, j), edge = a === -1e3 || b === -1e3, t = edge ? (a === -1e3 ? 0.999 : 0.001) : a / (a - b); pts.set(k, { x: x0 + (i + (e ? 0 : t)) * H, y: y0 + (j + (e ? t : 0)) * H }); } return k; };
   for (let j = -1; j < ny; j++) for (let i = -1; i < nx; i++) {
+    if (i >= 0 && j >= 0 && i < nx - 1 && j < ny - 1) { const o = j * nx + i, w = f[o] > d; if (w === f[o + 1] > d && w === f[o + nx] > d && w === f[o + nx + 1] > d) continue; } // (nearly everywhere)
     const a = at(i, j) > 0, b = at(i + 1, j) > 0, c = at(i + 1, j + 1) > 0, e = at(i, j + 1) > 0; if (a === b && b === c && c === e) continue;
     // the four sides in turn, counterclockwise: the loop comes in where it goes from wood to cut and leaves where it goes back
     const S = [[a, b, i, j, 0], [b, c, i + 1, j, 1], [c, e, i, j + 1, 0], [e, a, i, j, 1]], ins = [], outs = []; S.forEach(([p, q, m, n, w], k) => { if (p !== q) (p ? outs : ins).push([k, cross(m, n, w)]); });

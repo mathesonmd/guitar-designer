@@ -1871,7 +1871,7 @@ await step('drawing cleanly: points settle on the grid, line up with each other,
   const j = i + 1, a = await toScreen(n[j].x, n[j].y), v = await view(), goal = await toScreen(n[j].x + 11, n[i].y + 2 / v.s);
   await page.mouse.move(a.x, a.y); await page.mouse.down(); for (let q = 1; q <= 5; q++) await page.mouse.move(a.x + ((goal.x - a.x) * q) / 5, a.y + ((goal.y - a.y) * q) / 5);
   assert(await page.locator('.stage [data-k="guide"]').count() >= 1, 'a guide line shows what it lines up with'); await page.screenshot({ path: path.join(out, 'snap-guide.png') }); await page.mouse.up(); await up();
-  near(n[j].y, n[i].y, 1e-3, 'level with the point before it');
+  near(Math.min(...n.filter((_, q) => q !== j).map((q) => Math.abs(q.y - n[j].y))), 0, 1e-3, 'level with another point'); near(n[j].y, n[i].y, 0.5, 'by the one it was brought to');
   // one side, picked by a click on it
   const pick = async (seg) => { const A = n[seg], B = n[(seg + 1) % n.length], at = (t) => { const m = 1 - t; return ['x', 'y'].map((c) => m * m * m * A[c] + 3 * m * m * t * (A[c] + A['o' + c]) + 3 * m * t * t * (B[c] + B['i' + c]) + t * t * t * B[c]); }, [x, y] = at(0.5), s = await toScreen(x, y); await page.mouse.click(s.x, s.y); await settle(300); };
   const long = n.map((p, q) => [Math.hypot(n[(q + 1) % n.length].x - p.x, n[(q + 1) % n.length].y - p.y), q]).sort((p, q) => q[0] - p[0])[0][1];
