@@ -1,5 +1,6 @@
 // The colors of the 3D picture: a small panel over it (data/colors.js).
 import React, { useRef, useState } from 'react';
+import { KNOB_SHAPES } from '../data/hardware3d.js';
 import { BODY_FINISHES, BODY_SWATCHES, COLORED, METALS, LOOKS_START } from '../data/colors.js';
 
 export default function Colors({ looks, change, edit, begin, commit }) {
@@ -23,6 +24,7 @@ export default function Colors({ looks, change, edit, begin, commit }) {
         <label className="crow"><span>Body finish</span><select data-k="color-finish" value={looks.finish} onChange={(e) => set({ finish: e.target.value })}>{Object.entries(BODY_FINISHES).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></label>
         {looks.finish !== 'natural' && <div className="crow"><span>Body</span>{swatches('body', 'Body', BODY_SWATCHES)}</div>}
         {COLORED.map(([k, label, list]) => <div className="crow" key={k}><span>{label}</span>{swatches(k, label, list)}</div>)}
+        <label className="crow"><span>Knob shape</span><select data-k="knob-shape" value={looks.knobShape} onChange={(e) => set({ knobShape: e.target.value })}>{Object.entries(KNOB_SHAPES).map(([k, q]) => <option key={k} value={k}>{q.label}</option>)}</select></label>
         <label className="crow"><span>Metal parts</span><select data-k="color-metal" value={looks.metal} onChange={(e) => set({ metal: e.target.value })}>{Object.entries(METALS).map(([k, [t]]) => <option key={k} value={k}>{t}</option>)}</select></label>
       </div>}
     </div>

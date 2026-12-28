@@ -1,3 +1,4 @@
+import { bridgeSolids, pickupSolids, knobSolids, controlTop, plateScrews, hardwareTriangles } from '../model/hardware3d.js';
 import Colors from './Colors.jsx';
 import { METALS, LOOKS_START } from '../data/colors.js';
 import { bindingColor } from '../data/binding.js';
@@ -38,7 +39,8 @@ function paint(st, looks, wood) {
     if (part === 'body') {
       if (L.finish === 'solid') set(m, L.body, 0.24, 0, 0.35); else if (L.finish === 'metallic') { set(m, L.body, 0.58, 0.4, 0.35); m.color.multiplyScalar(0.62); }
       else { m.color.set(wood); if (L.finish === 'tint') { const c = m.color.clone(); set(m, L.body, 0.24, 0, 0.3); m.color.lerp(c, 0.25); } else set(m, wood, 0.56, 0.02, 0); }
-    } else if (part === 'metal' || L[part] === 'metal') set(m, metal, rough, 1, 1);
+    } else if (part === 'steel') set(m, '#c9ccd0', 0.3, 1, 0.9);
+    else if (part === 'metal' || L[part] === 'metal') set(m, metal, rough, 1, 0.8);
     else set(m, L[part], part === 'board' ? 0.7 : 0.45, 0, 0);
   });
 }
@@ -197,14 +199,17 @@ export default function View3D({ design, g, solid, back: fromBack = false, looks
     }
     if (!bare) for (const f of g.frets) { const m = new THREE.Mesh(new THREE.BoxGeometry(f.half * 2, 2.2, 1.1), metal); m.position.set(0, f.y, zBoardTop + 0.5); st.extras.add(m); }
     // bridge, pickups, knobs
-    g.bridge.outlines.forEach((o) => ex(o, T, T + (g.bridgeDef.tall || 3), metal));
-    for (const p of g.pickups) if (p.body) ex(p.body, T - 2, T + 3.5, cover);
+    const solids = [], thick = plateOn ? Math.max(0, ...g.plates.map((p) => p.thickness)) : 0, onTop = T + Math.max(0, thick - 2.5), L = looksNow.current || LOOKS_START;
+    const zSaddle = T + (g.bridgeDef.tall ? g.bridgeDef.tall + 2 : 8), halfway = g.fretboard ? Math.min(...g.fretboard.map((q) => q.y)) / 2 : 100;
+    solids.push(...bridgeSolids(g, design.bridge.type, T, zSaddle));
+    for (const p of g.pickups) {
+      const own = design.pickups.find((q) => q.id === p.id), a = ((own.angle || 0) * Math.PI) / 180, at = (q) => ({ x: own.x + q.x * Math.cos(a) - q.y * Math.sin(a), y: own.y + q.x * Math.sin(a) + q.y * Math.cos(a) });
+      const made = pickupSolids(own, p.def, at, onTop, L.pickups === 'metal', own.y < halfway); if (made) solids.push(...made); else if (p.body) solids.push({ k: 'slab', part: 'pickups', poly: p.body, z0: T - 2, z1: onTop + 4, ease: 1.2 });
+    }
+    if (plateOn) for (const p of g.plates) solids.push(...plateScrews(p, T));
     // the neck screws' washers and heads, in their recesses in the back
     for (const w of g.washers) for (const [r0, r1, deep, at] of [[w.d / 2 - 0.3, w.d / 2 - 0.3, w.floor - w.head, 0], [design.neck.screwBodyHole * 0.95, design.neck.screwBodyHole * 0.55, 1, -0.6]]) {
       if (!(deep > 0.05)) continue; const k = new THREE.Mesh(new THREE.CylinderGeometry(r1, r0, deep, 32), at ? black : metal); k.rotation.x = Math.PI / 2; k.position.set(w.x, w.y, w.head + at + deep / 2); st.extras.add(k);
-    }
-    for (const hole of g.holes) {
-      if (hole.kind === 'stud') { const k = new THREE.Mesh(new THREE.CylinderGeometry(4, 4, 12, 16), metal); k.rotation.x = Math.PI / 2; k.position.set(hole.x, hole.y, T + 5); st.extras.add(k); }
     }
     // the flat neck plate on the back, and its screws' heads
     if (g.neckPlate) {
@@ -229,11 +234,16 @@ export default function View3D({ design, g, solid, back: fromBack = false, looks
         const r = (c.d > 0 ? c.d : c.slotW) / 2 - 0.2, z1 = Math.max(on, under + c.bush);
         if (r > 0.3 && z1 > under) { const k = new THREE.Mesh(new THREE.CylinderGeometry(r, r, z1 - under, 24), metal); k.rotation.x = Math.PI / 2; k.position.set(c.x, c.y, (under + z1) / 2); st.extras.add(k); }
       }
-      if (c.knob > 0 && c.kind !== 'jack') { const k = new THREE.Mesh(new THREE.CylinderGeometry(c.knob * 0.45, c.knob / 2, 11, 28), c.kind === 'switch' ? bone : knob); k.rotation.x = Math.PI / 2; k.position.set(c.x, c.y, on + 8.5); st.extras.add(k); }
+      if (c.kind === 'pot') { if (c.knob > 0) solids.push({ k: 'turn', part: 'metal', at: [c.x, c.y, on], profile: [[5.5, 0], [5.5, 2], [0, 2]] }, ...knobSolids(L.knobShape, c.x, c.y, on + 1.5)); } else if (c.kind === 'switch' || c.kind === 'jack') solids.push(...controlTop(c, on));
+    }
+    // all of it as one mesh for each kind of material
+    const own = { metal, pickups: cover, knobs: knob, dark: black, bone, steel: mat(0xc9ccd0, 0.3, 1, 'steel') };
+    for (const [part, t] of Object.entries(hardwareTriangles(solids))) {
+      const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(t.positions, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(t.normals, 3));
+      const m = new THREE.Mesh(geo, own[part]); m.name = 'hardware-' + part; st.extras.add(m);
     }
     // strings
     const sp = [];
-    const zSaddle = T + (g.bridgeDef.tall ? g.bridgeDef.tall + 2 : 8);
     if (!bare) for (const s of g.strings) sp.push(s.nut.x, s.nut.y, zBoardTop + 2.6, s.saddle.x, s.saddle.y, zSaddle);
     // and on, past the nut, to the posts
     if (!bare && neck && neck.head) for (const t of neck.head.tuners) if (t.touch) {
@@ -244,7 +254,7 @@ export default function View3D({ design, g, solid, back: fromBack = false, looks
     const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3));
     st.extras.add(new THREE.LineSegments(sg, new THREE.LineBasicMaterial({ color: 0xd9dde2 })));
     paint(st, looksNow.current, WOOD_COLOR[design.body.wood] || WOOD_COLOR.alder); st.render();
-  }, [solid, g, parts, bare, plateOn, design.neck, design.bridge.type]);
+  }, [solid, g, parts, bare, plateOn, design.neck, design.bridge.type, looks && looks.knobShape, looks && looks.pickups === 'metal']);
 
   // a color changed: nothing is built again for that
   useEffect(() => { const st = three.current; if (st) { paint(st, looks, WOOD_COLOR[design.body.wood] || WOOD_COLOR.alder); st.render(); } }, [looks]); // eslint-disable-line

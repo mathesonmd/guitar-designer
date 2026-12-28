@@ -15,6 +15,7 @@ import { NECK_PRESETS, NECK_LABELS } from '../data/necks.js';
 import { PICKUPS } from '../data/pickups.js';
 import { BRIDGES } from '../data/bridges.js';
 import { WOODS, BEVEL_SECTION_START } from '../data/parts.js';
+import { KNOB_SHAPES, PICKUP_LOOK, BRIDGE_LOOK } from '../data/hardware3d.js';
 import { WASHERS, HEEL_START, NECK_PLATE_START, NECK_PLATE_CLEAR } from '../data/washers.js';
 import { POCKET_SHEET, SCRIBE, ADDON_SHEET, DOWEL, TAB, LETTER, DEEPEST } from '../data/templates.js';
 import { SOURCES, BASIS_LABEL } from '../data/sources.js';
@@ -513,6 +514,10 @@ function SourcesDialog({ design, onClose }) {
       <p>{key('assumed')} The neck heel’s contour starts {fmtWithUnit(HEEL_START.drop, u)} deep at the edge and reaches at least {fmtWithUnit(HEEL_START.reach, u)} in from the end of the body, which rounds out {fmtWithUnit(HEEL_START.lobe, u)} under the neck. Its curve, its red line and where that line’s ends start were set by eye from a builder’s sketch and photos of built guitars, not measured. How far a screw may go into the neck is the pocket’s depth plus the heel’s height above the body.</p>
       <p>{key('published')} The flat neck plate starts at 2 x 2-1/2 in and {fmtWithUnit(NECK_PLATE_START.thickness, u)} thick, which reaches {fmtWithUnit(NECK_PLATE_START.margin, u)} past the centers of its screws. {src('neckPlateSize')}</p>
       <p>{key('assumed')} The plate’s corners are drawn at a {fmtWithUnit(NECK_PLATE_START.corner, u)} radius. Beside it the back roundover starts at {fmtWithUnit(NECK_PLATE_START.round, u)}, tapers over {fmtWithUnit(NECK_PLATE_START.taper, u)}, and keeps {fmtWithUnit(NECK_PLATE_CLEAR, u)} from the plate.</p>
+      <h4>Hardware in the 3D picture</h4>
+      <p>{key('published')} {Object.values(KNOB_SHAPES).map((k) => <React.Fragment key={k.label}>{k.label} knob: {fmtWithUnit(k.d, u)} across, {fmtWithUnit(k.h, u)} tall. {src(k.source)} </React.Fragment>)}</p>
+      <p>{key('published')} A humbucker’s outer pole pieces are {fmtWithUnit(PICKUP_LOOK.poleSpread, u)} apart. {src('cedistCover')} Barrel saddles are {fmtWithUnit(BRIDGE_LOOK.barrel, u)} across with 6-32 length screws. {src('plutBarrel')} The tremolo’s arm reaches {fmtWithUnit(BRIDGE_LOOK.armLong, u)}, less its bend. {src('stewmacOffsetTrem')}</p>
+      <p>{key('assumed')} Everything else about the hardware is drawn by eye: screw heads, block saddles, plate thickness, the edge of a T-style plate, how high the pickups stand, switch tips, and the shapes of the arm and the string bar. It is for looks only and goes into no file. No maker’s part is copied.</p>
       <p>{key('assumed')} The colors of the 3D picture are picked by eye. They match no maker’s paint and go into no file.</p>
       <p>Guitar makers register many headstock outlines as trademarks. Fender and Telecaster are trademarks of their owner. This app is not connected with any of the makers it names.</p>
       <h4>Fretboard</h4>

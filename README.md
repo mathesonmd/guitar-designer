@@ -8,7 +8,7 @@ for cutting pockets and holes on a CNC router, and a 3D model of the body (STEP 
 
     npm install
     npm run build          # writes dist/index.html and dist/artifact.html
-    npm test               # 353 geometry and export tests (Node, no browser)
+    npm test               # 357 geometry and export tests (Node, no browser)
     npm run test:browser   # builds, then clicks through the page in headless Chromium
     python3 tools/check_exports.py   # re-reads the files the click-through saved, with its own parsers
 
@@ -231,6 +231,10 @@ Body contours, the same in both solids:
   exclude each other. The plate itself is in no file: the body is.
 - **The picture's faces** (`triangles` in `mesh.js`): three's triangulator filled part of a cutaway on about one body in twelve. Every face's
   area is checked, and a wrong one is cut in half until it is right.
+- **Hardware** (`src/model/hardware3d.js`, sizes in `src/data/hardware3d.js`): pickups with their pole pieces, knobs in three shapes, switches,
+  bridges with a saddle under every string, tremolo arms and screw heads, as simple solids (turned, flat, bar, bent bar) that the module
+  turns into triangles itself, one mesh for each material. For looks only. Knobs, pole spacing, barrel saddles and the arm's reach are
+  published; the rest is by eye. Pickups with a metal color are drawn with a cover. A flat solid's eased edge must stay under the radius of its corners.
 - **Colors** (`src/data/colors.js`, `src/ui/Colors.jsx`, `design.looks`): for the picture only, picked by eye.
 - **Neck heel contour** (`src/model/heel.js`, `body.heel`; rebuilt 26 December 2026 around the owner's sketch, after the first version
   "goes from bad to really bad pretty quick"). Three lines:
@@ -713,7 +717,7 @@ to open the measurements, which hold the rest: heel width, nut to heel, pocket d
 The Neck Angle Calculator's own page and its printed templates, other numbers of strings on a guitar (they are under
 "Fretboard only"), side dots on the guitar's drawing, the fretboard's radius in the 3D picture, cutting an angled
 pocket (the angle is worked out and reported only), a carved top's rise in the bridge height check,
-a neck plate in any file, screw heads in pickguards and plates in the 3D picture, wood grain, bursts and aged finishes, exact models of real hardware,
+a neck plate in any file, wood grain, bursts and aged finishes, exact models of real hardware (and loading a maker's own model), the T-style bridge pickup in the 3D picture, fine tuners, engraving on a plate,
 neck screws or washers tilted to follow the heel's slope, a contoured heel on the neck itself, a heel carved into a neck-through or set neck, a purfling channel on the back, rounding a drawn corner to a radius,
 bass strings, necks and bridges (bass pickups are in), a bridge for anything but six strings, EverTune's T and G models,
 Bigsby vibratos and the bridges of the Mustang and Toronado (no hole drawing found that could be read), a tremolo's claw

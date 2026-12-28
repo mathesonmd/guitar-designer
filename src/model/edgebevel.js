@@ -59,7 +59,7 @@ function roomIn(outer, normals, outline, tol) {
     // a circle of radius r lying inside the body and touching the outline at this point (at a corner, touching its two sides)
     // (`slack` allows for the outline here being a many-sided polygon, not the true curve)
     const nm = normals[i], slack = Math.max(0.3, 4 * tol);
-    const clear = (r) => edges.nearest(p.x + nm.x * r, p.y + nm.y * r).d >= 0.97 * nm.open * r - slack && pointInPoly({ x: p.x + nm.x * r, y: p.y + nm.y * r }, outline);
+    const clear = (r) => pointInPoly({ x: p.x + nm.x * r, y: p.y + nm.y * r }, outline) && edges.nearest(p.x + nm.x * r, p.y + nm.y * r).d >= 0.97 * nm.open * r - slack;
     if (!clear(1)) return 0;
     let lo = 1, hi = 1;
     while (hi < 400 && clear(hi * 2)) hi *= 2;

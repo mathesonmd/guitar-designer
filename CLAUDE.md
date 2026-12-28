@@ -25,7 +25,7 @@ from what this app produces, so these rules carry more weight than speed.
 
 ## Before saying a change is done
 
-    npm test                  # 353 geometry and export tests (many of them build a CAD solid)
+    npm test                  # 357 geometry and export tests (many of them build a CAD solid)
     npm run build
     node test/interact.mjs    # 72 click-through steps in headless Chromium
     node test/viewer.mjs      # 25 checks of the claude.ai artifact build
@@ -429,7 +429,10 @@ two, with a chrome control plate; screws placed by hand; the photo stretched ove
 **Also built, 28 December 2026:** pickguard screws at one distance from the edge; a flat neck plate with the back roundover small beside it;
 colors in the 3D picture.
 
-**Not built:** realistic hardware in the 3D picture (promised next), a neck plate in any file, a gap between the two pieces of a cut pickguard, correcting a photo for a camera tipped sideways, an add-on template for another neck pocket, router-base insert plugs like the one in the StewMac set, a neck template in the set, neck screws tilted to the heel's slope, a contoured heel on the neck itself, a purfling channel on the back, rounding a corner to a radius, tracing anything but the body from a photo, correcting a lens's bending; drafting curves in the 3D volute view and the truss rod view, a side view drawn over a U ridge; the Neck Angle Calculator's own page
+**Also built, 28 December 2026 (second round):** hardware with its real shapes in the 3D picture: pole pieces, knobs, saddles, tremolo arms, screws;
+dragging twice as quick with an edge bevel on (`EdgeIndex.nearest`).
+
+**Not built:** loading a maker's STEP or STL for the picture, a neck plate in any file, a gap between the two pieces of a cut pickguard, correcting a photo for a camera tipped sideways, an add-on template for another neck pocket, router-base insert plugs like the one in the StewMac set, a neck template in the set, neck screws tilted to the heel's slope, a contoured heel on the neck itself, a purfling channel on the back, rounding a corner to a radius, tracing anything but the body from a photo, correcting a lens's bending; drafting curves in the 3D volute view and the truss rod view, a side view drawn over a U ridge; the Neck Angle Calculator's own page
 and templates, other numbers of strings on a guitar, side dots on the guitar's drawing, the fretboard's radius in the 3D picture, a carved top's
 rise in the bridge height check, bass strings, necks and bridges, EverTune T and G,
 Bigsby, Mustang and Toronado bridges, a tremolo's claw screws, set necks and angled pockets, fanned frets, left-handed bodies,
