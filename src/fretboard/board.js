@@ -13,7 +13,8 @@ import { cleanArt } from './inlays.js';
 import { cleanEnd, endBuildFile } from './ends.js';
 import { applyFretboardFile, fretboardFromFile } from '../model/fretboard.js';
 import { applyNeckPreset, seatOnPocket } from '../model/design.js';
-import { NECK_PRESETS } from '../data/necks.js';
+import { setStrings, spacingOf } from '../model/bass.js';
+import { neckStandard } from '../data/necks.js';
 import { NUT_START } from '../model/truss.js';
 
 export const mmPer = (units) => 25.4 / UNIT_PER_IN[units];
@@ -83,9 +84,10 @@ export const PRESET_NAMES = Object.keys(PRESETS);
 export const GUITAR_PRESETS = PRESET_NAMES.filter((k) => PRESETS[k].numStrings === 6 && PRESETS[k].scaleBass === PRESETS[k].scaleTreble);
 
 export const buildFile = (p) => endBuildFile(p);
-// Why this fretboard cannot go on a guitar here, or null when it can.
-export function whyNotOnGuitar(p) {
-  if (p.numStrings !== 6) return `It has ${p.numStrings} strings, and the guitars here have six.`;
+// Why this fretboard cannot go on the guitar or bass being designed, or null when it can.
+export function whyNotOnGuitar(p, d = null) {
+  const bass = !!d && d.kind === 'bass', count = bass ? d.strings.count : 6;
+  if (p.numStrings !== count) return bass ? `It has ${p.numStrings} strings, and this bass has ${count}.` : `It has ${p.numStrings} strings, and the guitars here have six.`;
   return fretboardFromFile({ units: p.units, params: p, geometry: JSON.parse(buildFile(p)).geometry }).why || null;
 }
 
@@ -138,13 +140,18 @@ export function boardForNeck(d, saddleSpread) {
     compTreble: mm(d.compensation.treble), compBass: mm(d.compensation.bass), boardThickness: nk.back.board > 0 ? mm(nk.back.board) : start.boardThickness,
     nutThickness: nk.nut.thickness > 0 ? mm(nk.nut.thickness) : start.nutThickness,
   };
+  if (d.kind === 'bass') { // (the standalone page's own bass: wider slots, and a flatter face)
+    const q = presetPatch('Bass 34" (4)', start.units);
+    Object.assign(p, { numStrings: d.strings.count, tangWidth: q.tangWidth, radiusNut: q.radiusNut, radiusTail: q.radiusTail }, d.strings.count === 4 ? {} : { stringSet: 'none' });
+    if (!(STRING_SETS[p.numStrings] || []).some((e) => e[0] === p.stringSet)) p.stringSet = 'none';
+  }
   return endAt(fitWidths(p, nk.nutWidth, nk.heelWidth, nk.nutToHeel), nk.nutToHeel + nk.boardPastHeel);
 }
 const endAt = (p, distance) => ({ ...p, spaceAfterLast: r6(Math.max(0, distance - widthsAt(p, 0).lastFret) / mmPer(p.units)) });
 
 // A neck number changed while the guitar has a fretboard of its own: the fretboard is changed to give it.
 export function changeNeck(d, key, value) {
-  const std = (NECK_PRESETS[d.neck.preset] || NECK_PRESETS.custom).values || {};
+  const std = (neckStandard(d.neck.preset) || neckStandard('custom')).values || {};
   const mark = { ...d.neck, [key]: value, preset: key !== 'frets' && std[key] !== undefined && Math.abs(std[key] - value) > 1e-6 ? 'custom' : d.neck.preset };
   if (!boardLive(d)) return { ...d, neck: mark, outline: key === 'frets' || key === 'scale' ? seatOnPocket(d.outline, mark) : d.outline };
   const set = (nk) => ({ ...d, neck: nk, outline: seatOnPocket(d.outline, nk) });
@@ -162,6 +169,13 @@ export function pickNeckStandard(d, key) {
   const mm = (v) => r6(v / mmPer(d.board.units));
   const p = patchBoard(d.board, { scaleTreble: mm(neck.scale), numFrets: neck.frets });
   return applyBoard(next, endAt(fitWidths(p, neck.nutWidth, neck.heelWidth, neck.nutToHeel), neck.nutToHeel + neck.boardPastHeel));
+}
+// Another number of strings on a bass, its fretboard along with the rest.
+export function changeStrings(d, count) {
+  const next = setStrings(d, count), nk = next.neck;
+  if (next === d || !boardLive(d)) return next;
+  const p = patchBoard(d.board, { numStrings: next.strings.count, saddleSpread: r6((spacingOf(next) * (next.strings.count - 1)) / mmPer(d.board.units)) });
+  return applyBoard(next, endAt(fitWidths(p, nk.nutWidth, nk.heelWidth, nk.nutToHeel), nk.nutToHeel + nk.boardPastHeel));
 }
 export const removeBoard = (d) => ({ ...d, board: null, fretboard: null, neck: { ...d.neck, nut: { ...NUT_START } } });
 

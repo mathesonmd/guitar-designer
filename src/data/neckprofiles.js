@@ -9,8 +9,13 @@ export const NECK_PROFILES = {
   wizard: { label: 'Wizard', t1: 0.75 * IN, t12: 0.82 * IN, note: 'Warmoth: 0.750 in at the 1st fret, 0.820 in at the 12th. A thin, flat shape.' },
   fatback: { label: 'Fatback', t1: 0.965 * IN, t12: 0.965 * IN, note: 'Warmoth: 0.965 in at both frets, with no taper. Their thickest, roundest profile.' },
   boatneck: { label: 'Boatneck', t1: 0.965 * IN, t12: 0.965 * IN, note: 'Warmoth: 0.965 in at both frets. Smaller shoulders than the Fatback.' },
+  bassStandard: { label: 'Bass, standard', bass: true, t1: 0.872 * IN, t12: 0.975 * IN, note: 'Warmoth, four-string bass: 0.872 in at the 1st fret, 0.975 in at the 12th.' },
+  bassSlim: { label: 'Bass, slim taper', bass: true, t1: 0.79 * IN, t12: 0.92 * IN, note: 'Warmoth, four-string bass: 0.790 in at the 1st fret, 0.920 in at the 12th.' },
+  bassFive: { label: 'Bass, five strings', bass: true, t1: 0.865 * IN, t12: 0.975 * IN, note: 'Warmoth, Deluxe 5: 0.865 in at the 1st fret, 0.975 in at the 12th.' },
+  bassShort: { label: 'Bass, short scale', bass: true, t1: 0.82 * IN, t12: 0.96 * IN, note: 'Warmoth, short scale: 0.820 in at the 1st fret, 0.960 in at the 12th.' },
+  bassWide: { label: 'Bass, six strings', bass: true, t1: 0.875 * IN, t12: 0.975 * IN, note: 'Warmoth, Gecko: 0.875 in at the 1st fret, 0.975 in at the 12th.' },
 };
-export const NECK_PROFILE_BASIS = ['published', 'warmothNeckProfiles'];
+export const NECK_PROFILE_BASIS = ['published', ['warmothNeckProfiles', 'warmothBassProfiles']];
 
 // Starting values with no published source (basis: assumed). Measure a neck you like and set these.
 //   board    thickness of the fretboard at its center, which the back carve does not include

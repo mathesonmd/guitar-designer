@@ -27,7 +27,7 @@ const LAZY = {
   [`https://cdn.jsdelivr.net/npm/opencascade.js@${pkg['opencascade.js']}/dist/opencascade.wasm.wasm`]: ['node_modules/opencascade.js/dist/opencascade.wasm.wasm', 'application/wasm'],
 };
 export const fetched = []; // every 3D engine file the page asked for
-export async function open({ width = 1440, height = 900, file = 'dist/index.html', hash = '', init = null } = {}) {
+export async function open({ width = 1440, height = 900, file = 'dist/index.html', hash = '', init = null, asked = false } = {}) {
   const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: Number(process.env.DPR) || 1 });
   const errors = [];
@@ -45,6 +45,7 @@ export async function open({ width = 1440, height = 900, file = 'dist/index.html
   await page.goto('file://' + path.join(root, file) + hash);
   await page.waitForSelector('.app', { timeout: 15000 });
   await page.waitForTimeout(700);
+  if (!asked) await page.keyboard.press('Escape'); // (with nothing made yet, the page asks first: a guitar or a bass)
   return { browser, page, errors };
 }
 if (import.meta.url === 'file://' + process.argv[1]) {

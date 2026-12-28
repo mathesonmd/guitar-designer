@@ -7,7 +7,7 @@ import { cleanCurves } from './curves.js';
 import { cleanRest } from './push.js';
 import { makePart, makePlate, makeChannel } from './controls.js';
 import { PART_TYPES, TYPE_FOR_KIND, UNDER_START } from '../data/controls.js';
-import { NECK_PRESETS } from '../data/necks.js';
+import { neckStandard } from '../data/necks.js';
 import { cleanSections } from './bevelsections.js';
 import { cleanHeel, heelFromBefore } from './heel.js';
 import { WASHERS, WASHERS_START, NECK_PLATE_START } from '../data/washers.js';
@@ -20,6 +20,7 @@ import { TRUSS_START, cleanTruss, NUT_START, cleanNut } from './truss.js';
 import { BRIDGES } from '../data/bridges.js';
 import { PICKUPS, PICKUP_HOME } from '../data/pickups.js';
 import { SHOP } from '../data/shop.js';
+import { STRINGS_MIN, STRINGS_MAX, bassNeckKey } from '../data/bass.js';
 import { DEFAULT_THICKNESS, WOOD_LEFT_UNDER_CONTROLS } from '../data/parts.js';
 import { SETUP_START, SADDLE_HEIGHTS } from '../data/setup.js';
 import { cleanFretboard, fretboardInUse } from './fretboard.js';
@@ -102,7 +103,7 @@ export function makeCavity(x, y, thickness) {
 // `base` remembers which standard the numbers started from, so a field that still holds the
 // standard's value keeps its source note and its "measure before you cut" check after other fields change.
 export function applyNeckPreset(neck, key) {
-  const p = NECK_PRESETS[key];
+  const p = neckStandard(key);
   return key === 'custom' ? { ...neck, preset: key } : { ...neck, ...p.values, preset: key, base: key };
 }
 
@@ -110,7 +111,7 @@ export function applyNeckPreset(neck, key) {
 // standard's value, otherwise null (the number is the user's own).
 export function neckBasis(design, key) {
   const nk = design.neck;
-  const std = NECK_PRESETS[nk.preset !== 'custom' ? nk.preset : nk.base];
+  const std = neckStandard(nk.preset !== 'custom' ? nk.preset : nk.base);
   if (!std || !std.basis || !std.basis[key]) return null;
   const v = std.values[key];
   return typeof v === 'number' && Math.abs(v - nk[key]) < 1e-6 ? std.basis[key] : null;
@@ -273,12 +274,13 @@ export function defaultDesign() {
   const thickness = DEFAULT_THICKNESS;
   return {
     schema: SCHEMA,
+    kind: 'guitar', // or 'bass' (model/bass.js)
     name: 'Untitled guitar',
     units: 'in',
     outline: seatOnPocket(JSON.parse(JSON.stringify(STARTERS.doublecut.outline)), applyNeckPreset({}, 'fender22')),
     body: { thickness, roundTop: IN / 8, roundTopOn: true, roundBack: IN / 8, roundBackOn: true, binding: { on: false, ...BINDING_START }, edgeBevel: { on: false, ...EDGE_BEVEL_START, roll: 0, purfling: false, purflingWidth: PURFLING_START.width, purflingDepth: PURFLING_START.depth }, backBevel: { on: false, ...EDGE_BEVEL_START, roll: 0, line: null }, bevelSections: [], wood: 'alder', customDensity: 500 , heel: null},
     neck: { ...applyNeckPreset({}, 'fender22'), back: makeNeckBack('standardThin'), head: makeHeadstock(), washers: JSON.parse(JSON.stringify(WASHERS_START)), plate: { ...NECK_PLATE_START }, truss: { ...TRUSS_START }, nut: { ...NUT_START } },
-    strings: { count: 6, nutSpread: 1.375 * IN },
+    strings: { count: 6, nutSpread: 1.375 * IN, spacing: null }, // spacing: at the bridge, for a bridge that takes any (null: the usual)
     compensation: { treble: 0.03 * IN, bass: 0.09 * IN },
     setup: { ...SETUP_START }, // string height: see data/setup.js
     board: null,               // the settings of the fretboard designed for this guitar: see fretboard/board.js
@@ -349,7 +351,9 @@ export function normalizeDesign(raw) {
   out.neck.plate = cleanNeckPlate((raw.neck || {}).plate); if (out.neck.washers.on) out.neck.plate.on = false; // (one or the other)
   out.neck.truss = cleanTruss((raw.neck || {}).truss);
   out.neck.nut = cleanNut((raw.neck || {}).nut);
+  out.kind = raw.kind === 'bass' ? 'bass' : 'guitar';
   out.strings = { ...d.strings, ...(raw.strings || {}) };
+  out.strings.count = out.kind === 'bass' ? Math.max(STRINGS_MIN, Math.min(STRINGS_MAX, Math.round(out.strings.count) || 4)) : 6;
   out.compensation = { ...d.compensation, ...(raw.compensation || {}) };
   out.setup = cleanSetup(raw.setup);
   out.fretboard = cleanFretboard(raw.fretboard);
@@ -391,9 +395,9 @@ export function normalizeDesign(raw) {
   out.tooling.text = cleanSheetText(rawTool.text);
   out.tooling.extras = cleanAddOns(rawTool.extras);
   out.tooling.regHoles = Array.isArray(spots) && (spots.length || rawTool.layout) ? out.tooling.regHoles.filter((r) => r && Number.isFinite(r.x) && Number.isFinite(r.y)) : null;
-  if (!NECK_PRESETS[out.neck.preset]) out.neck.preset = 'custom';
+  if (!neckStandard(out.neck.preset)) out.neck.preset = 'custom';
   const rawBase = raw.neck && raw.neck.base;
-  out.neck.base = rawBase && rawBase !== 'custom' && NECK_PRESETS[rawBase] ? rawBase : out.neck.preset !== 'custom' ? out.neck.preset : 'fender21';
+  out.neck.base = rawBase && rawBase !== 'custom' && neckStandard(rawBase) ? rawBase : out.neck.preset !== 'custom' ? out.neck.preset : out.kind === 'bass' ? bassNeckKey(out.strings.count, out.neck.scale, out.neck.frets) : 'fender21';
   out.verified = raw.verified && typeof raw.verified === 'object' ? Object.fromEntries(Object.entries(raw.verified).filter(([, v]) => typeof v === 'number')) : {};
   if (!raw.outline || !Array.isArray(raw.outline.nodes) || raw.outline.nodes.length < 2) out.outline = d.outline;
   out.ghosts = Array.isArray(raw.ghosts) ? raw.ghosts : [];

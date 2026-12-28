@@ -70,6 +70,29 @@ const TREM = {
 const SPRING_NOTE = ' Depths are StewMac’s: the opening 1-1/8 in from the top, the spring cavity 5/8 in from the back, and the block’s part of it to within 3/16 in of the top. The spring cavity’s width and length are starting values, picked so StewMac’s cover plate (3-3/8 x 5-7/16 in) hides it: measure your springs, claw and cover. The holes for the claw’s screws are not drawn: StewMac puts them 7/16 in from the back.';
 const AHEAD_NOTE = 'StewMac’s template for a 25-1/2 in scale is set with its line 25-1/4 in from the nut, which puts the pivots 1/4 in ahead of the scale line. That its line runs through the pivots is a reading of their drawing, so check it on your own bridge: set the saddles a quarter of the way into their travel and measure to the pivots.';
 
+// Hipshot’s bass bridges, from the figures on its drawings, in inches: width, the screws’ places across (each side of the middle), the
+// screws’ and the string holes’ distance from the front edge, and the saddles’ nearest and farthest place from it.
+function aStyle(n, spacing, wide, across, back, travel, src, drawing, { label, extra = '' } = {}) {
+  const xs = [...new Set(across.flatMap((x) => (x ? [-x, x] : [0])))].sort((a, b) => a - b), many = { 4: 'four', 5: 'five', 6: 'six' }[n];
+  return {
+    label: label || `Bass, ${many} strings (Hipshot A, .${Math.round(spacing * 1000)} in)`, family: 'Bass bridges', bass: true, counts: [n], basis: 'published', src: [src, 'warmothBassBridges'], stringSpacing: spacing * IN, tall: 6,
+    note: `Hipshot drawing ${drawing}: plate ${wide} x 2 in, strings ${spacing} in apart, screws ${back[0]} in from the front edge${back[1] ? ` and string holes ${back[1]} in from it` : ''}. Which figure belongs to which row is read with the help of Warmoth’s diagrams.${extra}`,
+    placementNote: `The saddles travel from ${travel[0]} to ${travel[1]} in behind the plate’s front edge. The scale line starts a quarter of the way into that, leaving the rest for intonation. That is reasoned, not Hipshot’s own instruction.`,
+    params: { frontAhead: (travel[0] + (travel[1] - travel[0]) / 4) * IN }, paramLabels: { frontAhead: 'Plate front edge ahead of the scale line' }, paramBasis: { frontAhead: 'assumed' },
+    geometry(b) {
+      const F = b.params.frontAhead, w = (wide * IN) / 2;
+      return {
+        outlines: [box(-w, F - 2 * IN, w, F, 3.2)], saddleBand: { y0: F - travel[1] * IN, y1: F - travel[0] * IN, halfWidth: w }, routes: [],
+        holes: [
+          ...xs.map((x) => ({ x: x * IN, y: F - back[0] * IN, d: 3.18, kind: 'mount', label: 'Bridge screw', side: 'top' })),
+          ...(back[1] ? row(n, spacing * IN).map((x) => ({ x, y: F - back[1] * IN, d: 3.18, kind: 'through', label: 'String hole', side: 'through' })) : []),
+        ],
+      };
+    },
+    holeNote: `Screw marks are shown at 1/8 in: drill pilots to suit your screws.${back[1] ? ' The string holes are shown at 1/8 in too: they are only for stringing through the body, and thick bass strings and their ferrules need more, so measure yours.' : ''}`,
+  };
+}
+
 export const BRIDGES = {
   hipshot: {
     label: 'Hardtail, string-through (Hipshot .430 in)',
@@ -301,6 +324,44 @@ export const BRIDGES = {
     },
     holeNote: 'Post holes 11/32 in, 13/16 in deep (StewMac). The tremolo’s screw holes are marked at 2.5 mm, a starting value.',
   },
+
+  /* ---- bass bridges. `bass` keeps them for basses, and `counts` says how many strings each is made for (none: any number) ---- */
+  bassA4: aStyle(4, 0.75, 3.386, [0.375, 1.125], [1.301, 1.675], [0.47, 0.82], 'hipshotA4', '5A400-750'),
+  bassFive4: aStyle(4, 0.75, 3.383, [0, 0.6875, 1.375], [1.305], [0.37, 0.77], 'hipshotA4', '5A4FM1', {
+    label: 'Bass, fits the usual five-screw row (Hipshot A)', extra: ' It is made for the standard five-screw mount: Warmoth’s diagram of that row has the screws 0.69 in (17.5 mm) apart, 2.76 in (70 mm) in all.',
+  }),
+  bassDual4: {
+    label: 'Bass, vintage bent plate, five screws', family: 'Bass bridges', bass: true, counts: [4], basis: 'published', src: ['stewBassDual', 'warmothBassBridges'], stringSpacing: 19, tall: 6,
+    note: 'StewMac’s dual-load bridge: plate 81.2 x 52.3 mm, strings 19 mm apart, screws 70 mm across. Warmoth’s diagram has five of them 17.5 mm apart.',
+    placementNote: 'How far the screws sit behind the scale line is assumed (18.9 mm, as on the Hipshot bridge for the same screws).', params: { screwsBehind: 18.9 }, paramLabels: { screwsBehind: 'Screws behind the scale line' }, paramBasis: { screwsBehind: 'assumed' },
+    geometry: (b) => { const y = -b.params.screwsBehind; return { outlines: [box(-40.6, y - 8, 40.6, y + 44.3, 2)], holes: row(5, 17.5).map((x) => ({ x, y, d: 3.18, kind: 'mount', label: 'Bridge screw', side: 'top' })), routes: [] }; },
+    holeNote: 'Screw marks are shown at 1/8 in: drill pilots to suit your screws. Where the screws sit in the plate is a starting shape.',
+  },
+  bassHeavy4: {
+    label: 'Bass, heavy plate, four screws', family: 'Bass bridges', bass: true, counts: [4], basis: 'published', src: ['stewBass4'], stringSpacing: 20, tall: 6,
+    note: 'StewMac’s 4-screw bridge: plate 86 x 48 mm, screws 75 x 35 mm, strings 20 mm apart.',
+    placementNote: 'Where the scale line falls on the plate is assumed: 14 mm behind its front edge.', params: { frontAhead: 14 }, paramLabels: { frontAhead: 'Plate front edge ahead of the scale line' }, paramBasis: { frontAhead: 'assumed' },
+    geometry: (b) => { const F = b.params.frontAhead, m = F - 24; return { outlines: [box(-43, F - 48, 43, F, 3)], holes: [-1, 1].flatMap((i) => [-1, 1].map((j) => ({ x: i * 37.5, y: m + j * 17.5, d: 3.18, kind: 'mount', label: 'Bridge screw', side: 'top' }))), routes: [] }; },
+    holeNote: 'The screws are drawn centered in the plate, which the listing does not say. Drill pilots to suit your screws.',
+  },
+  bassA5: aStyle(5, 0.687, 3.885, [0, 1.374], [1.298, 1.674], [0.47, 0.82], 'hipshotA5', '5A500-687'),
+  bassA5Wide: aStyle(5, 0.75, 4.135, [0, 1.5], [1.311, 1.67], [0.46, 0.81], 'hipshotA5', '5A500-750'),
+  bassB5: aStyle(5, 0.708, 4, [0.354, 1.062], [1.318], [0.18, 0.96], 'hipshotB5', '5B500-708', { label: 'Bass, five strings (Hipshot B, .708 in)' }),
+  bassA6: aStyle(6, 0.656, 4.5, [0.328, 1.64], [1.286, 1.649], [0.39, 0.79], 'hipshotA6', '5A600-656'),
+  bassSolo: {
+    label: 'Bass, one bridge for each string (Hipshot Solo)', family: 'Bass bridges', bass: true, basis: 'published', src: ['hipshotSolo'], tall: 6, stringSpacing: 0.656 * IN, ownSpacing: true,
+    note: 'Hipshot drawing 5S100: each 0.639 x 2.257 in, with two screws in a line 1.188 and 1.625 in from the front. Which figure belongs to which feature is read from the drawing’s text.',
+    placementNote: 'The scale line sits a quarter of the way into the saddles’ travel, 0.33 to 0.68 in behind the front.', params: { frontAhead: 0.4175 * IN }, paramLabels: { frontAhead: 'Front edge ahead of the scale line' }, paramBasis: { frontAhead: 'assumed' },
+    geometry: (b, ctx) => { const F = b.params.frontAhead, xs = row(ctx.count, ctx.spacing), w = 0.639 * IN / 2; return { outlines: xs.map((x) => box(x - w, F - 2.257 * IN, x + w, F, 1.5)), holes: xs.flatMap((x) => [1.188, 1.625].map((q) => ({ x, y: F - q * IN, d: 0.156 * IN, kind: 'mount', label: 'Bridge screw', side: 'top' }))), routes: [] }; },
+    holeNote: 'Holes are drawn at the bridge’s own 0.156 in: drill pilots to suit your screws.',
+  },
+  bassOwn: {
+    label: 'Bass, your own bridge by its size', family: 'Bass bridges', bass: true, basis: 'assumed', src: [], tall: 6, stringSpacing: 0.656 * IN, ownSpacing: true,
+    note: 'A plate of the size you type in, with no holes. It starts at 12 mm past the outer strings.', placementNote: 'Where the scale line falls on the plate is assumed.',
+    params: { frontAhead: 14, plateMargin: 12, plateLong: 51 }, paramLabels: { frontAhead: 'Plate front edge ahead of the scale line', plateMargin: 'Plate past the outer strings', plateLong: 'Plate length along the strings' }, paramBasis: { frontAhead: 'assumed', plateMargin: 'assumed', plateLong: 'assumed' },
+    geometry: (b, ctx) => { const { frontAhead: F, plateMargin: m, plateLong: l } = b.params, w = ((ctx.count - 1) * ctx.spacing) / 2 + Math.max(2, m); return { outlines: [box(-w, F - Math.max(10, l), w, F, 3)], holes: [], routes: [] }; },
+    holeNote: 'Mark its screw holes from the bridge itself.',
+  },
   none: {
     label: 'No bridge yet',
     basis: 'assumed', src: [],
@@ -329,6 +390,11 @@ export function holeDepthGroup(h) {
 }
 
 // The menu, in groups.
-export const BRIDGE_FAMILIES = ['Fixed bridges', 'Tremolos', 'Locking tremolos', 'Stud-mounted', 'Constant tension'].map((name) => [name, Object.keys(BRIDGES).filter((k) => k !== 'none' && (BRIDGES[k].family || 'Fixed bridges') === name)]);
+export const BRIDGE_FAMILIES = ['Fixed bridges', 'Tremolos', 'Locking tremolos', 'Stud-mounted', 'Constant tension', 'Bass bridges'].map((name) => [name, Object.keys(BRIDGES).filter((k) => k !== 'none' && (BRIDGES[k].family || 'Fixed bridges') === name)]);
+
+// The bridges a guitar or a bass with this many strings can take.
+export const bridgeFits = (key, kind, count) => { const b = BRIDGES[key]; return !!b && (key === 'none' || (kind === 'bass' ? !!b.bass && (!b.counts || b.counts.includes(count)) : !b.bass)); };
+export const bridgeFamilies = (kind, count) => BRIDGE_FAMILIES.map(([name, keys]) => [name, keys.filter((k) => bridgeFits(k, kind, count))]).filter(([, keys]) => keys.length);
+export const bassBridgeFor = (count) => ({ 4: 'bassA4', 5: 'bassA5', 6: 'bassA6' }[count] || 'bassSolo');
 
 export const holePoly = (h, tol = 0.01) => circlePoly(h.x, h.y, h.d / 2, tol);

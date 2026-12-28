@@ -26,6 +26,8 @@ export const SADDLE_HEIGHTS = {
   // (the calculator has no row for a Floyd Rose standing on top of the body, or for an EverTune or an offset bridge: those get no height check)
   floydRecessed: { min: 0.36 * IN, max: 0.62 * IN, target: 0.48 * IN, row: 'Floyd Rose (recessed)' },
   wrap: { min: 0.42 * IN, max: 0.7 * IN, target: 0.55 * IN, row: 'Wraparound / stud bridge' },
+  // Bass bridges: the lowest and highest string heights on Hipshot's own drawings, aiming for the middle
+  ...Object.fromEntries([['bassA4', 0.4, 0.63], ['bassFive4', 0.4, 0.63], ['bassA5', 0.4, 0.63], ['bassA5Wide', 0.4, 0.63], ['bassB5', 0.39, 0.68], ['bassA6', 0.4, 0.68], ['bassSolo', 0.4, 0.6]].map(([k, a, b]) => [k, { min: a * IN, max: b * IN, target: ((a + b) / 2) * IN, row: 'Hipshot’s drawing, not the calculator' }])),
   // The Gotoh bridge here has 11.3 mm anchors pressed into the body, which is the Nashville pattern.
   tom: { min: 0.5 * IN, max: 0.82 * IN, target: 0.66 * IN, row: 'Tune-o-matic · Nashville' },
 };

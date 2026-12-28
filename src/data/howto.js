@@ -16,6 +16,7 @@ export const PRESET_HOW = {
   fender21: FITS,
   fender22: FITS,
   tele21: `${FITS} This heel is square, so square up the pocket’s corners with a chisel after routing.`,
+  bass: 'Pick the scale you want, then measure your neck and correct the numbers here and under Heel and pocket before you cut. Bass necks vary more than guitar necks.',
   custom: 'Measure your neck and fill in every number here and under Heel and pocket.',
 };
 export const BACK_HOW = 'Put calipers on a neck you like at this fret, fretboard included, and type what they read.';
@@ -36,6 +37,10 @@ export const BRIDGE_HOW = {
   floydRecessed: `${CHECK} ${SPRINGS} The locking nut is not drawn either.`,
   evertune: `${CHECK} Use a body 1-3/4 in (44.45 mm) thick. Cut the small ramp in front of the pocket and drill the back plate’s holes yourself: they are not drawn.`,
   wrap: CHECK,
+  ...Object.fromEntries(['bassA4', 'bassA5', 'bassA5Wide', 'bassA6'].map((k) => [k, `${CHECK} The row of string holes is only for stringing through the body: leave them out if you load from the back of the bridge.`])),
+  ...Object.fromEntries(['bassFive4', 'bassDual4', 'bassHeavy4', 'bassB5'].map((k) => [k, CHECK])),
+  bassSolo: `${CHECK} Set the spacing between the strings below, and each bridge moves to its string.`,
+  bassOwn: 'Measure your bridge’s plate and type it in. Mark and drill its screw holes from the bridge itself: they are not drawn.',
   jazzmaster: `${CHECK} Lay the tremolo on the body with the strings on to find its place.`,
 };
 const SADDLES = 'Set each saddle a quarter of the way into its travel.';
@@ -44,6 +49,9 @@ const HARD = `${SADDLES} Then measure from the saddles back to the string holes 
 const COVER = 'Measure your springs and claw. Keep the cavity smaller than your cover plate.';
 export const BRIDGE_PARAM_HOW = {
   frontAhead: `${SADDLES} Then measure from the saddles forward to the plate’s front edge and type it here.`,
+  screwsBehind: `${SADDLES} Then measure from the saddles back to the screws and type it here.`,
+  plateMargin: 'Measure from the middle of an outer string to the side of the plate.',
+  plateLong: 'Measure the plate from front to back.',
   tailDistance: 'Set how far behind the bridge the tailpiece sits. Farther back bends the strings less over the saddles.',
   stringsBehind: HARD,
   pivotAhead: PIVOTS,

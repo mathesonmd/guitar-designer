@@ -117,9 +117,9 @@ export default function ControlsPanel({ design, g, sel, setSel, change, onImport
         <button role="menuitem" data-k="plate-file" onClick={() => file.current.click()}>From an SVG or DXF</button>
         <button role="menuitem" data-k="plate-t" onClick={() => { const m = middle(), t = tStylePlate(newId, m.x, m.y - 5); startPlate(t.plate, t.parts, (d) => ({ controls: t.parts, cavities: [...d.cavities.filter((c) => c.shape === 'free'), defaultFollow(t.plate.id, newId('cv'), 'Control cavity', d.body.thickness)] })); }}>T-style control plate</button>
         </MenuGroup>
-        <MenuGroup label="Starting pickguards, drawn for this app">
+        {design.kind !== 'bass' && <MenuGroup label="Starting pickguards, drawn for this app">
         {Object.entries(PICKGUARDS).map(([k, q]) => <button key={k} role="menuitem" data-guard={k} onClick={() => { const p = startingGuard(design, k, newId('pl')); change((d) => withGuard(d, p, newId)); setSel({ kind: 'plate', id: p.id }); }}>{q.label}<small>{q.like}</small></button>)}
-        </MenuGroup>
+        </MenuGroup>}
       </AddMenu></>}>
       {!plates.length && <p className="note">Hang the controls from a pickguard or plate, not the wood.</p>}
       {plates.map((p) => {

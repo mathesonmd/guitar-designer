@@ -16,6 +16,7 @@ import { buildTruss, buildNut } from './truss.js';
 import { buildFretboard } from './fretboard.js';
 import { buildFit } from './fit.js';
 import { PICKUPS, routOf } from '../data/pickups.js';
+import { spacingOf } from './bass.js';
 import { fitUnder } from './underplate.js';
 import { flatTop, buildPlates, cavityShape, cavityDepth, channelPoly, openings, partType, footprint, followed } from './controls.js';
 
@@ -64,7 +65,7 @@ export function derive(design, { tol = 0.02 } = {}) {
   const bdef = BRIDGES[design.bridge.type] || BRIDGES.none;
   const count = design.strings.count;
   const comp = design.compensation;
-  const saddleSpread = bdef.stringSpacing * (count - 1);
+  const spacing = spacingOf(design, bdef), saddleSpread = spacing * (count - 1);
   const strings = [];
   for (let i = 0; i < count; i++) {
     const u = count > 1 ? i / (count - 1) : 0.5;
@@ -79,7 +80,7 @@ export function derive(design, { tol = 0.02 } = {}) {
     return s.nut.x + ((s.saddle.x - s.nut.x) * (s.nut.y - y)) / (s.nut.y - s.saddle.y);
   };
 
-  const bridge = bdef.geometry(design.bridge, { compTreble: comp.treble, compBass: comp.bass, thickness: design.body.thickness });
+  const bridge = bdef.geometry(design.bridge, { compTreble: comp.treble, compBass: comp.bass, thickness: design.body.thickness, count, spacing });
 
   const cuts = [];
   const holes = [];

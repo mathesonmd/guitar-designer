@@ -12,6 +12,9 @@ import { buildLayers } from '../model/solid.js';
 import { runChecks } from '../model/checks.js';
 import { SHOP } from '../data/shop.js';
 import { NECK_PRESETS, NECK_LABELS } from '../data/necks.js';
+import { bassNeckFrom, bassNeckKey, BASS_TUNERS, BASS_COMPENSATION } from '../data/bass.js';
+import { shapesFor, BASS_BODY } from '../model/bass.js';
+import NewDialog, { ShapePicker } from './NewDialog.jsx';
 import { PICKUPS, HANG_HOLE } from '../data/pickups.js';
 import { PICKUP_ROUTS } from '../data/pickuprouts.js';
 import { BRIDGES } from '../data/bridges.js';
@@ -58,6 +61,7 @@ const LAYERS = [['ghost', 'Photos and outlines'], ['curves', 'Drafting curves'],
 const IN_3D = { neck: 'neck3', hardware: 'hardware3', plates: 'plates' };
 const unflat = (a) => { const p = []; for (let i = 0; i < a.length; i += 2) p.push({ x: a[i], y: a[i + 1] }); return p; };
 const BUILTIN_GHOSTS = { tStyle: { name: 'T-style (shop template)' }, jStyle: { name: 'J-style (shop template)' } };
+const readHash = () => (typeof location !== 'undefined' ? location.hash : '').replace('#', '');
 const readTab = () => { const h = (typeof location !== 'undefined' ? location.hash : '').replace('#', ''); return TABS.some((t) => t.value === h) ? h : 'design'; };
 
 // The side of the body something picked belongs to, or null when it is on both.
@@ -101,7 +105,8 @@ export default function App({ keep, setMode, onAlone }) {
     done: () => { const f = fadingNow.current; if (!Object.keys(f).length) return; fadingNow.current = {}; setFading({}); if (ref.current.ghosts.some((q) => f[q.id] !== undefined && f[q.id] !== q.opacity)) change((d) => ({ ...d, ghosts: d.ghosts.map((q) => (f[q.id] === undefined ? q : { ...q, opacity: f[q.id] })) })); },
     of: (gh) => fading[gh.id] ?? gh.opacity ?? 0.6,
   };
-  const [dialog, setDialog] = useState(null);
+  const [firstTime, setFirstTime] = useState(() => !keep.design && !memory.get('bcs.gd.design', null)); // nothing made here yet: ask what it will be
+  const [dialog, setDialog] = useState(firstTime && !readHash() ? 'new' : null);
   const [toastMsg, setToast] = useState('');
   const [viewCmd, setViewCmd] = useState(null);
   const openRef = useRef(null);
@@ -343,8 +348,8 @@ export default function App({ keep, setMode, onAlone }) {
     try {
       const j = JSON.parse(await readText(file));
       if (!j || typeof j.schema !== 'string' || !j.schema.startsWith('blackchapel.fretboard') || !j.params) { toast('That is not a Fretboard Designer build file.'); return; }
-      const p = j.geometry && cleanBoard({ ...j.params, units: j.units }), why = p && whyNotOnGuitar(p);
-      if (why) { toast(`This fretboard cannot go on a guitar here yet. ${why} Switch to “Fretboard only” at the top to open it by itself.`, 9000); return; }
+      const p = j.geometry && cleanBoard({ ...j.params, units: j.units }), why = p && whyNotOnGuitar(p, ref.current);
+      if (why) { toast(`This fretboard cannot go on this ${ref.current.kind === 'bass' ? 'bass' : 'guitar'}. ${why} Switch to “Fretboard only” at the top to open it by itself.`, 9000); return; }
       const res = openBuildFile(ref.current, j, (mm) => fmtWithUnit(mm, ref.current.units));
       change(() => res.design);
       toast(res.message, res.board ? 11000 : 5200);
@@ -390,7 +395,7 @@ export default function App({ keep, setMode, onAlone }) {
         <a className="logolink" href="https://blackchapelstudios.com" target="_blank" rel="noopener"><img className="logo" src={LOGO} alt="Black Chapel Studios" /></a>
         <ModeSwitch mode="guitar" setMode={setMode} />
         <Menu label="File">
-          <button role="menuitem" onClick={() => setDialog('starter')}>New from a starting shape…</button>
+          <button role="menuitem" onClick={() => setDialog('new')}>New guitar or bass…</button>
           <button role="menuitem" onClick={() => openRef.current.click()}>Open a design…</button>
           <button role="menuitem" onClick={async () => toast((await saveFile(`${slug(design.name)}.guitar.json`, JSON.stringify(design, null, 1))).message)}>Save this design<small>To open again later</small></button>
           <div className="sep" />
@@ -447,22 +452,11 @@ export default function App({ keep, setMode, onAlone }) {
           onVerify={(key) => change((d) => ({ ...d, verified: { ...(d.verified || {}), [key]: checkedValue(d, key) } }))} />}
       </div>
 
+      {dialog === 'new' && <NewDialog first={firstTime} units={design.units} onClose={() => setDialog(null)} onMake={(d) => { change(() => d); setLay(null); setDialog(null); setSel(null); setStageNow('shape'); setTab('design'); setFirstTime(false); setViewCmd({ type: 'fit', n: Date.now() }); }} />}
       {dialog === 'starter' && (
         <Dialog title="Start from a shape" onClose={() => setDialog(null)}>
           <p className="note">Only the body outline changes. Undo brings the old one back.</p>
-          <div className="starters">
-            {Object.entries(STARTERS).map(([key, s]) => {
-              const nodes = expandOutline(s.outline);
-              const xs = nodes.map((n) => n.x), ys = nodes.map((n) => n.y);
-              const x0 = Math.min(...xs) - 12, x1 = Math.max(...xs) + 12, y0 = Math.min(...ys) - 12, y1 = Math.max(...ys) + 12;
-              return (
-                <button key={key} className="starter" onClick={() => { change((d) => freshBody(d, JSON.parse(JSON.stringify(s.outline)))); setLay(null); setDialog(null); setSel({ kind: 'outline' }); setViewCmd({ type: 'fit', n: Date.now() }); }}>
-                  <svg viewBox={`${x0} ${-y1} ${x1 - x0} ${y1 - y0}`} aria-hidden="true"><g transform="scale(1,-1)"><path d={nodesToSvgPath(nodes, true)} fill="var(--anvil)" stroke="var(--bone)" strokeWidth="2" vectorEffect="non-scaling-stroke" /></g></svg>
-                  <b>{s.label}</b><span>{s.note}</span>
-                </button>
-              );
-            })}
-          </div>
+          <ShapePicker shapes={shapesFor(design)} onPick={(key, q) => { change((d) => freshBody(d, JSON.parse(JSON.stringify(q.outline)))); setLay(null); setDialog(null); setSel({ kind: 'outline' }); setViewCmd({ type: 'fit', n: Date.now() }); }} />
         </Dialog>
       )}
       {dialog === 'sheet' && <PrintSheetDialog design={design} onClose={() => setDialog(null)} toast={toast} />}
@@ -492,6 +486,13 @@ function SourcesDialog({ design, onClose }) {
           <tr key={k}><td>{NECK_LABELS[k] || k}</td><td className="v">{typeof neck.values[k] === 'number' ? fmtWithUnit(neck.values[k], u) : ''}</td><td>{key(b[0])}</td><td>{b[2]}{src(b[1])}</td></tr>
         ))}
       </tbody></table></div>
+      {[4, 5, 6].map((n) => { const std = bassNeckFrom(bassNeckKey(n, 863.6)); return <React.Fragment key={n}>
+        <h4>Bass neck and pocket, {n} strings, 34 in</h4>
+        <div className="tablewrap"><table><thead><tr><th>Dimension</th><th>Value</th><th>Basis</th><th>Note and source</th></tr></thead><tbody>
+          {Object.entries(std.basis).map(([k, b]) => <tr key={k}><td>{NECK_LABELS[k] || k}</td><td className="v">{typeof std.values[k] === 'number' ? fmtWithUnit(std.values[k], u) : ''}</td><td>{key(b[0])}</td><td>{b[2]}{src(b[1])}</td></tr>)}
+        </tbody></table></div></React.Fragment>; })}
+      <p>{key('assumed')} Other scales and numbers of strings are worked out the same way as six strings. A bass body starts as a guitar shape stretched to end {fmtWithUnit(BASS_BODY.behind, u)} behind the scale line. The saddles start {fmtWithUnit(BASS_COMPENSATION.treble, u)} to {fmtWithUnit(BASS_COMPENSATION.bass, u)} behind the scale line, and new pickups at 7 to 17% of the scale from it.</p>
+      <p>{key('published')} A bass tuner’s hole starts at {fmtWithUnit(BASS_TUNERS.hole, u)} and its post at {fmtWithUnit(BASS_TUNERS.post, u)}. {src('hipshotTuner')}</p>
       <h4>Pickup cavities</h4>
       <div className="tablewrap"><table><thead><tr><th>Pickup</th><th>Basis</th><th>Pickup size</th><th>Cavity</th></tr></thead><tbody>
         {Object.entries(PICKUPS).filter(([k]) => k !== 'custom').map(([k, p]) => (

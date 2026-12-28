@@ -20,11 +20,11 @@ export const ROUTE_DEPTH = 0.75 * IN; // 19.05
 
 /* ---- bass pickups: the routs in Warmoth's bass diagrams. Their screw ears and corners are scaled from the diagrams. ---- */
 const circ = (x, y, r) => translate(stadium(2 * r, 2 * r), x, y);
-const bassBox = (l, w) => roundRect(l * IN, w * IN, 2.4);
+const bassBox = (l, w) => roundRect(l * IN, w * IN, IN / 8);
 // Jazz style: a long rout with two round ears in each long side, `at` inches from the middle, sticking out 0.22 in
 const jRout = (l, at) => merge(bassBox(l, 0.79), ...at.flatMap((x) => [-1, 1].map((s) => circ(x * IN, s * (0.395 * IN - 1.5), 7.06))));
 // Precision style: two halves, end to end corner to corner, an ear at both ends of each. The bass half sits nearer the neck.
-const pHalf = (x, y) => merge(translate(roundRect(2.283 * IN, 1.145 * IN, 2.7), x, y), ...[-1, 1].map((s) => circ(x + s * (2.283 * IN / 2 - 2.2), y, 7.3)));
+const pHalf = (x, y) => merge(translate(roundRect(2.283 * IN, 1.145 * IN, IN / 8), x, y), ...[-1, 1].map((s) => circ(x + s * (2.283 * IN / 2 - 2.2), y, 7.3)));
 const pRout = () => merge(pHalf(-0.6975 * IN, 0.5675 * IN), pHalf(0.6975 * IN, -0.5675 * IN));
 const mmRout = () => merge(roundRect(3.5 * IN, 1.905 * IN, 3), circ(-1.75 * IN, 0.453 * IN, 6.7), circ(-1.75 * IN, -0.453 * IN, 6.7), circ(1.75 * IN, 0, 6.7));
 const mirrorX = (p) => p.map((q) => ({ x: -q.x, y: q.y })).reverse();
@@ -177,6 +177,9 @@ export const PICKUPS = {
 };
 
 export const PICKUP_FAMILIES = [['Guitar pickups', (k) => !PICKUPS[k].family && k !== 'custom'], ['Bass pickups', (k) => PICKUPS[k].family === 'Bass pickups'], ['Your own', (k) => k === 'custom']].map(([name, ok]) => [name, Object.keys(PICKUPS).filter(ok)]);
+
+// The pickups to offer for a guitar or for a bass.
+export const pickupFamilies = (kind) => PICKUP_FAMILIES.filter(([name]) => name !== (kind === 'bass' ? 'Guitar pickups' : 'Bass pickups'));
 
 // Starting positions (pickup center, mm from the scale line toward the neck). Bridge and neck are the
 // centers of the pickup routes on the Black Chapel T-style template (40.55 and 156.64 mm); middle is

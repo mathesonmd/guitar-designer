@@ -51,10 +51,12 @@ export function pickupSolids(p, def, at, T, covered, towardBridge) {
 }
 
 // The bridge, its saddles under the strings, and a tremolo's arm. `zs` is the height the strings leave the saddles at.
-export function bridgeSolids(g, type, T, zs) {
+export function bridgeSolids(g, type, T, zs, apart = 0) {
   const out = [], def = g.bridgeDef, holes = g.bridge.holes || [], strings = g.strings.map((s) => s.saddle), outlines = g.bridge.outlines;
   if (type === 'none' || !strings.length) return out;
-  const pitch = Math.abs(strings[strings.length - 1].x - strings[0].x) / Math.max(1, strings.length - 1), screws = holes.filter((h) => h.kind === 'mount'), studs = holes.filter((h) => h.kind === 'stud');
+  // (one small bridge to a string: each is drawn by itself)
+  if (type === 'bassSolo' && !apart) { const wide = (bbox(outlines[0]).x1 - bbox(outlines[0]).x0) - 1; return outlines.flatMap((o, i) => { const b = bbox(o), s = g.strings[i]; return s ? bridgeSolids({ ...g, strings: [s], bridge: { ...g.bridge, outlines: [o], holes: holes.filter((h) => h.x > b.x0 && h.x < b.x1) } }, type, T, zs, wide) : []; }); }
+  const pitch = apart || Math.abs(strings[strings.length - 1].x - strings[0].x) / Math.max(1, strings.length - 1), screws = holes.filter((h) => h.kind === 'mount'), studs = holes.filter((h) => h.kind === 'stud');
   const slab = (poly, z0, z1, ease, part = 'metal') => out.push({ k: 'slab', part, poly, z0, z1, ease }), rect = (x0, y0, x1, y1, r) => roundRect(x1 - x0, y1 - y0, r).map((q) => ({ x: q.x + (x0 + x1) / 2, y: q.y + (y0 + y1) / 2 }));
   const post = (h, r, z1) => out.push({ k: 'turn', part: 'metal', at: [h.x, h.y, T - 1], profile: [[r, 0], [r, z1 - T], [r - 0.6, z1 - T + 0.8], [0, z1 - T + 0.8]] });
   const heads = (z, list = screws) => { for (const h of list) out.push(...screwHead(h.x, h.y, z, SCREW_HEAD.bridge)); };

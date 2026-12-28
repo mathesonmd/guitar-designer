@@ -47,12 +47,12 @@ export default function BoardPanel({ p, d, u, set, guitar }) {
   return (
     <>
       <Group id="fb-size" title="Scale and strings" defaultOpen>
-        <Row label="Start from" wide htmlFor="fb-preset" basis={how('preset')}>
+        {!(guitar && guitar.bass) && <Row label="Start from" wide htmlFor="fb-preset" basis={how('preset')}>
           <select id="fb-preset" value="" onChange={(e) => { if (e.target.value) setPreset(e.target.value); }}>
             <option value="">Choose a common fretboard…</option>
-            {(guitar ? GUITAR_PRESETS : PRESET_NAMES).map((name) => <option key={name} value={name}>{name}</option>)}
+            {(guitar ? (guitar.bass ? [] : GUITAR_PRESETS) : PRESET_NAMES).map((name) => <option key={name} value={name}>{name}</option>)}
           </select>
-        </Row>
+        </Row>}
         {!guitar && num('numStrings', 'Strings', 1, 18)}
         {num('numFrets', 'Frets', 1, guitar ? 27 : 48)}
         {!guitar && <Row label="Scale lengths"><Seg label="Scale lengths" value={p.scaleMode} onChange={(v) => set({ scaleMode: v })} options={[{ value: 'single', label: 'One' }, { value: 'multi', label: 'Two (fanned)' }]} /></Row>}
@@ -63,7 +63,7 @@ export default function BoardPanel({ p, d, u, set, guitar }) {
         {tick('zeroFret', 'Zero fret')}
         {tick('fretless', 'Fretless (no slots)')}
         {!guitar && seg('handed', 'Made for', [['right', 'Right hand'], ['left', 'Left hand']])}
-        {guitar && <Tip>Change these here or under Neck: the other follows. For fanned frets, a left-handed fretboard or another number of strings, use “Fretboard only” at the top of the screen.</Tip>}
+        {guitar && <Tip>Change these here or under Neck: the other follows. For fanned frets, a left-handed fretboard or another number of strings than this instrument has, use “Fretboard only” at the top of the screen.</Tip>}
       </Group>
 
       <Group id="fb-width" title="Width and string spacing" defaultOpen>

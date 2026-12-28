@@ -16,6 +16,7 @@
 //   bend      degrees the string turns, seen from the front, at the nut (0 when the post is lined up)
 //   gap       wood left between the hole and the nearest place on the headstock's edge (negative: it breaks out)
 import { HEADSTOCK_SHAPES } from '../data/headstocks.js';
+import { BASS_TUNER_LAYOUTS } from '../data/bass.js';
 import { TUNER_START, TUNER_LAYOUTS, HEADSTOCK_OUTLINE_START } from '../data/neckprofiles.js';
 import { distToPoly, pointInPoly } from '../core/poly.js';
 
@@ -33,12 +34,13 @@ export function stringPast(s, v, cos, lead = 0) {
 export function buildTuners(tn, { strings, cos, poly, length, lead = 0 }) {
   const six = tn && String(tn.layout) === '6';
   if (!tn || !(six || tn.layout === '3+3')) return [];
-  const d = num(tn.hole, 3, 16, 10), post = num(tn.post, 2, 12, 6.35) / 2, aligned = tunersAligned(tn);
+  const d = num(tn.hole, 3, 24, 10), post = num(tn.post, 2, 16, 6.35) / 2, aligned = tunersAligned(tn);
   const first = num(tn.first, 10, 300, 38), pitch = num(tn.pitch, 12, 80, 40), a = num(tn.inFirst, 0, 90, 24), b = num(tn.inLast, 0, 90, 30);
-  const rows = six ? [[tn.side === 'treble' ? 1 : -1, 6]] : [[-1, 3], [1, 3]], last = strings.length - 1, out = [];
+  const n = strings.length || 6, left = tn.split > 0 ? Math.min(n - 1, Math.round(tn.split)) : Math.ceil(n / 2);
+  const rows = six ? [[tn.side === 'treble' ? 1 : -1, n]] : [[-1, left], [1, n - left]], last = strings.length - 1, out = [];
   for (const [sign, count] of rows) for (let k = 0; k < count; k++) {
     const v = first + k * pitch, si = sign < 0 ? k : last - k, s = si >= 0 && si <= last ? strings[si] : null;
-    const x = aligned && s ? stringPast(s, v, cos, lead) + sign * post : sign * (a + ((b - a) * k) / (count - 1));
+    const x = aligned && s ? stringPast(s, v, cos, lead) + sign * post : sign * (a + ((b - a) * k) / Math.max(1, count - 1));
     const touch = s ? { x: x - sign * post, v } : null;
     let bend = 0;
     if (s) { const was = Math.atan2(s.nut.x - s.saddle.x, s.nut.y - s.saddle.y), now = Math.atan2(touch.x - s.nut.x, lead + v * cos); bend = Math.abs(((now - was) * 180) / Math.PI); }
@@ -65,9 +67,10 @@ export function buildTuners(tn, { strings, cos, poly, length, lead = 0 }) {
 // level with the line of posts and `edge` millimeters outside their centers, and the rest is a plain shape to redraw.
 // It is an original outline, not any maker's.
 export function inlineOutline(tuners, nutWidth, edge) {
-  if (tuners.length !== 6) return null;
+  const last = tuners.length - 1;
+  if (last < 1) return null;
   const s = tuners[0].side === 'treble' ? -1 : 1; // drawn for the bass side, then mirrored
-  const A = { x: s * tuners[0].x, y: tuners[0].v }, B = { x: s * tuners[5].x, y: tuners[5].v };
+  const A = { x: s * tuners[0].x, y: tuners[0].v }, B = { x: s * tuners[last].x, y: tuners[last].v };
   const L = Math.hypot(B.x - A.x, B.y - A.y), ux = (B.x - A.x) / L, uy = (B.y - A.y) / L; // along the row
   const beside = (p, t) => ({ x: p.x + ux * t - uy * edge, y: p.y + uy * t + ux * edge });
   const p1 = beside(A, -0.45 * edge), p2 = beside(B, 0.55 * edge), hw = nutWidth / 2, h = Math.min(12, p1.y * 0.45);
@@ -96,11 +99,19 @@ export function shapedHeadstock(shape, tuners, nutWidth, edge) {
   let nodes;
   if (shape.half) {
     // drawn as the bass half, then mirrored; the middle point belongs to both halves
-    const half = shape.half(hw), mid = half[half.length - 1];
+    // (it is drawn for a guitar's three a side: longer rows and bigger tuners stretch it, all but its corners at the nut)
+    let half = shape.half(hw);
+    if (tuners.length && (tuners.length !== 6 || edge > 13)) {
+      const top = Math.max(...half.map((n) => n.y)), wide = Math.max(...half.map((n) => Math.abs(n.x))), far = Math.max(...tuners.map((t) => t.v)), out = Math.max(...tuners.map((t) => Math.abs(t.x)));
+      const ky = (far + top - 118 + (edge - 13)) / top, kx = Math.max(1, (out + edge) / wide);
+      half = half.map((n, i) => (i ? { ...n, x: n.x * kx, y: n.y * ky, ix: n.ix * kx, ox: n.ox * kx, iy: n.iy * ky, oy: n.oy * ky } : { ...n, ox: n.ox * kx, oy: n.oy * ky }));
+    }
+    const mid = half[half.length - 1];
     nodes = [...half.slice(0, -1), { ...mid, ox: -mid.ix, oy: mid.iy }, ...turn(half.slice(0, -1))];
   } else {
-    if (tuners.length !== 6) return null;
-    const s = tuners[0].side === 'treble' ? -1 : 1, A = { x: s * tuners[0].x, y: tuners[0].v }, B = { x: s * tuners[5].x, y: tuners[5].v }, L = Math.hypot(B.x - A.x, B.y - A.y), u = { x: (B.x - A.x) / L, y: (B.y - A.y) / L };
+    const last = tuners.length - 1;
+  if (last < 1) return null;
+    const s = tuners[0].side === 'treble' ? -1 : 1, A = { x: s * tuners[0].x, y: tuners[0].v }, B = { x: s * tuners[last].x, y: tuners[last].v }, L = Math.hypot(B.x - A.x, B.y - A.y), u = { x: (B.x - A.x) / L, y: (B.y - A.y) / L };
     nodes = shape.draw({ A, B, u, out: { x: -u.y, y: u.x }, tilt: (Math.atan2(u.y, u.x) * 180) / Math.PI }, hw, edge);
     if (s < 0) nodes = turn(nodes);
   }
@@ -126,10 +137,11 @@ export function changeTuners(head, patch, strings, nutWidth) {
   const key = HEADSTOCK_SHAPES[was].layout === layout ? was : Object.keys(HEADSTOCK_SHAPES).find((k) => HEADSTOCK_SHAPES[k].layout === layout);
   return pickShape(next, key, strings, nutWidth, true);
 }
+export const layoutStart = (tu, layout) => (tu && tu.bass ? BASS_TUNER_LAYOUTS : TUNER_LAYOUTS)[layout];
 // Give the headstock one of the starting shapes, with the tuners it is drawn for unless `keep` says they are set.
 export function pickShape(head, key, strings, nutWidth, keep = false) {
   const s = HEADSTOCK_SHAPES[key], tu = { ...TUNER_START, ...(head.tuners || {}) };
-  const tuners = keep || String(tu.layout) === s.layout ? tu : { ...tu, layout: s.layout, align: undefined, ...TUNER_LAYOUTS[s.layout], ...(s.tuners || {}) };
+  const tuners = keep || String(tu.layout) === s.layout ? tu : { ...tu, layout: s.layout, align: undefined, ...layoutStart(tu, s.layout), ...(tu.bass ? {} : s.tuners || {}) };
   const next = { ...head, tuners, shape: key };
   return { ...next, outline: draws(next, key, strings, nutWidth) || head.outline };
 }
