@@ -662,6 +662,11 @@ export default function Panels({ step, tab, go, onSaveCnc, design, g, sel, setSe
         <Tip>{tool.layout === 'one'
           ? 'When you trim the body outline, stop at each side of the neck pocket’s notch: following it would cut the pocket right through the body.'
           : 'Rout the cavities first. Start the bit for the neck pocket in the open part past the body, then change to the outline template on the same dowels.'}</Tip>
+        <Row label="Lines to scribe" wide>
+          <Seg wide label="Lines to scribe" value={tool.marks} onChange={(v) => change((d) => ({ ...d, tooling: { ...d.tooling, marks: v } }))}
+            options={[{ value: 'one', label: 'Both sides on one' }, { value: 'two', label: 'Back on its own' }]} />
+        </Row>
+        <Tip>{tool.marks === 'two' ? 'The belly cut and other lines for the back get a template of their own, with its lettering up when it lies on the back.' : 'Turn the outline template over for the back. Long dashes are for the front, short dashes for the back, and each label says which.'}</Tip>
         </Group>
         <Group id="out-pins" title="Dowel holes" check={{ checked: dowels.length > 0, onChange: (v) => change((d) => ({ ...d, tooling: { ...d.tooling, regHoles: v ? null : [] } })) }}>
         {!dowels.length && <Tip>Turn this on for two holes that every template shares, so each one goes back in the same place on the wood.</Tip>}

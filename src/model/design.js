@@ -2,6 +2,7 @@
 // Frame: x = 0 on the centerline (+x = treble side, as seen from the front with the neck up),
 // y = 0 on the scale line (exactly one scale length from the nut), +y toward the neck.
 import { cleanAddOns } from './addons.js';
+import { cleanSheetText } from './sheettext.js';
 import { cleanCurves } from './curves.js';
 import { cleanRest } from './push.js';
 import { makePart, makePlate, makeChannel } from './controls.js';
@@ -300,6 +301,8 @@ export function defaultDesign() {
       cavity: { mode: 'bearing', bit: IN / 4, bushing: (5 / 8) * IN },
       kerf: 0, regPin: IN / 4, minWall: 5,
       layout: 'set',  // 'set' = cavities and body outline on templates of their own; 'one' = both on one, the pocket a notch
+      marks: 'one',       // 'one' = lines for the front and the back on the outline template; 'two' = the back's on a template of their own
+      text: { edits: {}, added: [] }, // the builder's own words on the templates (model/sheettext.js)
       dowelPlace: 'body', // 'body' = dowel holes in the body; 'tabs' = on tabs outside it, sawn off at the end
       regHoles: null, // dowel holes: null = the app chooses the spots, a list = placed by hand, [] = none
       extras: [],     // add-on templates for other pickups and bridges (model/addons.js)
@@ -384,6 +387,8 @@ export function normalizeDesign(raw) {
   delete out.tooling.pocketSheet;
   out.tooling.layout = rawTool.layout === 'one' ? 'one' : 'set';
   out.tooling.dowelPlace = rawTool.dowelPlace === 'tabs' ? 'tabs' : 'body';
+  out.tooling.marks = rawTool.marks === 'two' ? 'two' : 'one';
+  out.tooling.text = cleanSheetText(rawTool.text);
   out.tooling.extras = cleanAddOns(rawTool.extras);
   out.tooling.regHoles = Array.isArray(spots) && (spots.length || rawTool.layout) ? out.tooling.regHoles.filter((r) => r && Number.isFinite(r.x) && Number.isFinite(r.y)) : null;
   if (!NECK_PRESETS[out.neck.preset]) out.neck.preset = 'custom';

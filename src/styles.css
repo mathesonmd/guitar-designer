@@ -315,6 +315,14 @@ svg.draw{display:block;width:100%;height:100%;cursor:default;touch-action:none;u
 .tbar .legendkey{display:flex;gap:14px;flex-wrap:wrap;font-size:12.5px;color:var(--muted)}
 .tbar .legendkey i{display:inline-block;width:16px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle}
 .tview .hintline{right:16px}
+.tview rect.words{fill:transparent;stroke:none;cursor:text} .tview rect.words:hover{stroke:var(--blue);stroke-width:1} .tview rect.words.on{stroke:var(--blue);stroke-width:1.6}
+.tview rect.words[data-k=own-text]{cursor:move;stroke:var(--edge);stroke-width:1} .tview rect.words[data-k=own-text].on,.tview rect.words[data-k=own-text]:hover{stroke:var(--blue)}
+.wordspanel{position:absolute;right:12px;top:12px;bottom:12px;width:300px;max-width:calc(100% - 24px);background:#fff;border:1px solid var(--edge);border-radius:12px;display:flex;flex-direction:column;gap:8px;padding:12px;box-shadow:0 4px 18px rgba(0,0,0,.08)}
+.wordspanel .whead{display:flex;justify-content:space-between;align-items:center} .wordspanel h4{margin:6px 0 2px;font-size:12.5px;font-weight:600}
+.wordspanel .wlist{overflow:auto;min-height:0;display:flex;flex-direction:column;gap:7px;align-items:stretch} .wordspanel .wlist > *{flex:none}
+.wordspanel .word{border:1px solid var(--edge);border-radius:9px;padding:6px;display:flex;flex-direction:column;gap:4px} .wordspanel .word.on{border-color:var(--blue)}
+.wordspanel .wline,.wordspanel .wrow{display:flex;gap:5px;align-items:center} .wordspanel .wrow{flex-wrap:wrap;font-size:12.5px} .wordspanel .wline input,.wordspanel textarea{width:100%;min-width:0;font:inherit;font-size:12.5px;border:1px solid transparent;border-radius:7px;background:var(--well);color:var(--text);padding:6px 8px;resize:none}
+.tview.wording .hintline{right:330px} .tview.wording .hintline span:last-child{display:none}
 
 /* dialogs */
 .scrim{position:fixed;inset:0;background:rgba(25,32,42,.38);z-index:300;display:flex;align-items:center;justify-content:center;padding:18px}

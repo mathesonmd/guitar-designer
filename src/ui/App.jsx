@@ -436,7 +436,7 @@ export default function App({ keep, setMode, onAlone }) {
           {tab === 'design' && !boardView && !lineView && !trussView && !voluteView && !heelView && <Canvas2D design={design} settled={slow.of} g={g} sel={sel} setSel={setSel} edit={edit} begin={begin} commit={commit} show={show} findings={stale ? [] : slow.findings} viewCmd={viewCmd} ghosts={ghosts} snap={snap} back={back} setBack={lay ? null : setBack} lay={lay} setLay={setLay} onLaid={laid} />}
           {tab === 'design' && lay && <LayBar lay={lay} setLay={setLay} onFinish={() => laid()} />}
           {tab === 'view3d' && slow.solid && <View3D show={show} showLayer={showLayer} looks={design.looks} change={change} edit={edit} begin={begin} commit={commit} back={back} design={slow.of || design} g={slow.g3} solid={slow.solid} />}
-          {tab === 'templates' && <TemplatesView design={design} toast={toast} />}
+          {tab === 'templates' && <TemplatesView design={design} toast={toast} change={change} edit={edit} begin={begin} commit={commit} />}
           {toastMsg && <div className="toast" role="status" aria-live="polite">{toastMsg}</div>}
           </div>
           <FitBar design={design} g={g} findings={slow.findings} checking={stale} open={side} onOpen={(v) => setSide(side === v ? null : v)} />

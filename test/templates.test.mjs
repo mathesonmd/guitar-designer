@@ -10,6 +10,7 @@ import { addOnName } from '../src/model/addons.js';
 import { bevelPlane, bellyDish } from '../src/model/solid.js';
 import { brandMark } from '../src/model/brand.js';
 import { startingGuard, withGuard } from '../src/model/controls.js';
+import { setWords } from '../src/model/sheettext.js';
 import { newHeel } from '../src/model/heel.js';
 import { runChecks } from '../src/model/checks.js';
 import { POCKET_SHEET, SCRIBE, ADDON_SHEET, TAB, LETTER, DEEPEST } from '../src/data/templates.js';
@@ -131,7 +132,7 @@ test('the logo is on every template, on solid sheet', () => {
 test('contours are 1/8 in dashed slots on their line, clear of everything else', () => {
   for (const key of Object.keys(STARTERS)) {
     const d = everything(from(key)); if (key === 'tstyle') { d.contours.arm.on = false; d.contours.belly.on = false; d.body.heel = undefined; d.body.edgeBevel.on = true; d.body.backBevel = { ...d.body.edgeBevel }; }
-    const { t } = make(d);
+    d.tooling.marks = 'two'; const { t } = make(d);
     for (const who of ['outline', 'back']) {
       const s = sheet(t, who), all = s.items.filter((i) => i.type === 'cut'); assert.ok(s.slots.length >= 3, `${key} ${who}: ${s.slots.length} slots`);
       for (const q of s.slots) {
@@ -165,7 +166,7 @@ test('every label in a set has the same height, and all of them fit, with any br
 
 test('a short slot square to the edge points at the deepest spot of the arm and belly cuts, with the depth the 3D model has there', () => {
   for (const key of Object.keys(STARTERS)) for (const bushing of [false, true]) {
-    const d = everything(from(key)); if (bushing) d.tooling.outline = { mode: 'bushing', bit: IN / 2, bushing: (3 / 4) * IN };
+    const d = everything(from(key)); d.tooling.marks = 'two'; if (bushing) d.tooling.outline = { mode: 'bushing', bit: IN / 2, bushing: (3 / 4) * IN };
     const { g, t } = make(d), T = d.body.thickness - 3;
     for (const [who, name, depth, turn] of [['outline', 'ARM', bevelPlane(d.contours.arm, g.outline, g.centroid, T).depth, 1], ['back', 'BELLY', bellyDish(d.contours.belly, T).depth, -1]]) {
       const s = sheet(t, who), i = s.labels.findIndex((l) => l.text.join(' ').startsWith(`${name} CUT DEEPEST`)); assert.ok(i >= 0, `${key}: ${name} is marked`);
@@ -217,4 +218,46 @@ test('the logo keeps its proportions in all three layouts, and small ones leave 
     const big = brandMark(kind, 120), b = bbox(big.strokes(10, 20).flat()); near(b.x0, 10, 0.01); near(b.y0, 20, 0.01); near(b.w, 120, 0.01); near(b.h, big.h, 0.01); near(big.w / big.h, ratio, 0.02, kind);
     const small = brandMark(kind, 20); assert.ok(small.strokes(0, 0).length < big.strokes(0, 0).length / 2); near(bbox(small.strokes(0, 0).flat()).w, 20, 0.01);
   }
+});
+
+// "The templates can combine the 2nd and third ..., just allowing the cutouts for the front and back relief cuts to overlap,
+// noting which side they would be on (mainly for the tick marks)."
+test('one outline template carries the lines for both faces, each label naming its side, and crossing slots run together', () => {
+  for (const key of Object.keys(STARTERS)) {
+    const d = everything(from(key)); d.cavities = []; const { g, t } = make(d), s = sheet(t, 'outline'); assert.deepEqual(t.sheets.map((q) => q.id), ['top', 'outline'], key); assert.deepEqual(t.problems, [], key); assert.deepEqual(s.missed, [], key);
+    const said = s.labels.map((l) => l.text.join(' ')); for (const w of ['FRONT: ARM CUT DEEPEST', 'BACK: BELLY CUT DEEPEST', 'FRONT: ARM CUT STARTS', 'BACK: BELLY CUT STARTS', 'BACK: NECK SCREW']) assert.ok(said.some((q) => q.startsWith(w)), `${key}: ${w}`);
+    // the belly cut is where it is seen from the front, so it lands on the right side once the template is turned over
+    const T = d.body.thickness - 3, dish = bellyDish(d.contours.belly, T), i = said.findIndex((q) => q.startsWith('BACK: BELLY CUT DEEPEST')), most = Math.max(...g.outline.map((p) => dish.depth(p.x, p.y)));
+    const hit = distToPoly(s.arrows[i].to, g.outline, true); near(dish.depth(hit.x, hit.y), most, 1, `${key}: the back's mark`);
+    // nothing thin is left between two slots, and no piece of the template can fall out of one
+    for (const [a, q] of s.slots.entries()) for (const p of s.slots.slice(a + 1)) assert.ok(minDistPolys(q, p).d >= SCRIBE.join - 0.15, `${key}: ${minDistPolys(q, p).d}`);
+  }
+  // a slot for the front that crosses one for the back: one opening, larger than either
+  const d = from('doublecut'); d.cavities = []; d.contours.arm.on = true; d.contours.belly = { ...d.contours.belly, on: true, x: -120, y: 30 };
+  const s = sheet(make(d).t, 'outline'), size = (q) => Math.abs(signedArea(q)); assert.ok(s.slots.some((q) => size(q) > SCRIBE.dash * SCRIBE.width * 1.25), 'slots that cross are one opening');
+  // anything routed in the back keeps a template of its own, without the lines
+  const both = make(everything(from('doublecut'))).t; assert.deepEqual(both.sheets.map((q) => q.id), ['top', 'outline', 'back']); assert.equal(sheet(both, 'back').slots.length, 0); assert.ok(sheet(both, 'back').labels.some((l) => /NECK SCREW/.test(l.text.join(' '))));
+  const one = everything(from('jstyle')); one.tooling.layout = 'one'; assert.ok(sheet(make(one).t, 'top').labels.some((l) => /^BACK: BELLY/.test(l.text.join(' '))));
+});
+
+test('any words can be changed, taken off or added, a changed depth is never left wrong, and the logo cannot be removed', () => {
+  const d = from('doublecut'), was = make(d).t, w = sheet(was, 'top').words, neck = w.find((q) => q.id === 'NECK POCKET'), title = w.find((q) => q.id === 'Title block'); assert.ok(neck.box && title.box);
+  assert.deepEqual(neck.lines.map((l) => l.was), ['NECK POCKET', '5/8 IN DEEP']);
+  d.tooling = setWords(setWords(setWords(d.tooling, 'top', neck.lines[0].key, 'Heel goes here'), 'top', neck.lines[1].key, 'to 0.62'), 'top', title.lines[0].key, 'CLASS SET');
+  let s = sheet(make(d).t, 'top'); assert.ok(s.labels.some((l) => l.text.join('|') === 'Heel goes here|to 0.62')); assert.equal(s.legend[0], 'CLASS SET');
+  const deeper = { ...d, neck: { ...d.neck, pocketDepth: 17.5 } }; assert.ok(sheet(make(deeper).t, 'top').labels.some((l) => l.text[0] === 'Heel goes here' && /0\.689 IN DEEP/.test(l.text[1])), 'the new depth shows again');
+  d.tooling = setWords(setWords(d.tooling, 'top', neck.lines[0].key, ''), 'top', neck.lines[1].key, ''); s = sheet(make(d).t, 'top'); assert.ok(!s.labels.some((l) => /Heel|NECK POCKET/.test(l.text.join()))); assert.deepEqual(s.missed, []);
+  d.tooling = setWords(d.tooling, 'top', neck.lines[0].key, null); assert.ok(sheet(make(d).t, 'top').labels.some((l) => l.text.join() === 'NECK POCKET'));
+  // a line of one's own, where it was put, with the rest keeping off it
+  d.tooling.text.added = [{ id: 'a', sheet: 'top', text: 'For Sam\nNo. 12', x: -70, y: 40, size: 6, angle: 0 }]; let made = make(d); s = sheet(made.t, 'top'); assert.deepEqual(made.t.problems, []);
+  const b = s.added[0].box; near((b.x0 + b.x1) / 2, -70, 1e-6); near((b.y0 + b.y1) / 2, 40, 1e-6);
+  for (const q of [...s.labels.map((l) => l.box), s.legendBox, s.brandBox]) assert.ok(q.x1 < b.x0 || q.x0 > b.x1 || q.y1 < b.y0 || q.y0 > b.y1);
+  d.tooling.text.added[0].x = -400; assert.match(make(d).t.problems.join(), /runs over an opening or off the template/);
+  // however much is written, every template keeps the logo
+  d.tooling.text.added = Array.from({ length: 5 }, (_, i) => ({ id: `t${i}`, sheet: 'outline', text: Array(9).fill('W'.repeat(40)).join('\n'), x: 0, y: -110 + i * 95, size: 7.3, angle: 0 }));
+  made = make(d); for (const q of made.t.sheets) assert.ok(q.brandBox, q.id); assert.match(made.t.problems.join(), /no room for the logo/);
+  assert.ok(!made.t.sheets.some((q) => q.words.some((x) => /BLACK CHAPEL/i.test(x.lines.map((l) => l.was).join()))), 'the logo is not among the words');
+  // what a file holds is made safe
+  const t = normalizeDesign({ ...JSON.parse(JSON.stringify(d)), tooling: { ...d.tooling, text: { edits: { top: { k: 5, m: 'ok \u2019' }, bad: null }, added: [{ id: 'q', sheet: 'top', text: 'x', x: 'no', y: 1 }, { id: 'r', sheet: 'top', text: 'Caf\u00e9', x: 1, y: 1, size: 900 }] } } }).tooling.text;
+  assert.deepEqual(t.edits, { top: { m: "ok '" } }); assert.deepEqual(t.added, [{ id: 'r', sheet: 'top', text: 'Caf', x: 1, y: 1, size: 40, angle: 0 }]); assert.deepEqual(normalizeDesign({}).tooling.text, { edits: {}, added: [] });
 });

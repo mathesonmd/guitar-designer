@@ -7,7 +7,9 @@ import { MM_PER_IN as IN } from '../core/units.js';
 export const POCKET_SHEET = { runout: 74, rim: 17, side: 45, fill: 40 };
 
 // Slots to scribe through: 1/8 in wide is the owner's own; how long each dash is and the bridge between dashes are assumed.
-export const SCRIBE = { width: IN / 8, dash: 25, gap: 12, wall: 3 };
+// On a template used from both sides the back's lines have shorter dashes, to be told apart with the template turned over;
+// `join`: slots for the two sides that come nearer than this are run together, as a thinner wall would snap (assumed).
+export const SCRIBE = { width: IN / 8, dash: 25, gap: 12, wall: 3, back: { dash: 11, gap: 9 }, join: 1.5 };
 
 // A small add-on template: solid material kept around its opening for the router, and around each dowel (assumed).
 export const ADDON_SHEET = { side: POCKET_SHEET.side, dowel: 15, corner: 12 };

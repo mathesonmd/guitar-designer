@@ -1149,6 +1149,20 @@ await step('the template preview zooms with the wheel, pans with a drag and refi
   assert(Math.abs(v3[2] - v0[2]) < 1e-6 && Math.abs(v3[0] - v0[0]) < 1e-6, 'double-click shows everything again');
 });
 
+await step('the words on the templates can be changed, added and dragged; the logo is not among them', async () => {
+  await page.keyboard.press('Escape'); await tab('Templates'); await settle(1200);
+  await page.locator('rect[data-k="words"][data-sheet="top"][data-id="NECK POCKET"]').click(); const box = page.locator('.wordspanel .word.on input').first();
+  assert(await box.inputValue() === 'NECK POCKET', 'the panel opens at the words that were clicked'); await box.fill('Heel here'); await box.press('Enter'); await settle(1500);
+  let t = (await state()).tooling.text; assert(Object.values(t.edits.top)[0] === 'Heel here', JSON.stringify(t.edits));
+  await page.click('[data-k="add-text"]'); await settle(1500); const mine = page.locator('.wordspanel .word.on textarea'); await mine.fill('For Sam'); await mine.press('Enter'); await settle(1500);
+  const r = await page.locator('rect[data-k="own-text"]').boundingBox(); await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2); await page.mouse.down(); await page.mouse.move(r.x + 20, r.y - 20, { steps: 4 }); await page.mouse.up(); await settle(1500);
+  const was = (await state()).tooling.text.added[0]; assert(was.text === 'For Sam' && was.y > -200, JSON.stringify(was)); await page.screenshot({ path: path.join(out, 'template-words.png') });
+  assert(!/black chapel/i.test(await page.locator('.wordspanel').innerText()), 'the logo cannot be edited');
+  await page.locator('.wordspanel [data-k="own-line"] button:has-text("Remove")').click(); await settle(900); await page.click('[data-k="words-back"]'); await settle(900);
+  t = (await state()).tooling.text; assert(!t.added.length && !Object.keys(t.edits).length, 'all back as it was'); await page.click('[aria-label="Close the words"]'); await tab('Drawing');
+  return `moved to ${was.x.toFixed(0)}, ${was.y.toFixed(0)}`;
+});
+
 await step('add-on templates for another pickup and another bridge, on the same dowels; contours add slots to scribe through', async () => {
   await tab('Drawing'); await openSec('routing');
   const spots = () => page.locator('.stage [data-k="reg"] circle').evaluateAll((l) => l.map((c) => [+c.getAttribute('cx'), +c.getAttribute('cy')]).join());
