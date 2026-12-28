@@ -15,7 +15,7 @@ import { NECK_PRESETS, NECK_LABELS } from '../data/necks.js';
 import { PICKUPS } from '../data/pickups.js';
 import { BRIDGES } from '../data/bridges.js';
 import { WOODS, BEVEL_SECTION_START } from '../data/parts.js';
-import { WASHERS, HEEL_START } from '../data/washers.js';
+import { WASHERS, HEEL_START, NECK_PLATE_START, NECK_PLATE_CLEAR } from '../data/washers.js';
 import { POCKET_SHEET, SCRIBE, ADDON_SHEET, DOWEL, TAB, LETTER, DEEPEST } from '../data/templates.js';
 import { SOURCES, BASIS_LABEL } from '../data/sources.js';
 import { SETUP_START, SADDLE_HEIGHTS } from '../data/setup.js';
@@ -64,7 +64,7 @@ function faceOf(sel, design) {
   if (cut) return cut.side === 'back' ? 'back' : 'front';
   if (sel.of === 'bevel') return sel.id === 'back' ? 'back' : 'front';
   if (sel.kind === 'bevel') return sel.id === 'belly' ? 'back' : 'front';
-  if (sel.kind === 'nscrew' || sel.kind === 'heel' || sel.kind === 'heelrib' || sel.of === 'heel') return 'back';
+  if (sel.kind === 'nscrew' || sel.kind === 'neckplate' || sel.kind === 'heel' || sel.kind === 'heelrib' || sel.of === 'heel') return 'back';
   return ['pickup', 'plate', 'control', 'pscrew'].includes(sel.of || sel.kind) ? 'front' : null;
 }
 
@@ -354,6 +354,7 @@ export default function App({ keep, setMode, onAlone }) {
     else if (ref2 && design.plates.some((p) => p.id === ref2)) setSel({ kind: 'plate', id: ref2 });
     else if (ref2 && design.channels.some((p) => p.id === ref2)) setSel({ kind: 'channel', id: ref2 });
     else if (ref2 === 'washers' && f.at) setSel({ kind: 'nscrew', i: f.at.i });
+    else if (ref2 === 'neckplate') setSel({ kind: 'neckplate' });
     if (f.at) setViewCmd({ type: 'focus', at: f.at, n: Date.now() });
   };
 
@@ -415,7 +416,7 @@ export default function App({ keep, setMode, onAlone }) {
           {boardView && <BoardView p={board} d={boardDrawing} set={setBoard} table={false} onClose={() => showBoard(false)} />}
           {tab === 'design' && !boardView && !lineView && !trussView && !voluteView && !heelView && <Canvas2D design={design} settled={slow.of} g={g} sel={sel} setSel={setSel} edit={edit} begin={begin} commit={commit} show={show} findings={stale ? [] : slow.findings} viewCmd={viewCmd} ghosts={ghosts} snap={snap} back={back} setBack={lay ? null : setBack} lay={lay} setLay={setLay} onLaid={laid} />}
           {tab === 'design' && lay && <LayBar lay={lay} setLay={setLay} onFinish={() => laid()} />}
-          {tab === 'view3d' && slow.solid && <View3D back={back} design={slow.of || design} g={slow.g3} solid={slow.solid} />}
+          {tab === 'view3d' && slow.solid && <View3D looks={design.looks} change={change} edit={edit} begin={begin} commit={commit} back={back} design={slow.of || design} g={slow.g3} solid={slow.solid} />}
           {tab === 'templates' && <TemplatesView design={design} toast={toast} />}
           {toastMsg && <div className="toast" role="status" aria-live="polite">{toastMsg}</div>}
           </div>
@@ -510,6 +511,9 @@ function SourcesDialog({ design, onClose }) {
       <p>{key('assumed')} The headstock outlines and the starting pickguards are original shapes drawn for this app by eye, not copied from any maker. A bevel section starts {fmtWithUnit(BEVEL_SECTION_START.width, u)} wide and {fmtWithUnit(BEVEL_SECTION_START.drop, u)} deep, coming in over {fmtWithUnit(BEVEL_SECTION_START.taper, u)} at each end. The headstock’s angle, thickness and transition, the volute, the fullness of the neck’s back, the blend into the heel, the body’s contours, and the binding and purfling channels all begin at starting values with no published source. No truss rod size is built in, because rods differ by maker.</p>
       <p>The recesses for neck screw washers: {Object.values(WASHERS).map((w) => <React.Fragment key={w.label}>{key(w.basis)} {w.label}: {fmtWithUnit(w.d, u)} across, {fmtWithUnit(w.depth, u)} deep. {w.note} {w.source && src(w.source)} </React.Fragment>)}</p>
       <p>{key('assumed')} The neck heel’s contour starts {fmtWithUnit(HEEL_START.drop, u)} deep at the edge and reaches at least {fmtWithUnit(HEEL_START.reach, u)} in from the end of the body, which rounds out {fmtWithUnit(HEEL_START.lobe, u)} under the neck. Its curve, its red line and where that line’s ends start were set by eye from a builder’s sketch and photos of built guitars, not measured. How far a screw may go into the neck is the pocket’s depth plus the heel’s height above the body.</p>
+      <p>{key('published')} The flat neck plate starts at 2 x 2-1/2 in and {fmtWithUnit(NECK_PLATE_START.thickness, u)} thick, which reaches {fmtWithUnit(NECK_PLATE_START.margin, u)} past the centers of its screws. {src('neckPlateSize')}</p>
+      <p>{key('assumed')} The plate’s corners are drawn at a {fmtWithUnit(NECK_PLATE_START.corner, u)} radius. Beside it the back roundover starts at {fmtWithUnit(NECK_PLATE_START.round, u)}, tapers over {fmtWithUnit(NECK_PLATE_START.taper, u)}, and keeps {fmtWithUnit(NECK_PLATE_CLEAR, u)} from the plate.</p>
+      <p>{key('assumed')} The colors of the 3D picture are picked by eye. They match no maker’s paint and go into no file.</p>
       <p>Guitar makers register many headstock outlines as trademarks. Fender and Telecaster are trademarks of their owner. This app is not connected with any of the makers it names.</p>
       <h4>Fretboard</h4>
       <p>{key('assumed')} The fretboard, its files and every starting value in it are the Black Chapel Fretboard Designer’s own: margins, slot width, inlay sizes, nut and thickness. Measure your fret wire, your binding and your inlays. {src('fretboardDesigner')}</p>

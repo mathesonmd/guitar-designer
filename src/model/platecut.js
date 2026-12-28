@@ -159,4 +159,32 @@ const listed = (p, made) => p.screws.at || screwsOf(made).map((h) => inPlate(p, 
 export function placeScrew(design, g, id, i, q) { const made = g.plates.find((m) => m.id === id); return setPlate(design, id, (p) => ({ ...p, screws: { ...p.screws, at: listed(p, made).map((s, k) => (k === i ? inPlate(p, q) : s)) } })); }
 export function addScrew(design, g, id, q) { const made = g.plates.find((m) => m.id === id); return setPlate(design, id, (p) => ({ ...p, screws: { ...p.screws, at: [...listed(p, made), inPlate(p, q)] } })); }
 export function dropScrew(design, g, id, i) { const made = g.plates.find((m) => m.id === id); return setPlate(design, id, (p) => ({ ...p, screws: { ...p.screws, at: listed(p, made).filter((s, k) => k !== i) } })); }
+// The line every screw sits on: the plate's own edge moved in by the distance set for its screws. What was asked for, 28
+// December 2026: "it just needs to snap them to a fixed distance from the edge so they all end up with a consistent distance".
+export const screwLine = (made, inset) => (made && made.outer ? largestOuter(offset(made.outer, -Math.max(0.01, inset), 0.01)) : null);
+// Where a screw let go at `q` settles: on that line, whenever it is within `reach` of it, and there also level or in line with
+// one of `marks` ({ x } or { y }) that crosses the line within `along` of it. Returns { x, y, guides }, or null when it is too far off.
+export function onScrewLine(line, q, { marks = [], reach = 5, along = 2 } = {}) {
+  if (!line) return null;
+  const at = distToPoly(q, line); if (at.d > reach) return null;
+  let best = null, far = along;
+  for (const m of marks) {
+    const k = m.x !== undefined ? 'x' : 'y', o = k === 'x' ? 'y' : 'x', v = m[k];
+    line.forEach((a, i) => { const b = line[(i + 1) % line.length]; if ((a[k] - v) * (b[k] - v) > 0 || a[k] === b[k]) return; const t = (v - a[k]) / (b[k] - a[k]), p = { [k]: v, [o]: a[o] + (b[o] - a[o]) * t }, d = Math.hypot(p.x - at.x, p.y - at.y); if (d < far) { far = d; best = { ...p, guides: [{ axis: k, at: v, from: m.from }] }; } });
+  }
+  return best || { x: at.x, y: at.y, guides: [] };
+}
+// The distance changed: screws placed by hand that sit on the line go with it (`all`: every one of them is put on it).
+export function setScrewInset(design, g, id, inset, all = false) {
+  const made = g.plates.find((m) => m.id === id);
+  return setPlate(design, id, (p) => {
+    const next = { ...p, screws: { ...p.screws, inset } }; if (!p.screws.at || !made) return next;
+    const was = screwLine(made, p.screws.inset), now = screwLine(made, inset); if (!now) return next;
+    const spots = screwsOf(made); // (in body coordinates, in the list's own order)
+    next.screws.at = p.screws.at.map((s, i) => { const h = spots.find((q) => q.screw === i); if (!h || !(all || (was && distToPoly(h, was).d < 0.05))) return s; const q = distToPoly(h, now); return inPlate(p, q); });
+    return next;
+  });
+}
+// How many of the plate's screws are off that line.
+export const screwsOffLine = (made, inset) => { const line = screwLine(made, inset); return line ? screwsOf(made).filter((h) => distToPoly(h, line).d > 0.05).length : 0; };
 export const screwsByThemselves = (design, id) => setPlate(design, id, (p) => { const { at: mine, ...screws } = p.screws; return { ...p, screws: { ...screws, n: screws.n || (mine || []).length } }; });

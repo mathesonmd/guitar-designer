@@ -42,6 +42,7 @@ export const SOURCES = {
   evertune: { title: 'EverTune: ET001 F body rout dimensions (2017)', url: 'https://www.evertune.com/resources/bridge_tech_specs.php' },
   gotohTom: { title: 'Gotoh Tune-O-Matic stud mount bridge diagram (hosted by Warmoth)', url: 'https://warmoth.com/media/skin/images/PDFs/bridges/Gotoh_TuneOMatic_StudBridge_Diagram.pdf' },
   stewmacNeckPlate: { title: 'StewMac: Neck Mounting Plate, item 0131', url: 'https://www.stewmac.com/item/0131' },
+  neckPlateSize: { title: 'Guitar Electronics: Guitar/Bass Neck Mounting Plate (2 x 2-1/2 in, 0.065 in thick, holes 2 x 1-1/2 in)', url: 'https://guitarelectronics.com/guitar-bass-neck-mounting-plate-black/' },
   warmothNeckProfiles: { title: 'Warmoth: Guitar Neck Profiles (thickness at the 1st and 12th frets)', url: 'https://warmoth.com/guitar-neck-profiles' },
   fralin: { title: 'Fralin Pickups: Pickup Dimensions', url: 'https://www.fralinpickups.com/resources/pickup-dimensions/' },
   hipshot: { title: 'Hipshot: Hardtail Bridge Modern, .430 in spacing (drawing 41200M)', url: 'https://docs.hipshotproducts.com/41200M.PDF' },

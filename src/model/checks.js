@@ -6,6 +6,7 @@ import { intersect, offset, opening, closing, difference, regionArea, loops, lar
 import { pointInPoly, minDistPolys, distToPoly, bbox, densify } from '../core/poly.js';
 import { bevelDepthAt } from './backside.js';
 import { WASHER_PLACES } from '../data/washers.js';
+import { plateSits } from './neckplate.js';
 import { dowelsOf, onTabs } from './dowels.js';
 import { TAB } from '../data/templates.js';
 import { unverifiedNeckKeys, neckBasis, neckHalfAt, POCKET_SNAP, isVerified } from './design.js';
@@ -239,6 +240,13 @@ export function runChecks(design, g, solid) {
     let most = 0, at = null;
     for (const p of densify(g.outline, 12)) { const v = Math.max(...tops.map((e) => bevelDepthAt(e, T, p))) + Math.max(...backs.map((e) => bevelDepthAt(e, T, p))); if (v > most) { most = v; at = p; } }
     if (T - most < 3) out.push({ level: 'warn', ref: 'body', at, title: T - most <= 0 ? 'The top and back bevels meet and cut into the outline' : `Only ${L(T - most)} of the body’s edge is left between the bevels`, detail: 'Make one of them shallower along that stretch.' });
+  }
+  if (g.neckPlate) {
+    const s = plateSits(g, T), ref = 'neckplate';
+    if (s.flat) out.push({ level: 'ok', ref, title: 'The neck plate sits flat on the back', detail: 'It clears the edge of the body, the roundover and the contours.' });
+    else if (s.off >= 0.05) out.push({ level: 'warn', ref, at: s.at.off, title: `The neck plate reaches ${L(s.off)} past the edge of the body`, detail: 'Make it reach less far past the screws, or drag the screws farther in.' });
+    else if (s.carved >= 0.05) out.push({ level: 'warn', ref, at: s.at.carved, title: 'The neck plate lies over a carved part of the back', detail: `The back is ${L(s.carved)} lower there, so the plate would not sit flat. ${g.heel && !g.heel.why ? 'Use washers with a heel contour, or turn the contour off.' : 'Bring the bevel or contour to nothing before it reaches the plate.'}` });
+    else out.push({ level: 'warn', ref, at: s.at.round, title: 'The neck plate lies over the back roundover', detail: `It hangs ${L(s.round)} over it. ${design.neck.plate.ease ? 'Make the small roundover smaller, or make the plate reach less far past the screws.' : 'Turn on “Shrink the back roundover beside the plate”.'}` });
   }
   for (const w of g.washers) {
     const name = `The washer ${WASHER_PLACES[w.i]}`, edge = pointInPoly(w, g.outline) ? distToPoly(w, g.outline).d - w.d / 2 : -1, off = pointInPoly(w, g.pocket) ? distToPoly(w, g.pocket).d - nk.screwBodyHole / 2 : -1;

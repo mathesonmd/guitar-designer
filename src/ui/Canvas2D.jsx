@@ -18,7 +18,7 @@ import { gridStep, marksFor, snapSpot, snapHandle, setSide, sideIs, smooth, stra
 import { moveEnd } from '../model/bevelsections.js';
 import { asBack, bevelKeys } from '../model/backside.js';
 import { pocketSpot, throughSpots } from '../model/laying.js';
-import { placeScrew, dropScrew, screwsOf } from '../model/platecut.js';
+import { placeScrew, dropScrew, screwsOf, screwLine, onScrewLine } from '../model/platecut.js';
 import Laying, { layHint } from './Laying.jsx';
 import { heelOf, buildHeel, setRed, slideEnd } from '../model/heel.js';
 import { betweenPoints } from '../model/bevelsections.js';
@@ -180,8 +180,14 @@ export default function Canvas2D({ design, settled, g, sel, setSel, edit, begin,
     if (step && !e.altKey) q = snapSpot(q, { step, reach: 5 / view.s });
     return (bare && !e.altKey && pocketSpot(q, design.neck, Math.min(8, Math.max(3, 10 / view.s)))) || { x: q.x, y: q.y };
   };
+  // Where one of a plate's screws settles (platecut.js): at the plate's own distance from its edge; away from there, in line with the others.
+  const settleScrew = (id, to, i) => {
+    const made = g.plates.find((q) => q.id === id), p = design.plates.find((q) => q.id === id); if (!made || !p) return null;
+    const marks = lining ? screwsOf(made).filter((q) => q.screw !== i).map((q) => ({ x: q.x, y: q.y })).flatMap((from) => [{ x: from.x, from }, { y: from.y, from }]) : [];
+    return onScrewLine(screwLine(made, p.screws.inset), to, { marks, reach: Math.max(p.screws.inset, 12 / view.s), along: 5 / view.s }) || snapSpot(to, { marks, step, reach: 5 / view.s });
+  };
   const putSpot = (w, e) => {
-    if (lay.what === 'screw') { onLaid(w); return; }
+    if (lay.what === 'screw') { const at = e.altKey ? null : settleScrew(lay.id, w, -1); onLaid(at ? { x: at.x, y: at.y } : w); return; }
     const near = laid.length > 1 ? nearestOnNodes(throughSpots(laid, false), w, false) : null, between = near && near.seg !== undefined && near.d < 7 / view.s ? near.seg + 1 : laid.length;
     const q = { k: lay.corner ? 'c' : 's', ...spotAt(w, e) };
     setLay((l) => ({ ...l, spots: [...l.spots.slice(0, between), q, ...l.spots.slice(between)] }));
@@ -220,7 +226,9 @@ export default function Canvas2D({ design, settled, g, sel, setSel, edit, begin,
     else if (k === 'channel') { const c = design.channels.find((q) => q.id === id); setSel({ kind: 'channel', id }); drag.current = { kind: 'channel', id, i, w0: w, p0: c.pts }; }
     else if (k === 'bsec') { const s = secs.find((q) => q.id === id); if (!sec) setSel({ kind: 'bsec', id }); drag.current = { kind: 'bsec', id, part: t.dataset.p, twin: t.dataset.twin === '1', s0: s }; if (!t.dataset.p) drag.current.kind = 'none'; }
     else if (k === 'heelrib') { setSel({ kind: 'heelrib', i: id }); drag.current = { kind: 'none' }; }
-    else if (k === 'nscrew') { setSel({ kind: 'nscrew', i }); drag.current = { kind: 'nscrew', i, w0: w, p0: g.washers[i], s0: design.neck.washers.spots[i] }; }
+    else if (k === 'neckplate') setSel({ kind: 'neckplate' });
+    else if (k === 'ease') { setSel({ kind: 'neckplate' }); drag.current = { kind: 'ease', part: t.dataset.part }; }
+    else if (k === 'nscrew') { setSel({ kind: 'nscrew', i }); drag.current = { kind: 'nscrew', i, w0: w, p0: g.neckScrews[i], s0: design.neck.washers.spots[i] }; }
     else if (k === 'bevel') { setSel({ kind: 'bevel', id }); drag.current = { kind: 'bevel', id, i: id === 'belly' ? t.dataset.i : i }; }
     else if (k === 'reg') { drag.current = { kind: 'reg', i }; }
   };
@@ -298,10 +306,13 @@ export default function Canvas2D({ design, settled, g, sel, setSel, edit, begin,
     } else if (d.kind === 'nscrew') {
       // it lines up with its place on the neck plate's pattern and with the other screws
       let to = { x: d.p0.x + w.x - d.w0.x, y: d.p0.y + w.y - d.w0.y }; const home = { x: d.p0.x - d.s0.x, y: d.p0.y - d.s0.y };
-      const held = e.altKey ? null : snapSpot(to, { marks: lining ? [home, ...g.washers.filter((q) => q.i !== d.i)].map((q) => ({ x: q.x, y: q.y, from: { x: q.x, y: q.y } })).flatMap(({ x, y, from }) => [{ x, from }, { y, from }]) : [], step, reach: 5 / view.s });
+      const held = e.altKey ? null : snapSpot(to, { marks: lining ? [home, ...g.neckScrews.filter((q) => q.i !== d.i)].map((q) => ({ x: q.x, y: q.y, from: { x: q.x, y: q.y } })).flatMap(({ x, y, from }) => [{ x, from }, { y, from }]) : [], step, reach: 5 / view.s });
       if (held) to = held; setGuides(held ? held.guides.map((q) => ({ ...q, to: { x: to.x, y: to.y } })) : []);
       const r = (v) => Math.round(v * 100) / 100;
       edit((ds) => ({ ...ds, neck: { ...ds.neck, washers: { ...ds.neck.washers, spots: ds.neck.washers.spots.map((q, j) => (j === d.i ? { ...q, x: r(to.x - home.x), y: r(to.y - home.y) } : q)) } } }), T);
+    } else if (d.kind === 'ease') {
+      // (it stays on the edge of the body: the nearest place there)
+      const q = distToPoly(w, g.outline), r = (v) => Math.round(v * 100) / 100; edit((ds) => ({ ...ds, neck: { ...ds.neck, plate: { ...ds.neck.plate, [d.part]: { x: r(q.x), y: r(q.y) } } } }), T);
     } else if (d.kind === 'curve') {
       const m = d.twin ? { x: -w.x, y: w.y } : w, w0 = d.twin ? { x: -d.w0.x, y: d.w0.y } : d.w0, c = d.c0; // (its mirrored twin moves it the other way)
       let next = { ...c, x: c.x + m.x - w0.x, y: c.y + m.y - w0.y };
@@ -326,9 +337,9 @@ export default function Canvas2D({ design, settled, g, sel, setSel, edit, begin,
     } else if (d.kind === 'plate') {
       edit((ds) => { const p = ds.plates.find((q) => q.id === d.id); return p ? movePlate(ds, d.id, d.p0.x + (w.x - d.w0.x) - p.x, d.p0.y + (w.y - d.w0.y) - p.y) : ds; }, T);
     } else if (d.kind === 'pscrew') {
-      // it lines up with the plate's other screws
+      // it settles at the distance from the edge that the plate's screws have, and slides along there in line with the others
       let to = { x: d.p0.x + w.x - d.w0.x, y: d.p0.y + w.y - d.w0.y }; if (Math.hypot(w.x - d.w0.x, w.y - d.w0.y) * view.s < 2 && !d.moved) return; d.moved = true;
-      const mates = screwsOf(g.plates.find((q) => q.id === d.id)).filter((q) => q.screw !== d.i).map((q) => ({ x: q.x, y: q.y })), held = e.altKey ? null : snapSpot(to, { marks: lining ? mates.flatMap((from) => [{ x: from.x, from }, { y: from.y, from }]) : [], step, reach: 5 / view.s });
+      const held = e.altKey ? null : settleScrew(d.id, to, d.i);
       if (held) to = { x: held.x, y: held.y }; setGuides(held ? held.guides.map((q) => ({ ...q, to })) : []);
       edit((ds) => placeScrew(ds, g, d.id, d.i, to), T);
     } else if (d.kind === 'channel') {
@@ -525,7 +536,7 @@ export default function Canvas2D({ design, settled, g, sel, setSel, edit, begin,
     return out;
   }, [heel]);
   // problems worth a mark when the body is seen from the back: those of its screws and heel, and of what is cut into the back
-  const onTheBack = (f) => ['washers', 'heel'].includes(f.ref) || g.cuts.some((c) => c.side === 'back' && c.ref && c.ref === f.ref);
+  const onTheBack = (f) => ['washers', 'heel', 'neckplate'].includes(f.ref) || g.cuts.some((c) => c.side === 'back' && c.ref && c.ref === f.ref);
   const NS = { vectorEffect: 'non-scaling-stroke' };
 
   // A photo of a guitar shows a headstock that lies back shorter than it is, by the cosine of its angle. The headstock is
@@ -550,10 +561,10 @@ export default function Canvas2D({ design, settled, g, sel, setSel, edit, begin,
     : curveSel ? 'Drag it to move it · squares: its ends, which settle on an outline · diamond: bows it · circle: turns it'
     : sel && sel.kind === 'bsec' ? 'Drag the two squares along the edge to set where the section begins and ends · drag the diamond to set its width'
     : sel && sel.kind === 'heelrib' ? 'Shape this yellow line in the side view on the left · click the red line to move it'
-    : sel && sel.kind === 'nscrew' ? 'Drag the washer to move its screw · it lines up with its first place and with the other screws · hold Alt to pass by'
+    : sel && sel.kind === 'nscrew' ? (design.neck.plate.on ? 'Drag the screw · the plate is drawn round all four ·' : 'Drag the washer to move its screw ·') + ' it lines up with its first place and with the other screws · hold Alt to pass by'
     : sel && sel.kind === 'tuner' ? 'Drag the first hole to move the row along · drag any other to change the spacing'
     : sel && sel.kind === 'control' ? 'Drag it, or type its exact place in the panel · dashes show its body behind the panel · arrow keys nudge'
-    : sel && sel.kind === 'pscrew' ? 'Drag the screw where you want it · it lines up with the others · Delete removes it · hold Alt to pass by'
+    : sel && sel.kind === 'pscrew' ? 'Drag the screw along the dashed line · every screw on it is the same distance from the edge · Delete removes it · hold Alt to pass by'
     : sel && sel.kind === 'plate' ? 'Drag it and its parts go along · “Reshape its outline” in the panel gives it points · arrow keys nudge'
     : sel && sel.kind === 'channel' ? 'Drag the squares at its ends and bends · drag the channel to move it'
     : sel && sel.kind === 'pickup' ? 'Drag along the strings · hold Alt to move sideways · arrow keys nudge'
@@ -647,6 +658,7 @@ export default function Canvas2D({ design, settled, g, sel, setSel, edit, begin,
               <path data-k="plate" data-id={p.id} fillRule="evenodd" d={p.region.map((e) => polyD(e.outer) + e.holes.map(polyD).join('')).join('')} fill={p.chrome ? 'var(--chrome)' : 'var(--plate)'} data-chrome={p.chrome ? '1' : undefined} stroke={on ? 'var(--torch)' : 'var(--bone)'} strokeWidth={on ? 1.8 : 1.2} {...NS} style={{ cursor: 'move' }} />
               {on && p.cropped && <path d={polyD(p.outline)} fill="none" stroke="var(--bone-dim)" strokeWidth="1" strokeDasharray="3 5" {...NS} style={{ pointerEvents: 'none' }} />}
               {reshaping && <path data-k="outline" data-of="plate" data-id={p.id} d={polyD(p.outline)} fill="none" stroke="transparent" strokeWidth="14" {...NS} style={{ cursor: 'pointer' }} />}
+              {((on && sel.kind === 'pscrew') || (lay && lay.what === 'screw' && lay.id === p.id)) && (() => { const line = screwLine(p, (design.plates.find((q) => q.id === p.id) || { screws: {} }).screws.inset || 0); return line && <path data-k="screw-line" d={polyD(line)} fill="none" stroke="var(--torch)" strokeWidth="1.2" strokeDasharray="5 4" {...NS} style={{ pointerEvents: 'none' }} />; })()}
               {p.holes.filter((h) => h.screw !== undefined).map((h) => { const it = on && sel.kind === 'pscrew' && sel.i === h.screw; return <g key={'s' + h.screw} data-k="pscrew" data-id={p.id} data-i={h.screw} style={{ cursor: 'move' }}><circle cx={h.x} cy={h.y} r={Math.max(h.d / 2, 9 / view.s)} fill="transparent" /><circle cx={h.x} cy={h.y} r={h.d / 2} fill={it ? 'var(--torch)' : 'var(--ink)'} stroke={it ? 'var(--torch)' : 'var(--bone)'} strokeWidth={it ? 2.4 : 1} {...NS} /></g>; })}
               {p.holes.filter((h) => !h.part && h.screw === undefined).map((h, i) => <circle key={i} data-k="plate" data-id={p.id} cx={h.x} cy={h.y} r={h.d / 2} fill="var(--ink)" stroke="var(--bone)" strokeWidth="1" {...NS} style={{ cursor: 'move' }} />)}
             </g>;
@@ -669,6 +681,10 @@ export default function Canvas2D({ design, settled, g, sel, setSel, edit, begin,
               strokeWidth={sel && sel.id === h.ref && h.ref ? 2 : 1.2} strokeDasharray={h.side === 'back' && !back ? '3 3' : undefined}
               fill="none" {...NS} />
           ))}
+          {g.neckPlate && <path data-k="neckplate" d={polyD(g.neckPlate.outline)} fill={back ? 'var(--chrome)' : 'none'} fillOpacity=".55" stroke={sel && sel.kind === 'neckplate' ? 'var(--torch)' : 'var(--steel)'} strokeWidth={sel && sel.kind === 'neckplate' ? 1.8 : 1.2} strokeDasharray={back ? undefined : '3 3'} {...NS} style={{ cursor: 'pointer', pointerEvents: back ? undefined : 'none' }} />}
+          {back && g.backRound.eased && g.backRound.eased.lines.map((l, i) => <path key={'er' + i} d={'M' + l.map((q) => `${q.x.toFixed(2)} ${q.y.toFixed(2)}`).join('L')} fill="none" stroke="var(--blue)" strokeOpacity={i === 1 ? 0.9 : 0.4} strokeWidth="4" {...NS} style={{ pointerEvents: 'none' }} />)}
+          {back && g.backRound.eased && ['from', 'to'].map((k) => { const q = g.backRound.eased.ends[k], r = 6 / view.s; return <g key={'ee' + k} data-k="ease" data-part={k} style={{ cursor: 'move' }}><circle cx={q.x} cy={q.y} r={12 / view.s} fill="transparent" /><path d={`M${q.x - r} ${q.y}L${q.x} ${q.y - r}L${q.x + r} ${q.y}L${q.x} ${q.y + r}Z`} fill="var(--paper)" stroke="var(--blue)" strokeWidth="1.8" {...NS} /></g>; })}
+          {g.neckPlate && back && g.neckScrews.map((q) => <circle key={'np' + q.i} data-k="nscrew" data-i={q.i} cx={q.x} cy={q.y} r={Math.max(4.5, 9 / view.s)} fill="rgba(154,160,166,.25)" stroke={sel && sel.kind === 'nscrew' && sel.i === q.i ? 'var(--torch)' : 'var(--steel)'} strokeWidth="1.4" {...NS} style={{ cursor: 'move' }} />)}
           {g.washers.map((q) => <circle key={'nw' + q.i} data-k="nscrew" data-i={q.i} cx={q.x} cy={q.y} r={q.d / 2} fill={sel && sel.kind === 'nscrew' && sel.i === q.i ? 'rgba(154,160,166,.35)' : 'transparent'} stroke={sel && sel.kind === 'nscrew' && sel.i === q.i ? 'var(--torch)' : 'none'} strokeWidth="1.8" {...NS} style={{ cursor: 'move' }} />)}
           {tabbed && <path data-k="tabs" d={tabbed} fill="none" stroke="var(--ghost)" strokeWidth="1.2" {...NS} style={{ pointerEvents: 'none' }} />}
           {dowels.map((r, i) => (

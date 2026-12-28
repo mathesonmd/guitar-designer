@@ -5,7 +5,8 @@ import { bbox, filletPoly, place, roundRect, signedArea, centroid } from '../cor
 import { difference, offset, largestOuter, toRegion, union } from '../core/clip.js';
 import { fretDistance, fretAt } from '../core/fret.js';
 import { BRIDGES, holeDepthGroup } from '../data/bridges.js';
-import { bindingChannel, purflingChannel } from './design.js';
+import { bindingChannel, purflingChannel, edgeRounds } from './design.js';
+import { buildNeckPlate, easedRound } from './neckplate.js';
 import { buildEdgeBevel, buildBevelParts } from './edgebevel.js';
 import { asBack, backSurface } from './backside.js';
 import { buildHeel } from './heel.js';
@@ -83,9 +84,9 @@ export function derive(design, { tol = 0.02 } = {}) {
   const holes = [];
   cuts.push({ id: 'pocket', kind: 'pocket', label: 'Neck pocket', side: 'top', poly: pocket, depth: nk.pocketDepth, open: true });
   const sa = nk.screwAcross / 2, s0 = heelY + nk.screwFromHeelEnd;
-  // (screws with washers of their own can be moved off the neck plate's pattern)
-  const wash = nk.washers && nk.washers.on ? nk.washers : null;
-  const screws = [[-sa, s0], [sa, s0], [-sa, s0 + nk.screwAlong], [sa, s0 + nk.screwAlong]].map(([x, y], i) => ({ x: x + (wash ? wash.spots[i].x : 0), y: y + (wash ? wash.spots[i].y : 0) }));
+  // (screws with washers of their own, or under a plate made around them, can be moved off the usual neck plate's pattern)
+  const wash = nk.washers && nk.washers.on ? nk.washers : null, movable = wash || (nk.plate && nk.plate.on) ? nk.washers : null;
+  const screws = [[-sa, s0], [sa, s0], [-sa, s0 + nk.screwAlong], [sa, s0 + nk.screwAlong]].map(([x, y], i) => ({ x: x + (movable ? movable.spots[i].x : 0), y: y + (movable ? movable.spots[i].y : 0) }));
   screws.forEach((p, i) => holes.push({ id: 'neckscrew' + i, kind: 'neckscrew', label: 'Neck screw', side: 'through', ...p, d: nk.screwBodyHole }));
 
   // bridge holes carry the builder's own depth for their group, or null while none has been entered
@@ -179,11 +180,14 @@ export function derive(design, { tol = 0.02 } = {}) {
     outline, bbox: ob, area, centroid: centroid(outline),
     scale, nutY, heelY, boardEndY, neckHalf, pocketHalf, pocketMouthWidth: 2 * neckHalf(heelY + nk.pocketLength),
     pocket, pocketTo, mouthY, fretboard, frets, board, strings, stringXAt, saddleSpread,
-    bridge, bridgeDef: bdef, pickups, cavities, cuts, holes, binding, bevelEdge, bevelParts, backEdge, backParts, backAt, washers, heel, purfling,
+    bridge, bridgeDef: bdef, pickups, cavities, cuts, holes, binding, bevelEdge, bevelParts, backEdge, backParts, backAt, washers, neckScrews: screws.map((p, i) => ({ i, ...p })), heel, purfling,
     join: { treble: joinFret(1), bass: joinFret(-1) },
     heelToScale: heelY,
   };
   out.channels = channels;
+  // the flat neck plate, and the roundover of the back edge that gets small beside it
+  out.neckPlate = buildNeckPlate(design, screws, tol);
+  const R = edgeRounds(design).back; out.backRound = { R, eased: out.neckPlate && !(heel && !heel.why) ? easedRound(design, out, R) : null };
   out.flat = design.plates && design.plates.length ? flatTop(design, out, tol) : null;
   out.plates = buildPlates(design, out, tol);
   out.parts = design.controls.map((c) => ({ id: c.id, part: c, foot: footprint(c, 0, tol), ...openings(c, tol) }));

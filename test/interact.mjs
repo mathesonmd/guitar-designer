@@ -5,7 +5,7 @@ import path from 'node:path';
 import { open, out, fetched } from './browser.mjs';
 import * as E from '../src/fretboard/engine.js';
 import { WRITERS } from './fretboard-cases.mjs';
-import { STARTERS, neckHalfAt } from '../src/model/design.js';
+import { STARTERS, neckHalfAt, defaultDesign } from '../src/model/design.js';
 import { throughSpots } from '../src/model/laying.js';
 import { flattenNodes, nodesToSvgPath } from '../src/core/path.js';
 import { distToPoly } from '../src/core/poly.js';
@@ -1895,6 +1895,10 @@ await step('pickguard screws are dragged, added and removed by hand, and can be 
   const S = () => page.locator('[data-k="pscrew"]'), count = await S().count(), spot = async (i) => S().nth(i).evaluate((e) => ({ x: +e.querySelector('circle').getAttribute('cx'), y: +e.querySelector('circle').getAttribute('cy') }));
   await page.locator('.card[data-card="plate"] .head .t').first().click(); await settle(200); const a = await spot(3), other = await spot(5); await dragWorld(a, { x: a.x * 0.85, y: a.y - 6 }, { alt: true }); await settle(300);
   const b = await spot(3), o2 = await spot(5); near(b.x, a.x * 0.85, 0.2, 'it went where it was dragged'); near(b.y, a.y - 6, 0.2, 'it went where it was dragged'); near(o2.x, other.x, 0.01, 'the others stayed');
+  // "it just needs to snap them to a fixed distance from the edge": dragged without Alt it settles on the dashed line
+  assert(await page.locator('[data-k="screws-off"]').count() === 1, 'the panel says one is at another distance'); assert(await page.locator('[data-k="screw-line"]').count() === 1, 'the line shows');
+  const gap = async (i) => { const q = await spot(i); return page.evaluate((at) => { const L = document.querySelector('[data-k="screw-line"]'), n = L.getTotalLength(); let least = Infinity; for (let s = 0; s < n; s += 0.05) { const q = L.getPointAtLength(s); least = Math.min(least, Math.hypot(q.x - at.x, q.y - at.y)); } return least; }, q); };
+  assert(await gap(3) > 3, 'off the line'); await dragWorld(b, { x: a.x - 2, y: a.y + 3 }); await settle(300); near(await gap(3), 0, 0.06, 'on the line'); assert(!(await page.locator('[data-k="screws-off"]').count()), 'and the note is gone');
   await page.screenshot({ path: path.join(out, 'screw-picked.png') }); await page.click('[data-k="screw-remove"]'); assert(await S().count() === count - 1, 'one removed');
   await page.click('[data-k="plate-screw"]'); const p = await toScreen(-60, 120); await page.mouse.click(p.x, p.y); assert(await S().count() === count, 'one added by a click'); await page.click('[data-k="lay-done"]');
   const at = (await state()).plates[0].screws.at; near(at.length, count, 0, 'stored'); await page.click('[data-k="screws-auto"]'); assert(!(await state()).plates[0].screws.at, 'spaced by themselves again');
@@ -1913,6 +1917,28 @@ await step('the photo is stretched over an angled headstock, and the headstock i
   await page.click('[data-k="lay-head"]'); await settle(200); const up = d.neck.scale + 6; for (const [x, y] of COPY.head) { const p = await toScreen(x, up + y); await page.mouse.click(p.x, p.y); }
   await page.screenshot({ path: path.join(out, 'lay-head.png') }); await page.click('[data-k="lay-finish"]'); await settle(500);
   const n = (await state()).neck.head.outline.nodes; assert(n.length === COPY.head.length + 2, `${n.length} points`); await page.screenshot({ path: path.join(out, 'lay-head-done.png') });
+});
+// "stop the round over before it gets to where the rear plate would land ... and then just do a small roundover"
+await step('a flat neck plate: the back roundover shrinks beside it, by numbers and by dragging its ends', async () => {
+  const mine = await state(), load = async (d) => { for (let i = 0; i < 2; i++) { await page.evaluate((q) => localStorage.setItem('bcs.gd.design', q), JSON.stringify(d)); if (!i) await settle(800); } await page.reload(); await page.waitForSelector('svg.draw'); await settle(600); if (!(await page.locator('.rail').count())) await page.click('[data-k="fit-status"]'); };
+  await load(defaultDesign()); const was = await state(); await openSec('body'); const rb = page.locator('#b-rb'); await rb.fill('12 mm'); await rb.press('Enter'); await settle(300);
+  await page.locator('[data-grp="cont-plate"] .gh input[type="checkbox"]').check(); await settle(500);
+  assert(await page.locator('[data-k="neckplate"]').count() === 1, 'the plate is drawn'); assert(await page.locator('[data-k="ease"]').count() === 2, 'with a mark at each end of the small part');
+  assert(!(await page.locator('[data-k="plate-not-flat"]').count()), 'it sits flat'); await page.screenshot({ path: path.join(out, 'plate-back.png') });
+  const at = () => page.locator('[data-k="ease"][data-part="to"] circle').evaluate((e) => ({ x: +e.getAttribute('cx'), y: +e.getAttribute('cy') })), a = await at(); await dragWorld(a, { x: a.x - 25, y: a.y - 6 }); await settle(300); const b = await at();
+  assert(Math.hypot(b.x - a.x, b.y - a.y) > 8, 'dragged along the edge'); assert((await state()).neck.plate.to, 'stored'); await page.click('[data-k="np-auto"]'); await settle(200); near((await at()).x, a.x, 0.05, 'and back to where the plate puts it');
+  await page.locator('#np-ease').uncheck(); await settle(300); assert(await page.locator('[data-k="plate-not-flat"]').count() === 1, 'with the full roundover it would not sit flat'); await page.locator('#np-ease').check();
+  const s = await page.locator('[data-k="nscrew"][data-i="3"]').evaluate((e) => ({ x: +e.getAttribute('cx'), y: +e.getAttribute('cy') })); await dragWorld(s, { x: s.x, y: s.y - 8 }); await settle(300); near((await state()).neck.washers.spots[3].y, -8, 0.5, 'a screw is dragged'); await page.click('[data-k="np-home"]');
+  await tab('3D'); await settle(2500); await page.click('.viewopts button:has-text("Neck joint")'); await settle(500); await page.screenshot({ path: path.join(out, 'plate-3d.png') }); await page.click('.viewopts button:has-text("Back")'); await settle(500); await page.screenshot({ path: path.join(out, 'plate-3d-back.png') });
+  await tab('Drawing'); await openSec('body'); await page.locator('[data-grp="cont-washers"] .gh input[type="checkbox"]').check(); await settle(300); assert(!(await state()).neck.plate.on, 'washers take the place of the plate'); await page.locator('[data-grp="cont-washers"] .gh input[type="checkbox"]').uncheck();
+  assert(was.body.roundBack < 12, 'from the usual roundover'); await load(mine);
+});
+await step('colors for the 3D picture', async () => {
+  await tab('3D'); await settle(2000); const seen = () => page.locator('canvas').first().evaluate((c) => c.dataset.from); await page.click('.viewopts button:has-text("Angle")'); await settle(500); const from = await seen(); await page.screenshot({ path: path.join(out, 'colors-start.png') }); await page.click('[data-k="colors"]'); await page.selectOption('[data-k="color-finish"]', 'metallic'); await page.locator('[data-k="color-body"]').first().click();
+  await page.locator('[data-k="color-guard"][data-c="#141414"]').click(); await page.locator('[data-k="color-knobs"][data-c="metal"]').click(); await page.locator('[data-k="color-pickups"][data-c="metal"]').click(); await settle(700); await page.screenshot({ path: path.join(out, 'colors.png') });
+  let d = await state(); assert(d.looks.finish === 'metallic' && d.looks.guard === '#141414' && d.looks.knobs === 'metal', 'stored'); assert(await seen() === from, 'the view stayed where it was');
+  await page.locator('[data-k="own-body"]').fill('#2244aa'); await settle(300); d = await state(); assert(d.looks.body === '#2244aa', 'any color'); await page.selectOption('[data-k="color-finish"]', 'solid'); await settle(400); await page.screenshot({ path: path.join(out, 'colors-solid.png') });
+  await page.selectOption('[data-k="color-finish"]', 'tint'); await settle(400); await page.screenshot({ path: path.join(out, 'colors-tint.png') }); await page.selectOption('[data-k="color-finish"]', 'natural'); await page.click('[data-k="colors"]'); await tab('Drawing');
 });
 // "It is very laggy so editing points is slow": 0.6 s a step with a photo and a pickguard, before
 await step('dragging a point stays quick with a photo and a pickguard on the drawing', async () => {

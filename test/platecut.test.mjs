@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { STARTERS, defaultDesign, normalizeDesign, seatOnPocket } from '../src/model/design.js';
 import { derive } from '../src/model/derive.js';
 import { makePlate, startingGuard, withGuard, turnPlate, movePlate, scalePlate, footprint } from '../src/model/controls.js';
-import { trimPlate, splitPlate, placeScrew, addScrew, dropScrew, screwsByThemselves, screwsOf } from '../src/model/platecut.js';
+import { trimPlate, splitPlate, placeScrew, addScrew, dropScrew, screwsByThemselves, screwsOf, screwLine, onScrewLine, setScrewInset, screwsOffLine } from '../src/model/platecut.js';
 import { throughSpots } from '../src/model/laying.js';
 import { buildCncVectors } from '../src/export/cnc.js';
 import { buildTemplates } from '../src/model/templates.js';
@@ -89,6 +89,23 @@ test('screws placed by hand stay put, and go along when the plate is moved, turn
   const again = at(screwsByThemselves(moved, 'pl')); again.forEach((q, i) => assert.ok(Math.hypot(q.x - before[i].x, q.y - before[i].y) < 1e-6));
   // a plate that is a plain, turned rectangle keeps them too
   const r = { ...ds, plates: [makePlate('pl', { x: 80, y: -40, angle: 0.4, w: 60, h: 120, screws: { n: 4, inset: 5, d: 3 }, body: false })] }, rp = placeScrew(r, derive(r), 'pl', 1, { x: 85, y: -30 }); assert.ok(Math.hypot(at(rp)[1].x - 85, at(rp)[1].y + 30) < 0.01);
+});
+test('a dragged screw settles at one distance from the edge, level with another where it can be, and the distance can be changed for all', () => {
+  for (const [name, ds] of bodies) {
+    const d0 = blob(ds), g = derive(d0), made = g.plates[0], line = screwLine(made, 5); let d = d0;
+    screwsOf(made).forEach((h, i) => {
+      // let go up to 5 mm either side of the line
+      const to = { x: h.x + 3.4 * Math.cos(i * 2), y: h.y + 3.4 * Math.sin(i * 2) }, at = onScrewLine(line, to, { reach: 5 }); assert.ok(at, name); d = placeScrew(d, g, 'pl', i, at);
+    });
+    for (const h of screwsOf(derive(d).plates[0])) assert.ok(Math.abs(distToPoly(h, made.outer).d - 5) < 0.03, `${name}: ${distToPoly(h, made.outer).d}`);
+    // level with another one: still on the line
+    const s = screwsOf(made), from = s[2], near = { x: s[0].x, y: from.y + 1 }, mark = distToPoly(near, line);
+    if (mark.d < 5) { const at = onScrewLine(line, near, { marks: [{ y: from.y, from }], reach: 5, along: 4 }); assert.ok(distToPoly(at, line).d < 1e-6); }
+    assert.equal(onScrewLine(line, { x: made.outer[0].x, y: made.outer[0].y }, { reach: 2 }), null); // too far off: left where it is
+    // a new distance takes the ones on the line along, and leaves the one put elsewhere; or takes every one
+    const odd = placeScrew(d, derive(d), 'pl', 0, { x: 60, y: 60 }), go = derive(odd), some = setScrewInset(odd, go, 'pl', 8), gs = derive(some); assert.equal(screwsOffLine(go.plates[0], 5), 1); assert.equal(screwsOffLine(gs.plates[0], 8), 1);
+    assert.ok(Math.hypot(screwsOf(gs.plates[0])[0].x - 60, screwsOf(gs.plates[0])[0].y - 60) < 0.01); const all = setScrewInset(some, gs, 'pl', 8, true); assert.equal(screwsOffLine(derive(all).plates[0], 8), 0);
+  }
 });
 test('each piece is saved in a file of its own, with its own outline, holes and screws', () => {
   const ds = defaultDesign(), newId = ids(), d = withGuard(ds, { ...blob(ds).plates[0], id: 'pl' }, newId), g = derive(d);

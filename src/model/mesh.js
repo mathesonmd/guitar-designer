@@ -1,16 +1,17 @@
 // Triangle mesh of the layered body solid (see solid.js), with shading normals that follow the true
 // roundover and bevel surfaces so the thin slices read as smooth curves.
 import { ShapeUtils, Vector2 } from 'three';
-import { difference } from '../core/clip.js';
-import { signedArea } from '../core/poly.js';
+import { difference, intersect } from '../core/clip.js';
+import { bbox, signedArea } from '../core/poly.js';
 import { EdgeIndex } from '../core/edgeindex.js';
+import { roundIn } from './neckplate.js';
 
 const ccw = (p) => (signedArea(p) < 0 ? p.slice().reverse() : p);
 const cw = (p) => (signedArea(p) > 0 ? p.slice().reverse() : p);
 
 export function buildBodyMesh(solid, outline) {
   const pos = [], nor = [];
-  const idx = new EdgeIndex(outline, 12);
+  const idx = new EdgeIndex(outline, 12), ccwIdx = signedArea(outline) > 0;
   const { layers, arm, dish, heel, T } = solid;
   const push = (x, y, z, nx, ny, nz) => { pos.push(x, y, z); nor.push(nx, ny, nz); };
 
@@ -48,6 +49,8 @@ export function buildBodyMesh(solid, outline) {
             A0 = A1 = backNormal(a, tag); B0 = B1 = backNormal(b, tag); done = true;
           } else if (tag.edges && (on = tag.edges.map((e) => [edgeNormal(a, e, 'low'), edgeNormal(b, e, 'low'), edgeNormal(a, e, 'high'), edgeNormal(b, e, 'high')]).find((v) => v.every(Boolean)))) {
             [A0, B0, A1, B1] = on; done = true;
+          } else if (tag.round && tag.round.eased) {
+            if (onEased(mid, tag.round)) { [A0, B0, A1, B1] = [easedNormal(a, z0, tag.round), easedNormal(b, z0, tag.round), easedNormal(a, z1, tag.round), easedNormal(b, z1, tag.round)]; done = true; }
           } else if (tag.round && Math.abs(idx.nearest(mid.x, mid.y).d - tag.round.inset) < 0.06) {
             const r = tag.round;
             const c0 = Math.cos(r.th0), s0 = Math.sin(r.th0) * r.dir, c1 = Math.cos(r.th1), s1 = Math.sin(r.th1) * r.dir;
@@ -74,12 +77,7 @@ export function buildBodyMesh(solid, outline) {
     for (const e of region) {
       const outer = ccw(e.outer), holes = e.holes.map(cw);
       if (outer.length < 3 || Math.abs(signedArea(outer)) < 1e-4) continue;
-      let tris;
-      // three's triangulator wants its own Vector2 points
-      const v2 = (pts) => pts.map((q) => new Vector2(q.x, q.y));
-      try { tris = ShapeUtils.triangulateShape(v2(outer), holes.map(v2)); } catch (err) { continue; }
-      const all = outer.concat(...holes);
-      for (const t of tris) {
+      for (const { all, tris } of triangles(outer, holes)) for (const t of tris) {
         let [a, b, c] = [all[t[0]], all[t[1]], all[t[2]]];
         const area = (b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y);
         if (Math.abs(area) < 1e-9) continue;
@@ -127,12 +125,22 @@ export function buildBodyMesh(solid, outline) {
     return Math.abs(Math.max(d, o ? o.depth : 0) - z) < NEAR && (o ? o.d : idx.nearest(p.x, p.y).d) > 0.015;
   }
   function inHeel(p, dir, ntag) { return dir < 0 && !!ntag.heel && heel.depth(p.x, p.y) > ntag.heel.z - NEAR; }
+  // Where the back's roundover changes its radius along the edge (neckplate.js), it is read at the nearest place on that edge.
+  function easedAt(p, r) { const q = idx.nearest(p.x, p.y), rad = r.eased.radiusOn(outline, q); return { q, rad }; }
+  function onEased(p, r) { const { q, rad } = easedAt(p, r); return Math.abs(q.d - roundIn(rad, r.zm)) < 0.12 && r.zm < rad; }
+  function easedNormal(p, z, r) {
+    const { q, rad } = easedAt(p, r), s = Math.max(0, Math.min(1, (rad - z) / rad)), c = Math.sqrt(1 - s * s), l = q.d > 1e-4 ? q.d : 0; if (!l) { const e = idx.p[q.i], f = idx.p[(q.i + 1) % idx.p.length], m = Math.hypot(f.x - e.x, f.y - e.y) || 1, k = ccwIdx ? 1 : -1; return [(k * (f.y - e.y) * c) / m, (-k * (f.x - e.x) * c) / m, -s]; }
+    return [((q.x - p.x) / l) * c, ((q.y - p.y) / l) * c, -s];
+  }
   function capNormal(p, dir, ntag) {
     if (dir > 0 && ntag.edges && !(ntag.arm && arm.depth(p.x, p.y) > ntag.arm.dz - ON)) for (const e of ntag.edges) if (e.dir > 0) { const n = edgeNormal(p, e, 'low', 0.3); if (n) return n; }
     if (dir < 0 && ntag.edges && !(ntag.dish && dish.depth(p.x, p.y) > ntag.dish.z - ON)) for (const e of ntag.edges) if (e.dir < 0) { const n = edgeNormal(p, e, 'high', 0.3); if (n) return n; }
     if (dir > 0 && ntag.arm && arm.depth(p.x, p.y) > ntag.arm.dz - ON) return arm.normal(p.x, p.y);
     if (dir < 0 && ntag.dish && dish.depth(p.x, p.y) > ntag.dish.z - ON) return dish.normal(p.x, p.y);
     if (inHeel(p, dir, ntag)) return backNormal(p, ntag);
+    if (dir < 0 && ntag.round && ntag.round.eased) {
+      const { q, rad } = easedAt(p, ntag.round), z = ntag.round.z1; return q.d < roundIn(rad, ntag.round.zm) + 0.12 && z < rad + 1e-6 ? easedNormal(p, z, ntag.round) : [0, 0, dir];
+    }
     if (ntag.round && ntag.round.dir === dir) {
       const q = idx.nearest(p.x, p.y);
       if (q.d < ntag.round.inset + 0.08 && q.d > 1e-6) {
@@ -146,6 +154,18 @@ export function buildBodyMesh(solid, outline) {
   }
 
   return { positions: new Float32Array(pos), normals: new Float32Array(nor), T };
+}
+
+// A flat face as triangles, [{ all: points, tris: [[i, j, k]] }], checked by their area. Round a thin strip that runs all the way
+// round the body the triangulator sometimes lays a triangle right across a curve, which showed as a flat slab bridging the
+// cutaway beside a horn (the owner's picture, 27 December 2026). A face it gets wrong is cut in two and each half tried again.
+export function triangles(outer, holes, depth = 0) {
+  const v2 = (pts) => pts.map((q) => new Vector2(q.x, q.y)), all = outer.concat(...holes), due = Math.abs(signedArea(outer)) - holes.reduce((v, h) => v + Math.abs(signedArea(h)), 0); // (three's triangulator wants its own Vector2 points)
+  let tris = [], got = NaN; try { tris = ShapeUtils.triangulateShape(v2(outer), holes.map(v2)); got = tris.reduce((v, [i, j, k]) => v + Math.abs((all[j].x - all[i].x) * (all[k].y - all[i].y) - (all[k].x - all[i].x) * (all[j].y - all[i].y)) / 2, 0); } catch (err) { /* tried again in halves */ }
+  if (Math.abs(got - due) <= 2e-3 + 1e-6 * due || depth > 16) return [{ all, tris }];
+  const b = bbox(outer), wide = b.w > b.h, m = wide ? (b.x0 + b.x1) / 2 : (b.y0 + b.y1) / 2, box = (x0, y0, x1, y1) => [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
+  const halves = wide ? [box(b.x0 - 1, b.y0 - 1, m, b.y1 + 1), box(m, b.y0 - 1, b.x1 + 1, b.y1 + 1)] : [box(b.x0 - 1, b.y0 - 1, b.x1 + 1, m), box(b.x0 - 1, m, b.x1 + 1, b.y1 + 1)];
+  return halves.flatMap((h) => intersect([{ outer, holes }], h).flatMap((e) => triangles(ccw(e.outer), e.holes.map(cw), depth + 1)));
 }
 
 // A triangle cut in half across its longest side until no side is longer than `size` says it may be.

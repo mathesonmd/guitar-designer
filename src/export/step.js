@@ -13,6 +13,7 @@ import { EdgeIndex } from '../core/edgeindex.js';
 import { bevelPlane, bellyDish, bevelsOf, backBevelsOf, buildLayers } from '../model/solid.js';
 import { edgeRounds } from '../model/design.js';
 import { HOLE_DEPTH_GROUPS } from '../data/bridges.js';
+import { easedSlab } from './easedslab.js';
 
 const PAST = 5; // how far a cutting shape runs past the face it enters, so no two faces coincide
 const EPS = 1e-6;
@@ -38,6 +39,7 @@ function drawVerts(rc, verts) {
 }
 
 // The body outline with its own Bezier segments (a segment with no handles is a straight line).
+const tooLarge = (side) => new Error(`The ${side} edge roundover is too large to roll around the tightest outside curve of this outline. Leave the edge roundovers out of the model, or make that roundover smaller.`);
 function drawOutline(rc, outline) { return drawNodes(rc, expandOutline(outline)); }
 
 // A closed drawing from a chain of Bezier nodes. `flip` says whether to run it backward; left out, the
@@ -292,7 +294,10 @@ function buildOnce(rc, oc, design, g, { roundovers = true, pockets = true, smoot
   const rounds = edgeRounds(design);
   const rT = roundovers ? rounds.top : 0, rB = roundovers ? rounds.back : 0;
 
-  let body = prism(drawOutline(rc, design.outline), 0, T);
+  // (a roundover that gets small beside a neck plate is built into the slab: easedslab.js)
+  const eased = rB > 0.05 && g.backRound && g.backRound.eased && Math.abs(g.backRound.eased.R - rB) < 1e-6 ? g.backRound.eased : null;
+  let held = 1; const slabOf = (chain) => { const made = easedSlab(rc, oc, chain, T, rT > 0.05 ? rT : 0); held = Math.min(made.least, made.leastTop); return made.solid; };
+  let body; try { body = eased ? slabOf(eased.chain()) : prism(drawOutline(rc, design.outline), 0, T); } catch (err) { throw tooLarge('back'); }
   // The outline's straight edges that end in a sharp corner at both ends (the body's edge across the neck
   // pocket is the usual one) are left square, and the rest is rolled. The engine cannot be trusted to roll
   // a roundover along such an edge: on some outlines it returned a flawed face there, on others a face it
@@ -323,11 +328,15 @@ function buildOnce(rc, oc, design, g, { roundovers = true, pockets = true, smoot
       if (!(rc.measureVolume(next) > 0)) throw new Error('empty');
       body = next;
     } catch (err) {
-      throw new Error(`The ${z > 0 ? 'top' : 'back'} edge roundover is too large to roll around the tightest outside curve of this outline. Leave the edge roundovers out of the model, or make that roundover smaller.`);
+      throw tooLarge(z > 0 ? 'top' : 'back');
     }
   };
-  roll(rT, T);
-  roll(rB, 0);
+  if (!eased) try { roll(rT, T); roll(rB, 0); } catch (err) {
+    // more than the engine can roll: both edges are built into the slab instead, a little smaller round the tightest curves
+    if (!(rB > 0.05)) throw err;
+    const own = expandOutline(design.outline), nodes = signedArea(own) > 0 ? own : own.slice().reverse().map((n) => ({ ...n, ix: n.ox, iy: n.oy, ox: n.ix, oy: n.iy }));
+    try { body = slabOf({ nodes, radii: nodes.map(() => rB) }); squareEdges = false; } catch (e) { throw err; }
+  }
 
   // The bevels along the top edge first, one at a time, while the body is still a plain slab: the one all the way round,
   // then each section that is a cut of its own. (Cut together they overlap, and outside the body their surfaces lie on
@@ -412,7 +421,7 @@ function buildOnce(rc, oc, design, g, { roundovers = true, pockets = true, smoot
   const valid = checker.IsValid();
   checker.delete();
   if (!valid) throw new Error('The 3D model came out with a flaw the engine could not repair, so it was not saved. Try leaving the edge roundovers out of the model.');
-  return { shape: body, volume: volume(body), valid, leftOut: pockets ? holesLeftOut(g) : [], roundTop: rT, roundBack: rB, ...(squareEdges ? { squareEdges: true } : {}), ...(strips ? { bevelStrips: true } : {}) };
+  return { shape: body, volume: volume(body), valid, leftOut: pockets ? holesLeftOut(g) : [], roundTop: rT, roundBack: rB, held, ...(squareEdges ? { squareEdges: true } : {}), ...(strips ? { bevelStrips: true } : {}) };
 }
 
 // The STEP file as text. Units are millimeters; z = 0 is the back face.

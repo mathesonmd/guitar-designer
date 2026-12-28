@@ -8,7 +8,7 @@ for cutting pockets and holes on a CNC router, and a 3D model of the body (STEP 
 
     npm install
     npm run build          # writes dist/index.html and dist/artifact.html
-    npm test               # 305 geometry and export tests (Node, no browser)
+    npm test               # 353 geometry and export tests (Node, no browser)
     npm run test:browser   # builds, then clicks through the page in headless Chromium
     python3 tools/check_exports.py   # re-reads the files the click-through saved, with its own parsers
 
@@ -220,6 +220,18 @@ Body contours, the same in both solids:
   it is `g.backEdge` and `g.backParts`. `g.backAt(x, y)` is how much wood is gone from the back at a place (bevels, heel, belly cut).
   On the drawing it shows on the back only. Guide layers in the back
   vector file: `BACK_EDGE_BEVEL_INNER_LINE_UP_TO_<depth>`, `BACK_BEVEL_SECTION_<n>_AREA_UP_TO_<depth>_DEEP_AT_THE_BODY_EDGE`.
+- **Flat neck plate** (`src/model/neckplate.js`, `neck.plate`; asked for 28 December 2026: "stop the round over before it gets to where the
+  rear plate would land ... and then just do a small roundover"). The plate is drawn round the four neck screws, so moving a screw
+  slants its end. Beside it the back roundover (`easedRound`) goes down to a small radius, held to the room between plate and edge, and
+  tapers back to full size; the ends sit where the plate puts them or where they are dragged (`from`, `to`). In the slices, what the full
+  roundover takes off beyond the small one is a strip along the edge (`easedAway`); it starts a little outside the body, or hairs of wood
+  stay standing. In CAD the engine's own changing fillet follows a law of its own (4 mm off) and fails on some bodies, so
+  `src/export/easedslab.js` builds the slab from faces, both roundovers included, and holds the radius smaller where a bend is too tight.
+  The same slab now stands in when the engine cannot roll a plain back roundover; the save dialog says so. A neck heel contour and a plate
+  exclude each other. The plate itself is in no file: the body is.
+- **The picture's faces** (`triangles` in `mesh.js`): three's triangulator filled part of a cutaway on about one body in twelve. Every face's
+  area is checked, and a wrong one is cut in half until it is right.
+- **Colors** (`src/data/colors.js`, `src/ui/Colors.jsx`, `design.looks`): for the picture only, picked by eye.
 - **Neck heel contour** (`src/model/heel.js`, `body.heel`; rebuilt 26 December 2026 around the owner's sketch, after the first version
   "goes from bad to really bad pretty quick"). Three lines:
   1. **green** is the body's own outline between two places on it. It is not stored: `ends` holds only how far along the edge each place
@@ -572,6 +584,8 @@ and bends and then edit them". Body stage, "Place your own points"; also for a p
 - A spot of the body near the fretboard's edge at the neck pocket becomes a corner on that edge (`pocketSpot`; Alt passes it by).
   Finishing drops what was shaped along the old outline: the bevel's drawn line, bevel sections and the heel.
 - A headstock's first and last points stay on the corners of the neck; it may be laid from either side.
+- **Pickguard screws placed by hand** settle on a line at one distance from the plate's edge (`onScrewLine` in `platecut.js`), drawn dashed
+  while one is moved. Alt passes by it. Changing the distance moves the screws that are on the line; a button brings in the rest.
 - **An angled headstock** is drawn flat at its true length, but a photo shows it shorter by the cosine of its angle. So a scaled photo is
   drawn 1/cos(angle) longer from where the angle begins (`photoAt` in `Canvas2D.jsx`; `lean` on the photo switches it). It follows the
   angle set in the Headstock stage, so that has to be right first. A flat headstock needs none. Not corrected: the headstock lies a
@@ -699,6 +713,7 @@ to open the measurements, which hold the rest: heel width, nut to heel, pocket d
 The Neck Angle Calculator's own page and its printed templates, other numbers of strings on a guitar (they are under
 "Fretboard only"), side dots on the guitar's drawing, the fretboard's radius in the 3D picture, cutting an angled
 pocket (the angle is worked out and reported only), a carved top's rise in the bridge height check,
+a neck plate in any file, screw heads in pickguards and plates in the 3D picture, wood grain, bursts and aged finishes, exact models of real hardware,
 neck screws or washers tilted to follow the heel's slope, a contoured heel on the neck itself, a heel carved into a neck-through or set neck, a purfling channel on the back, rounding a drawn corner to a radius,
 bass strings, necks and bridges (bass pickups are in), a bridge for anything but six strings, EverTune's T and G models,
 Bigsby vibratos and the bridges of the Mustang and Toronado (no hole drawing found that could be read), a tremolo's claw

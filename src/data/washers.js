@@ -16,3 +16,9 @@ export const WASHERS_START = { on: false, type: 'stewmac', d: WASHERS.stewmac.d,
 export const HEEL_START = { drop: 16, cut: [0.5, 0.05, 0.85, 0.5], below: 22, reach: 55, up: 0.45, beside: 45, taper: 38, lobe: 18 };
 // Which screw is which, in the order derive.js makes them.
 export const WASHER_PLACES = ['on the bass side toward the bridge', 'on the treble side toward the bridge', 'on the bass side toward the nut', 'on the treble side toward the nut'];
+
+// The flat plate under the neck screws' heads, for a back with no contour at the heel. `margin`: how far it reaches past the
+// screws' centers. A 2 x 2.5 in plate on a 1.5 x 2 in pattern reaches 1/4 in all round. `round`: what the back edge's roundover
+// comes down to beside it, `taper`: how far it takes to get there, `clear`: how far from the plate the full roundover stays.
+export const NECK_PLATE_START = { on: false, margin: IN / 4, corner: IN / 8, thickness: 0.065 * IN, ease: true, round: IN / 16, taper: 30, from: null, to: null };
+export const NECK_PLATE_CLEAR = 1;

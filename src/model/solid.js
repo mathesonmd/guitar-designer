@@ -2,11 +2,13 @@
 // whatever is cut away at that height), so pockets, edge roundovers and bevels all come out of the
 // same polygon math that makes the templates. Used for the 3D view and for volume, weight and balance.
 // z = 0 is the back face, z = thickness is the top face.
+import { signedArea } from '../core/poly.js';
 import { offset, difference, intersect, toRegion, regionCentroid } from '../core/clip.js';
 import { WOODS } from '../data/parts.js';
 import { edgeRounds } from './design.js';
+import { easedAway, roundIn } from './neckplate.js';
 
-const ROUND_STEPS = 8;
+const ROUND_STEPS = 8, roundSteps = (r) => Math.max(ROUND_STEPS, Math.min(24, Math.ceil(r * 1.6))); // (a large roundover showed its slices as rings)
 const BEVEL_STEP = 1.0;
 const DISH_STEP = 0.75;
 const SHALLOW_STEPS = 12;
@@ -244,6 +246,7 @@ export const backBevelsOf = (g) => [g.backEdge, ...(g.backParts || [])].filter((
 export function buildLayers(design, g) {
   const T = design.body.thickness;
   const { top: rT, back: rB } = edgeRounds(design);
+  const eased = rB > 0.05 && g.backRound && g.backRound.eased && Math.abs(g.backRound.eased.R - rB) < 1e-6 ? g.backRound.eased : null; // (it gets small beside a neck plate)
   const bind = g.binding || null;
   const edges = [...bevelsOf(g).map((e) => ({ e, back: false })), ...backBevelsOf(g).filter((e) => !e.field).map((e) => ({ e, back: true }))], heel = (g.backParts || []).find((e) => e.field && e.deepest > 0) || null;
   const base = toRegion([g.outline]);
@@ -278,8 +281,9 @@ export function buildLayers(design, g) {
   const purfRing = purf ? difference(toRegion(purf.outer), toRegion(purf.inner)) : null;
   if (purf) add(T - purf.depth);
   const topBand = [], backBand = [];
-  if (rT > 0.05) for (let i = 0; i <= ROUND_STEPS; i++) { const th = (i / ROUND_STEPS) * (Math.PI / 2); const z = T - rT + rT * Math.sin(th); topBand.push({ z, th }); add(z); }
-  if (rB > 0.05) for (let i = 0; i <= ROUND_STEPS; i++) { const th = (i / ROUND_STEPS) * (Math.PI / 2); const z = rB - rB * Math.sin(th); backBand.push({ z, th }); add(z); }
+  if (rT > 0.05) for (let i = 0; i <= roundSteps(rT); i++) { const th = (i / roundSteps(rT)) * (Math.PI / 2); const z = T - rT + rT * Math.sin(th); topBand.push({ z, th }); add(z); }
+  if (rB > 0.05) for (let i = 0; i <= roundSteps(rB); i++) { const th = (i / roundSteps(rB)) * (Math.PI / 2); const z = rB - rB * Math.sin(th); backBand.push({ z, th }); add(z); }
+  if (eased) for (const r of [eased.small, (eased.small + rB) / 2]) for (let i = 1; i <= ROUND_STEPS; i++) add(r - r * Math.sin((i / ROUND_STEPS) * (Math.PI / 2)));
   if (arm) for (let z = T - arm.drop; z < T; z += BEVEL_STEP) add(z);
   if (heel) for (let i = 1; i <= HEEL_STEPS; i++) add((heel.deepest * i) / HEEL_STEPS);
   if (dish) for (let z = dish.drop; z > 0; z -= DISH_STEP) add(z);
@@ -307,10 +311,12 @@ export function buildLayers(design, g) {
       const th0 = Math.asin(Math.min(1, Math.max(0, (rB - z0) / rB))), th1 = Math.asin(Math.min(1, Math.max(0, (rB - z1) / rB)));
       inset = rB * (1 - Math.cos((th0 + th1) / 2));
       tag.round = { th0, th1, dir: -1, inset, r: rB };
+      if (eased) { inset = roundIn(eased.small, zm); Object.assign(tag.round, { inset, eased, z0, z1, zm }); }
     }
     // the binding channel is a square ledge: above its floor the body is narrower by the channel's width
     if (bind && zm > T - bind.depth) inset = Math.max(inset, bind.width);
     let region = insetRegion(inset);
+    if (tag.round && tag.round.eased) { const more = easedAway(eased, zm); if (more.length) region = difference(region, more).filter((e) => Math.abs(signedArea(e.outer)) > 5); /* (never a hair of wood left along the edge) */ }
     // bevel around the top edge: at this height the body is the shape partway from the outline to the inner line
     // (where the bevel is shallower than this height the shape lies outside the body, and the body is left whole)
     // (a section cut by itself is one more such surface: whichever is deeper at a place is what is left)

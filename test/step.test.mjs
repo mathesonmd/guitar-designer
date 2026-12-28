@@ -52,9 +52,11 @@ test('square edges: leaving the roundovers out matches a design that has none', 
 
 test('a roundover too large for the outline is refused in plain words, and square edges still work', () => {
   const d = defaultDesign(); d.outline = JSON.parse(JSON.stringify(STARTERS.tstyle.outline));
-  d.body.roundTop = 6.35;
+  d.body.roundTop = 6.35; d.body.roundBackOn = false;
   assert.throws(() => build(d), /top edge roundover is too large to roll around the tightest outside curve/);
   assert.equal(build(d, { roundovers: false }).cad.valid, true);
+  // with the back rounded as well, both are built into the slab, a little smaller at that curve, and the result says so
+  d.body.roundBackOn = true; const { cad, slices } = build(d); assert.ok(cad.valid && cad.held < 0.99); assert.ok(pct(cad.volume, slices.volume) < 0.1);
 });
 
 test('holes with no stated depth are left out and named; through holes are in', () => {

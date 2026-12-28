@@ -9,7 +9,7 @@ const WORDS = { body: 'New body', plate: 'New pickguard', head: 'New headstock',
 const closes = (lay) => ['body', 'plate'].includes(lay.what);
 
 export function layHint(lay) {
-  if (lay.what === 'screw') return 'Click the plate where you want a screw · drag to pan · scroll to zoom';
+  if (lay.what === 'screw') return 'Click near the dashed line where you want a screw · drag to pan · scroll to zoom';
   if (lay.what === 'cut') return 'Click from past one edge of the plate to past another · click a point to switch it between corner and curve · Enter cuts';
   const ends = lay.what === 'head' ? 'Enter finishes at the other side of the nut' : 'click the first point to close it';
   return `Click each junction and bend in order · click a point to switch it between curve and corner · ${ends}`;

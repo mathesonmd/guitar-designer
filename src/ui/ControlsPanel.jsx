@@ -8,7 +8,7 @@ import { low } from '../model/checks.js';
 import { PART_TYPES, PART_FAMILIES, FOLLOW_BASIS, PLATE_BASIS, CHANNEL_KINDS } from '../data/controls.js';
 import { newId, makeCavity } from '../model/design.js';
 import { makePart, partSizes, partFits, partType, makePlate, plateAround, startingGuard, withGuard, tStylePlate, turnPlate, movePlate, scalePlate, partsForHoles, defaultFollow, makeChannel, pointsFor, removePlate } from '../model/controls.js';
-import { trimPlate, screwsByThemselves } from '../model/platecut.js';
+import { trimPlate, screwsByThemselves, setScrewInset, screwsOffLine } from '../model/platecut.js';
 import { bbox } from '../core/poly.js';
 
 const DEG = 180 / Math.PI;
@@ -137,7 +137,8 @@ export default function ControlsPanel({ design, g, sel, setSel, change, onImport
           <Row label="Turn it by"><span className="seg" role="group" aria-label="Turn the plate">{[-5, -1, 1, 5].map((a) => <button key={a} type="button" onClick={() => change((d) => turnPlate(d, p.id, a / DEG))}>{a > 0 ? '+' : '−'}{Math.abs(a)}°</button>)}</span></Row>
           {p.screws.at ? <p className="note" data-k="screws-by-hand">{p.screws.at.length} {p.screws.at.length === 1 ? 'screw' : 'screws'}, placed by hand. <button type="button" className="btn small" data-k="screws-auto" onClick={() => change((d) => screwsByThemselves(d, p.id))}>Space them evenly</button></p>
             : <Row label="Screws around the edge" htmlFor="pl-n" basis={badge(PLATE_BASIS.screws, PLATE_HOW.screws)}><Num id="pl-n" value={p.screws.n} min={0} max={24} onChange={(v) => set({ screws: { ...p.screws, n: Math.round(v) } })} /></Row>}
-          {!p.screws.at && p.screws.n > 0 && <Row label="Screws in from the edge" htmlFor="pl-i"><Len id="pl-i" units={u} value={p.screws.inset} min={0.5} max={40} onChange={(v) => set({ screws: { ...p.screws, inset: v } })} /></Row>}
+          {(p.screws.at ? p.screws.at.length > 0 : p.screws.n > 0) && <Row label="Screws in from the edge" htmlFor="pl-i"><Len id="pl-i" units={u} value={p.screws.inset} min={0.5} max={40} onChange={(v) => change((d) => setScrewInset(d, g, p.id, v))} /></Row>}
+          {p.screws.at && (() => { const off = screwsOffLine(g.plates.find((q) => q.id === p.id), p.screws.inset); return off > 0 && <p className="note" data-k="screws-off">{off === 1 ? '1 screw is' : `${off} screws are`} at another distance from the edge. <button type="button" className="btn small" data-k="screws-line" onClick={() => change((d) => setScrewInset(d, g, p.id, p.screws.inset, true))}>Move {off === 1 ? 'it' : 'them'} to this distance</button></p>; })()}
           {(p.screws.at || p.screws.n > 0) && <Row label="Screw holes" htmlFor="pl-d"><Len id="pl-d" units={u} value={p.screws.d} min={0.5} max={10} onChange={(v) => set({ screws: { ...p.screws, d: v } })} /></Row>}
           <Row label=""><Check id="pl-pu" checked={p.pickups} onChange={(v) => set({ pickups: v })}>Cut openings for the pickups</Check></Row>
           <Row label=""><Check id="pl-br" checked={p.bridge} onChange={(v) => set({ bridge: v })}>Cut it away around the bridge</Check></Row>
