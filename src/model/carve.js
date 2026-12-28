@@ -37,11 +37,11 @@ export const edgeDrop = (design) => (carved(design) ? design.body.carve.drop : 0
 
 // The flat to start with: a long round-ended shape over the bridge and pickups.
 export function startFlat(design, outline) {
-  const b = bbox(outline), mouth = Math.max(0, ...outline.map((p, i) => { const q = outline[(i + 1) % outline.length]; return p.x * q.x <= 0 && p.x !== q.x ? p.y + ((q.y - p.y) * p.x) / (p.x - q.x) : -1e9; })), land = design.body.carve.rim, y0 = Math.max(-62, b.y0 + land + 40), r = (v) => Math.round(v * 100) / 100;
-  const made = (top, half) => { const m = (y0 + top) / 2, l = (top - y0) / 2; return { symmetric: false, nodes: [node(0, r(top), r(-half * 0.62), 0, r(half * 0.62), 0), node(half, r(m), 0, r(l * 0.72), 0, r(-l * 0.72)), node(0, r(y0), r(half * 0.62), 0, r(-half * 0.62), 0), node(-half, r(m), 0, r(-l * 0.72), 0, r(l * 0.72))] }; };
+  const b = bbox(outline), mouth = Math.max(0, ...outline.map((p, i) => { const q = outline[(i + 1) % outline.length]; return p.x * q.x <= 0 && p.x !== q.x ? p.y + ((q.y - p.y) * p.x) / (p.x - q.x) : -1e9; })), land = design.body.carve.rim, y0 = Math.max(-72, b.y0 + land + 40), r = (v) => Math.round(v * 100) / 100;
+  const made = (top, half) => { const m = (y0 + top) / 2, l = (top - y0) / 2; return { symmetric: false, nodes: [node(0, r(top), r(-half * 0.8), 0, r(half * 0.8), 0), node(half, r(m), 0, r(l * 0.72), 0, r(-l * 0.72)), node(0, r(y0), r(half * 0.8), 0, r(-half * 0.8), 0), node(-half, r(m), 0, r(-l * 0.72), 0, r(l * 0.72))] }; };
   // (made shorter, then narrower, until it leaves room for the slope all round)
-  let top = Math.min(mouth, b.y1) - land - 30, half = Math.min(46, r(b.w * 0.17)), best = null;
-  for (let k = 0; k < 24; k++) { best = made(top, half); const line = outlinePolygon(best, 0.2); if (line.every((p) => pointInPoly(p, outline) && distToPoly(p, outline).d > land + 22)) break; if (k % 3 === 2) half = Math.max(24, half - 3); else top = Math.max(y0 + 60, top - 6); }
+  let top = Math.min(mouth, b.y1) - land - 30, half = Math.min(50, r(b.w * 0.17)), best = null;
+  for (let k = 0; k < 40; k++) { best = made(top, half); const line = outlinePolygon(best, 0.2); if (line.every((p) => pointInPoly(p, outline) && distToPoly(p, outline).d > land + 22)) break; if (k % 8 === 7) half = Math.max(24, half - 3); else top = Math.max(y0 + 60, top - 6); }
   return best;
 }
 

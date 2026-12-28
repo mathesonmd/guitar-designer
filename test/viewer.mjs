@@ -83,7 +83,7 @@ const said = async (re) => { for (let i = 0; i < 40; i++) { const t = await page
 await page.click('[data-file="svg"]'); check(await said(/Saved blackchapel-fretboard\.svg/), 'the fretboard’s SVG saves as it is');
 await page.click('[data-file="dxf"]'); check(await said(/Saved blackchapel-fretboard\.dxf\.zip/), 'its DXF saves inside a zip');
 check(await page.locator('[data-file="smooth-step"]').count() === 0 && /cannot be made inside claude\.ai/.test(await page.locator('.dialog').innerText()), 'the smooth 3D model is said not to work inside claude.ai, with no button that would fail');
-await page.keyboard.press('Escape'); await page.click('.mode button:text-is("Guitar")'); await page.waitForSelector('.stages');
+await page.keyboard.press('Escape'); await page.click('.mode button:text-is("Guitar or bass")'); await page.waitForSelector('.stages');
 await page.evaluate(() => { window.__mode = 'decline'; });
 await page.click('.top .seg[aria-label="View"] button:has-text("Templates")');
 await page.click('.tbar button:text-is("SVG")');

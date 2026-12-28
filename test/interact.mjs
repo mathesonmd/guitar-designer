@@ -1431,7 +1431,7 @@ await step('a fretboard by itself: every file is the standalone Fretboard Design
   assert(JSON.stringify(await state()) === JSON.stringify(before), 'and Undo takes it off again');
   await page.click('.mode button:text-is("Fretboard only")'); await page.waitForSelector('[data-k="boardview"]');
   assert((await p()).numFrets === 23, 'the fretboard is still there too');
-  await page.click('.mode button:text-is("Guitar")'); await page.waitForSelector('.stages');
+  await page.click('.mode button:text-is("Guitar or bass")'); await page.waitForSelector('.stages');
   await page.click('[data-k="fit-status"]').catch(() => {});
   if (!(await page.locator('.rail').count())) await page.click('[data-k="fit-status"]');
   await tab('Drawing');
@@ -1518,7 +1518,7 @@ await step('binding shows as a strip of its own; an acoustic’s numbers stay aw
   assert((await p()).inlayArt.shapes.length === 2 && await page.locator('.inlayrow').count() > 6, 'and laid out along the board');
   await page.screenshot({ path: path.join(out, 'birds.png') });
   await page.selectOption('[data-grp="fb-inlays"] select', 'dots'); await settle(400);
-  await page.click('.mode button:text-is("Guitar")'); await page.waitForSelector('.stages'); await tab('Drawing');
+  await page.click('.mode button:text-is("Guitar or bass")'); await page.waitForSelector('.stages'); await tab('Drawing');
   assert(JSON.stringify(await state()) === JSON.stringify(before), 'the guitar is as it was');
 });
 
@@ -2019,8 +2019,8 @@ await step('a new design asks for a guitar or a bass, and a bass is offered bass
 });
 await step('a carved top: turned on, a line dragged on the drawing keeps its place, and the step templates follow', async () => {
   const before = await state(); await openSec('body'); await page.locator('[data-grp="cont-carve"] .gh input').click(); await settle(900);
-  let d = await state(); assert(d.body.carve.on && !d.body.edgeBevel.on, 'on'); assert(await page.locator('[data-k="topopick"]').count() >= 4, 'topographic lines on the drawing');
-  const h = await page.locator('[data-k="topopick"]').nth(2).evaluate((p) => { const l = p.getTotalLength(), q = p.getPointAtLength(l * 0.45), m = p.getScreenCTM(); return [q.x * m.a + q.y * m.c + m.e, q.x * m.b + q.y * m.d + m.f]; });
+  let d = await state(); assert(d.body.carve.on && !d.body.edgeBevel.on, 'on'); assert(await page.locator('[data-k="topo"]').count() >= 4, 'topographic lines on the drawing');
+  const h = await page.locator('[data-k="topo"]').nth(2).evaluate((p) => { const l = p.getTotalLength(), q = p.getPointAtLength(l * 0.45), m = p.getScreenCTM(); return [q.x * m.a + q.y * m.c + m.e, q.x * m.b + q.y * m.d + m.f]; });
   await page.mouse.move(...h); await page.mouse.down(); await page.mouse.move(h[0] + 14, h[1] - 4, { steps: 5 }); await page.mouse.up(); await settle(900);
   d = await state(); assert(d.body.carve.pulls.length === 1, `${d.body.carve.pulls.length} pulled places`); await page.screenshot({ path: path.join(out, 'carve.png') });
   await page.click('[data-k="carve-3d"]'); await settle(3000); await page.screenshot({ path: path.join(out, 'carve3d.png') }); await page.click('[data-k="carve-3d"]'); await settle(300);

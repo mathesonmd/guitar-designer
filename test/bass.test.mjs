@@ -95,3 +95,18 @@ test('one bridge to a string is drawn as that many bridges, in the 3D picture to
   assert.equal(d.bridge.type, 'bassSolo'); const made = bridgeSolids(g, d.bridge.type, d.body.thickness, d.body.thickness + 14);
   assert.equal(made.filter((m) => m.k === 'slab' && m.z0 === d.body.thickness + 0.02).length, 7, 'seven plates'); assert.ok(made.every((m) => !m.poly || m.poly.every((p) => Number.isFinite(p.x))));
 });
+
+test('a wider or narrower neck takes the body\'s corners at the pocket with it, and going back brings the shape back', () => {
+  for (const shape of ['doublecut', 'jstyle', 'tstyle']) for (const scale of [762, 863.6]) {
+    const d = newDesign({ kind: 'bass', strings: 4, scale, shape });
+    for (const n of [5, 6, 8]) {
+      const e = setStrings(d, n), g = derive(e, { tol: 0.05 });
+      const off = runChecks(e, g).filter((c) => /corner/i.test(JSON.stringify(c)) && /pocket’s edge/.test(JSON.stringify(c)));
+      assert.deepEqual(off, [], `${shape} ${scale} to ${n} strings`);
+      const w = (o, m) => { const q = derive(o, { tol: 0.05 }).outline, y = m.neck.scale - m.neck.nutToHeel + m.neck.pocketLength - 3; return Math.max(...q.filter((p) => Math.abs(p.y - y) < 25 && Math.abs(p.x) < neckHalfAt(m.neck, y) + 6).map((p) => p.x)); };
+      assert.ok(w(e, e) > neckHalfAt(e.neck, e.neck.scale - e.neck.nutToHeel + e.neck.pocketLength) - 2, `${shape} ${n}: the body reaches the neck’s edge`);
+      const back = setStrings(e, 4).outline.nodes;
+      d.outline.nodes.forEach((p, i) => { near(back[i].x, p.x, 0.1, `${shape} ${n} back`); near(back[i].y, p.y, 0.01); });
+    }
+  }
+});

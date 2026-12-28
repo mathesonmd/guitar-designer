@@ -70,8 +70,26 @@ export function stringLines(d) {
 // Between neighboring strings at the bridge: the bridge's own, unless it is one that sits wherever its strings are put.
 export const spacingOf = (d, b = BRIDGES[d.bridge.type] || BRIDGES.none) => (b.ownSpacing || (isBass(d) && b === BRIDGES.none) ? (d.strings.spacing > 0 ? d.strings.spacing : bassSpacing(d.strings.count)) : b.stringSpacing);
 
-// Another number of strings on a bass: the neck, the nut, the headstock's holes and the bridge follow; the body keeps its
-// shape, with its corners reseated on the new pocket. Pickups are the builder's to change.
+// A body whose corners sit on the edges of neck `from`, with those corners on the edges of neck `to` instead. The points of the
+// cutaways beside the neck move over with them, less the farther out they are and not at all past `REACH` from the centerline,
+// so a much wider neck does not pinch a cutaway shut. Going back to the first neck brings the first shape back.
+const REACH = 130;
+export function carryCorners(outline, from, to) {
+  if (!outline || outline.symmetric || !Array.isArray(outline.nodes)) return outline;
+  const heel = from.scale - from.nutToHeel, at = heel + from.pocketLength, a = neckHalfAt(from, at), b = neckHalfAt(to, at);
+  const beside = (n, d) => n.y >= heel + 5 && n.y <= at + 25 && Math.abs(Math.abs(n.x) - neckHalfAt(from, n.y)) < d;
+  if (!outline.nodes.some((n) => beside(n, 8))) return outline; // (a body that was not drawn to its neck stays as it is)
+  const nodes = outline.nodes.map((n) => {
+    const far = Math.abs(n.x), s = Math.sign(n.x);
+    if (n.y < heel || far >= REACH) return n;
+    const k = far <= a ? b / a : (REACH - b) / (REACH - a), x = beside(n, 0.05) ? neckHalfAt(to, n.y) : far <= a ? far * k : REACH - (REACH - far) * k;
+    return { ...n, x: s * x, ix: n.ix * k, ox: n.ox * k };
+  });
+  return { ...outline, nodes };
+}
+
+// Another number of strings on a bass: the neck, the nut, the headstock's holes and the bridge follow, and so do the body's
+// corners at the neck pocket and the cutaways beside them. Pickups are the builder's to change.
 export function setStrings(d, count) {
   const n = cleanStrings(count);
   if (!isBass(d) || n === d.strings.count) return d;
@@ -79,5 +97,5 @@ export function setStrings(d, count) {
   const neck = applyNeckPreset(d.neck, bassNeckKey(n, d.neck.scale, d.neck.frets)), next = { ...d, neck: own ? { ...neck, preset: 'custom' } : neck, bridge, strings: { ...d.strings, count: n, nutSpread: bassNutSpread(n) } };
   const h = next.neck.head;
   if (h && h.on && h.tuners && h.tuners.layout !== 'none' && h.shape) next.neck = { ...next.neck, head: pickShape(h, h.shape, stringLines(next), next.neck.nutWidth, true) };
-  return { ...next, outline: seatOnPocket(d.outline, next.neck) };
+  return { ...next, outline: seatOnPocket(carryCorners(d.outline, d.neck, next.neck), next.neck) };
 }

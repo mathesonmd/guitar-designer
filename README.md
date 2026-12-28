@@ -8,7 +8,7 @@ for cutting pockets and holes on a CNC router, and a 3D model of the body (STEP 
 
     npm install
     npm run build          # writes dist/index.html and dist/artifact.html
-    npm test               # 365 geometry and export tests (Node, no browser)
+    npm test               # 418 geometry and export tests (Node, no browser)
     npm run test:browser   # builds, then clicks through the page in headless Chromium
     python3 tools/check_exports.py   # re-reads the files the click-through saved, with its own parsers
 
@@ -504,7 +504,7 @@ source); `src/model/controls.js` does the geometry; `src/ui/ControlsPanel.jsx` i
 
 ## Bridges and pickups
 
-`src/data/bridges.js` holds eighteen bridges in five groups. Each has its holes, its routs if any, its string spacing and its
+`src/data/bridges.js` holds the bridges in groups, a guitar's and a bass's apart (`bass`, `counts`). Each has its holes, its routs if any, its string spacing and its
 sources; `placementNote` says how its place from the scale line was found. Boxes hold what the builder should measure.
 
 - **Routs** come from the bridge's `geometry`, given the body's thickness, so a rout measured from the top but cut from the
@@ -518,8 +518,7 @@ sources; `placementNote` says how its place from the scale line was found. Boxes
 - **Hardtails**: hole patterns from Warmoth's diagrams. No published distance from the scale line to the string holes was
   found (assumed, 12 mm).
 - **Bass pickups** (`src/data/pickups.js`): fifteen routs from Warmoth's bass diagrams, ears and corners scaled from them; two
-  EMG soapbars have only their length from EMG. The pickup's own edge is drawn 0.8 mm inside its rout. The app still has no
-  bass strings, neck or bridge, and the pickup's card says so.
+  EMG soapbars have only their length from EMG. The pickup's own edge is drawn 0.8 mm inside its rout. They are offered on a bass only.
 
 **Routs from more than one maker** (28 December 2026): `src/data/pickuprouts.js` holds the whole Roswell set (the owner sent the drawings of the
 Filter'Tron, P and J bass templates; the rest came from Partsland's product pages). A pickup's `rout` names one, null is the rout in
@@ -527,6 +526,47 @@ Filter'Tron, P and J bass templates; the rest came from Partsland's product page
 the 3D model. Pickups with only a published housing get 0.4 mm of air (assumed).
 **Hanging from a pickguard**: `hang` on a pickup type is its height screws' spacing; a plate that opens for such a pickup gets both
 holes (`HANG_HOLE`), unless the pickup's own `hang` is off. The opening is the cover's size, not the base plate's.
+
+## Bass guitars
+
+`design.kind` is `'guitar'` or `'bass'`; the rest of the document is the same (`src/model/bass.js`, `src/data/bass.js`). A new design asks which
+(`src/ui/NewDialog.jsx`), and every menu of bridges, pickups, necks, headstocks and tuners then offers only what fits (`bridgeFits`).
+
+- Scales: 30, 32, 34 and 35 in, or any typed length. Strings: 3 to 12 (`changeStrings` changes the neck, nut, tuners and bridge with
+  them; the body's corners and cutaways beside the neck follow its new width, `carryCorners`).
+- **Published figures exist for four and five strings at 34 in only.** Any other neck is worked out from its strings' spacing and an assumed margin,
+  tagged `assumed`, and listed under "Measure before you cut". Bridges are Hipshot's drawings (four to six), two bent plates, one bridge for each
+  string (any number), or the builder's own plate.
+- The body is one of the starting shapes stretched to the scale (`bassOutline`): original, by eye.
+
+## Carved tops
+
+`design.body.carve`, `src/model/carve.js`. The top is flat inside one drawn line, level round the edge, and falls from one to the other.
+
+- **The surface**: a value that is 0 on the flat and 1 on the rim is settled evenly between them (as for the neck heel) and turned into a depth by
+  the slope drawn from the side (`carveDepth`). It is one cubic B-spline surface, brought onto the rim exactly.
+- **The topographic lines** (`topoLines`) are where that surface is a whole number of steps deep. Pulling one stores the place and the value it
+  had (`pulls`); values move on a scale with no ends, so lines can crowd but never cross. A pull keeps off the flat and the rim, never steeper
+  than about 55 degrees, and one beside a tight corner is eased off until the surface still meets the rim (`soft`).
+- **Both solids**: slices 0.35 mm apart in `solid.js`; in `step.js` the slab's flat top is replaced by the level band and the trimmed surface,
+  sewn (`carveTop`). Do not cut the surface with a tool: it took minutes and was often wrong.
+- All depths of routs are from the flat middle. It takes the place of the top edge bevel and the arm bevel.
+- CNC: guide layers `TOP_CARVE_FLAT_MIDDLE`, `TOP_CARVE_LINE_<d>_DEEP`, `TOP_CARVE_RIM_<d>_DEEP`. Templates: one for each line and the rim
+  (`tooling.carveSteps`); the wood outside each is routed to its depth, and the steps' inside corners lie on the finished surface.
+- Checks: wood left over back cavities, a pickup, bridge or plate off the flat, the neck pocket's wall.
+- Edited on the drawing or in 3D (`src/ui/CarveView.jsx`). While it is, its lines lie over the parts so that they can be taken hold of anywhere.
+
+## Semi-hollow bodies
+
+`design.body.hollow`, `design.chambers`, `design.fholes`, `src/model/hollow.js`. A core with chambers routed in its face, and a top glued over it.
+
+- **Chambers** (`g.chamberCuts`) fill each side between the rim and the center block, clear of every rout, screw and contour, until they are drawn
+  by hand (`hollow.drawn`). Then they are kept as drawn and the checks speak up. Under a carved top the ceiling is level, so the middle is thicker.
+- **F-holes** are cuts of kind `fhole`, as deep as the top. The traditional F, cat's eye and slot are original shapes; any can be turned into
+  points, or an SVG or DXF loaded. `twin` repeats it across the centerline.
+- **Files**: `...-cnc-core.dxf` (`CORE_CHAMBER_<d>_DEEP`, measured from the core's face), the F-holes in the top file, a chamber template and a sound
+  hole template. The 3D model can be saved whole, or as the core or the top alone (`part`).
+- A pot or switch over a chamber needs no back cavity, and a chamber counts as a way for the wires.
 
 ## Drafting curves
 
@@ -751,9 +791,10 @@ The Neck Angle Calculator's own page and its printed templates, other numbers of
 pocket (the angle is worked out and reported only), a carved top's rise in the bridge height check,
 a neck plate in any file, wood grain, bursts and aged finishes, exact models of real hardware (and loading a maker's own model), the T-style bridge pickup in the 3D picture, fine tuners, engraving on a plate,
 neck screws or washers tilted to follow the heel's slope, a contoured heel on the neck itself, a heel carved into a neck-through or set neck, a purfling channel on the back, rounding a drawn corner to a radius,
-bass strings, necks and bridges (bass pickups are in), a bridge for anything but six strings, EverTune's T and G models,
+guitars with other than six strings, EverTune's T and G models,
 Bigsby vibratos and the bridges of the Mustang and Toronado (no hole drawing found that could be read), a tremolo's claw
-screws and its arm, a locking nut, set necks and angled pockets, fanned frets, left-handed bodies, carved tops,
+screws and its arm, a locking nut, set necks and angled pockets, fanned frets, left-handed bodies,
+a chamber whose ceiling follows a carved top, a back carved like the top, kerfed linings and braces, a slope in a cavity's floor to follow the carve, binding round an F-hole, a raised pickguard bracket,
 3D models of the neck, roundovers larger than the outline's tightest curve in the STEP file,
 whole-guitar balance (neck and hardware weight), and ordering cut templates. On the grid sheet: correcting a lens's
 bending, tracing anything but the body's outline (pickups, a pickguard, a headstock), and bodies over 542 mm long.

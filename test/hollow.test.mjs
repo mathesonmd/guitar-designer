@@ -76,3 +76,12 @@ test('the checks: a hole off its chamber, a body too thin, a drawn chamber under
   const box = { symmetric: false, nodes: roundRect(120, 160, 0).map((p) => ({ ...p, ix: 0, iy: 0, ox: 0, oy: 0, k: 'c' })) };
   assert.match(said(make('blank', (d) => ({ ...setHollow(d, { drawn: true }), chambers: [{ id: 'c1', x: 0, y: 0, outline: box }] }))), /over a chamber/);
 });
+
+test('a bevel round the front or back edge keeps chambers clear of its thin wood, and does not take them away', () => {
+  for (const key of Object.keys(STARTERS)) for (const [name, on] of [['front', ['edgeBevel']], ['back', ['backBevel']], ['both', ['edgeBevel', 'backBevel']]]) {
+    const made = (bevel, depth = 9) => { const d = defaultDesign(); d.outline = JSON.parse(JSON.stringify(STARTERS[key].outline)); if (bevel) for (const k of on) d.body[k] = { ...d.body[k], on: true, width: 16, depth }; return normalizeDesign(setHollow(normalizeDesign(d), { on: true })); };
+    const plain = derive(made(false), { tol: 0.05 }).hollow.chambers, d = made(true), g = derive(d, { tol: 0.05 }), got = g.hollow.chambers, area = (l) => l.reduce((a, c) => a + regionArea([{ outer: c.poly, holes: [] }]), 0);
+    assert.ok(got.length >= 2, `${key}, ${name}: ${got.length} chambers`); assert.ok(area(got) > 0.6 * area(plain) && area(got) <= area(plain) + 1, `${key}, ${name}: ${area(got)} of ${area(plain)}`);
+    for (const c of got) assert.ok(minDistPolys(c.poly, g.outline).d >= d.body.hollow.rim - 0.1, `${key}, ${name}: the rim`);
+  }
+});

@@ -25,9 +25,9 @@ from what this app produces, so these rules carry more weight than speed.
 
 ## Before saying a change is done
 
-    npm test                  # 365 geometry and export tests (many of them build a CAD solid)
+    npm test                  # 418 geometry and export tests (many of them build a CAD solid)
     npm run build
-    node test/interact.mjs    # 73 click-through steps in headless Chromium
+    node test/interact.mjs    # 76 click-through steps in headless Chromium
     node test/viewer.mjs      # 25 checks of the claude.ai artifact build
 
 All must pass. Add a test for every new behavior and for every bug fixed. The two browser scripts need
@@ -446,11 +446,14 @@ dragging twice as quick with an edge bevel on (`EdgeIndex.nearest`).
 **Also built, 28 December 2026 (third round):** a fade slider for photos, hiding the pickguard; cavities that fill the room under a plate or are
 cut back to it, with wood left at its screws, as points to refine.
 
+**Also built, 28 December 2026 (fourth round):** one outline template for both faces with words that can be changed (the logo cannot be taken off); more
+pickup routs, and a pickguard's holes for the pickups that hang from it; basses; carved tops shaped by topographic lines; semi-hollow bodies with F-holes.
+
 **Not built:** loading a maker's STEP or STL for the picture, a neck plate in any file, a gap between the two pieces of a cut pickguard, correcting a photo for a camera tipped sideways, an add-on template for another neck pocket, router-base insert plugs like the one in the StewMac set, a neck template in the set, neck screws tilted to the heel's slope, a contoured heel on the neck itself, a purfling channel on the back, rounding a corner to a radius, tracing anything but the body from a photo, correcting a lens's bending; drafting curves in the 3D volute view and the truss rod view, a side view drawn over a U ridge; the Neck Angle Calculator's own page
 and templates, other numbers of strings on a guitar, side dots on the guitar's drawing, the fretboard's radius in the 3D picture, a carved top's
-rise in the bridge height check, bass strings, necks and bridges, EverTune T and G,
+rise in the bridge height check, a chamber that follows a carved top, linings and braces, EverTune T and G,
 Bigsby, Mustang and Toronado bridges, a tremolo's claw screws, set necks and angled pockets, fanned frets, left-handed bodies,
-carved tops, dragging tuner holes on the drawing, string paths to the tuners, a truss rod channel with a curved
+dragging tuner holes on the drawing, string paths to the tuners, a truss rod channel with a curved
 bottom for a one-way rod, the truss rod channel in the neck's 3D model (STEP and STL), solder lugs and wires as
 shapes, drilled wiring holes and jack bores in any file, a pickguard's beveled edge, the neck's
 heel screw holes, a roundover in the STEP and STL along a straight edge between two sharp corners (the
@@ -475,6 +478,9 @@ the saddle heights; LuthierXpert itself was never run (its website was read); th
 cloud session, not by the owner), but no toolpath or G-code has been made from one.
 
 **Waiting on the owner:**
+- His five points (28 December 2026): whether the topographic lines feel right; his usual rise, rim and dip for a carved top; whether stepped carving
+  templates are how he roughs one out; his center block, rim, top and back thickness for a semi-hollow, and his F-hole's length; whether he makes the core
+  and top as two pieces, as assumed; a real bass neck and bridge measured; the new layer names (`TOP_CARVE_...`, `CORE_CHAMBER_...`, `TOP_F_HOLE_...`).
 - Cavities under a plate (28 December 2026): the wood he leaves under a plate's edge and around its screws (3 mm each, assumed).
 - The neck plate (28 December 2026): its small roundover (1/16 in) and taper (30 mm), both assumed; makes or caliper sizes of the pickups, knobs,
   bridge and tremolo on the guitar he is copying.

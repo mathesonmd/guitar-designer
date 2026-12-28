@@ -79,3 +79,12 @@ test('the checks speak up: a back cavity under thin wood, and a bridge off the f
   const small = { nodes: [[-20, 40], [20, 40], [20, 120], [-20, 120]].map(([x, y]) => ({ x, y, type: 'corner' })) };
   assert.match(said(make('doublecut', { flat: small })), /bridge sits on the carved slope/);
 });
+
+test('the starting flat holds two humbuckers and a tune-o-matic on every starting body', async () => {
+  const { STARTERS: S, makePickup, makeBridge, defaultDesign: start, normalizeDesign: tidy } = await import('../src/model/design.js'), { runChecks } = await import('../src/model/checks.js'), { derive: make } = await import('../src/model/derive.js');
+  for (const k of Object.keys(S)) {
+    const d = start(); d.outline = JSON.parse(JSON.stringify(S[k].outline)); d.body.carve.on = true; d.controls = []; d.cavities = []; d.bridge = makeBridge('tom');
+    d.pickups = [{ ...makePickup('humbucker'), x: 0, y: 34 }, { ...makePickup('humbucker'), x: 0, y: 132 }];
+    const t = tidy(d); assert.deepEqual(runChecks(t, make(t)).filter((c) => /carved slope/.test(c.title)).map((c) => c.title), [], k);
+  }
+});

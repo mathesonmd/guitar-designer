@@ -75,8 +75,10 @@ function thinned(design, g, top, back, least) {
     if (tops.length || rear) { if (pointInPoly(p, g.outline)) { for (const e of tops) up = Math.max(up, bevelDepthAt(e, T, p)); if (rear) down = Math.max(down, g.backAt(p.x, p.y)); } }
     z[j * nx + i] = Math.max(up - (top - least), down - (back - least));
   }
-  return { z, nx, ny, H, x0, y0, over: () => levels(z, nx, ny, H, x0, y0, 0) };
+  return { z, nx, ny, H, x0, y0, over: () => nested(levels(z, nx, ny, H, x0, y0, 0)) };
 }
+// Closed lines as an area: one lying inside another is a hole in it. (A bevel's thin wood is a ring: taken as filled in, it left no chamber.)
+const nested = (loops) => loops.filter((p) => p.length > 2).sort((p, q) => Math.abs(signedArea(q)) - Math.abs(signedArea(p))).reduce((r, p, i, all) => (all.slice(0, i).filter((q) => pointInPoly(p[0], q)).length % 2 ? difference(r, [p]) : union(r, [p])), []);
 // { floor, ceiling, chambers: [{ id, name, poly }], why } or null when the body is solid. `why`: 'thin' or 'none'.
 export function buildHollow(design, g, tol = 0.02) {
   const h = design.body.hollow; if (!h || !h.on) return null;

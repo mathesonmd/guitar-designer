@@ -587,6 +587,13 @@ export default function Canvas2D({ design, settled, g, sel, setSel, edit, begin,
       : back ? 'The back, as you see it with the body turned over · click a line to edit it · drag empty space to pan · scroll to zoom'
       : 'Click the outline to edit its shape · drag parts to move them · drag empty space to pan · scroll to zoom';
 
+  // (while the carve is being shaped its lines lie over the cavities and parts, so they can be taken hold of anywhere)
+  const carveLines = <>
+          {!back && topped && topo.map(({ d, lines }) => lines.map((l, i) => <g key={'topo' + d + i}><path d={lineD(l)} data-k="topoline" stroke="var(--ghost)" strokeWidth={onCarve ? 1.5 : 1} opacity={onCarve ? 1 : 0.55} fill="none" {...NS} style={{ pointerEvents: 'none' }} />{onCarve && <path d={lineD(l)} data-k="topo" stroke="transparent" strokeWidth="13" fill="none" {...NS} style={{ cursor: 'move' }} />}</g>))}
+          {!back && carve && <path d={nodesToSvgPath(carve.flatNodes, true)} data-k="flatline" stroke={carve.why || onCarve || flatSel ? 'var(--torch)' : 'var(--brass)'} strokeWidth="1.5" strokeDasharray={onCarve || flatSel ? undefined : '6 4'} fill="none" {...NS} style={{ pointerEvents: 'none' }} />}
+          {!back && carve && onCarve && <path d={nodesToSvgPath(carve.flatNodes, true)} data-k="outline" data-of="flat" stroke="transparent" strokeWidth="14" fill="none" {...NS} style={{ cursor: 'pointer' }} />}
+          {!back && topped && onCarve && design.body.carve.pulls.map((p, i) => <circle key={'pull' + i} data-k="pull" data-i={i} cx={p.x} cy={p.y} r={(sel.i === i ? 6 : 4.5) / view.s} fill={sel.i === i ? 'var(--yellow)' : 'var(--forge)'} stroke="var(--yellow)" strokeWidth="2" {...NS} style={{ cursor: 'move' }} />)}
+  </>;
   return (
     <div ref={wrap} style={{ position: 'absolute', inset: 0 }}>
       <svg ref={svg} className="draw" tabIndex={0} role="application" aria-label="Guitar drawing. Click the outline to edit it; drag parts to move them."
@@ -643,10 +650,7 @@ export default function Canvas2D({ design, settled, g, sel, setSel, edit, begin,
             </g>
           ))}
 
-          {!back && topped && topo.map(({ d, lines }) => lines.map((l, i) => <g key={'topo' + d + i}><path d={lineD(l)} data-k="topoline" stroke="var(--ghost)" strokeWidth={onCarve ? 1.5 : 1} opacity={onCarve ? 1 : 0.55} fill="none" {...NS} style={{ pointerEvents: 'none' }} />{onCarve && <path d={lineD(l)} data-k="topo" stroke="transparent" strokeWidth="13" fill="none" {...NS} style={{ cursor: 'move' }} />}</g>))}
-          {!back && carve && <path d={nodesToSvgPath(carve.flatNodes, true)} data-k="flatline" stroke={carve.why || onCarve || flatSel ? 'var(--torch)' : 'var(--brass)'} strokeWidth="1.5" strokeDasharray={onCarve || flatSel ? undefined : '6 4'} fill="none" {...NS} style={{ pointerEvents: 'none' }} />}
-          {!back && carve && onCarve && <path d={nodesToSvgPath(carve.flatNodes, true)} data-k="outline" data-of="flat" stroke="transparent" strokeWidth="14" fill="none" {...NS} style={{ cursor: 'pointer' }} />}
-          {!back && topped && onCarve && design.body.carve.pulls.map((p, i) => <circle key={'pull' + i} data-k="pull" data-i={i} cx={p.x} cy={p.y} r={(sel.i === i ? 6 : 4.5) / view.s} fill={sel.i === i ? 'var(--yellow)' : 'var(--forge)'} stroke="var(--yellow)" strokeWidth="2" {...NS} style={{ cursor: 'move' }} />)}
+          {!onCarve && carveLines}
           {!back && armLine && <path d={`M${armLine[0].x} ${armLine[0].y}L${armLine[1].x} ${armLine[1].y}`} data-k="armline" stroke="var(--ghost)" strokeWidth="1.4" strokeDasharray="9 4" {...NS} clipPath="url(#bodyclip)" style={{ pointerEvents: 'none' }} />}
           {back && bellyEdge && <path d={polyD(bellyEdge)} stroke="var(--ghost)" strokeWidth="1.4" strokeDasharray="2 5" {...NS} clipPath="url(#bodyclip)" />}
           {back && bellyEdge && bellyHandles && <path d={`M${bellyHandles.l.x} ${bellyHandles.l.y}L${bellyHandles.c.x} ${bellyHandles.c.y}L${bellyHandles.w.x} ${bellyHandles.w.y}`} stroke="var(--ghost)" strokeWidth="1" opacity=".6" {...NS} />}
@@ -698,6 +702,7 @@ export default function Canvas2D({ design, settled, g, sel, setSel, edit, begin,
             </g>;
           })}
 
+          {onCarve && carveLines}
           {g.holes.filter((h) => h.kind !== 'control' && h.kind !== 'partscrew' && (!back || h.side !== 'top')).map((h) => (
             <circle key={h.id} cx={h.x} cy={h.y} r={h.d / 2}
               stroke={sel && sel.id === h.ref && h.ref ? 'var(--torch)' : h.kind === 'ferrule' ? 'var(--brass-dim)' : 'var(--steel)'}
