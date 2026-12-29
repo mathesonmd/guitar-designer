@@ -23,11 +23,13 @@ const LAZY = {
   [`https://cdn.jsdelivr.net/npm/replicad@${pkg.replicad}/dist/replicad.umd.cjs`]: ['node_modules/replicad/dist/replicad.umd.cjs', 'application/node'],
   [`https://cdn.jsdelivr.net/npm/replicad-opencascadejs@${pkg['replicad-opencascadejs']}/dist/replicad_single.js`]: ['node_modules/replicad-opencascadejs/dist/replicad_single.js', 'application/javascript'],
   [`https://cdn.jsdelivr.net/npm/replicad-opencascadejs@${pkg['replicad-opencascadejs']}/dist/replicad_single.wasm`]: ['node_modules/replicad-opencascadejs/dist/replicad_single.wasm', 'application/wasm'],
+  [`https://cdn.jsdelivr.net/npm/opencascade.js@${pkg['opencascade.js']}/dist/opencascade.wasm.js`]: ['node_modules/opencascade.js/dist/opencascade.wasm.js', 'application/javascript'],
+  [`https://cdn.jsdelivr.net/npm/opencascade.js@${pkg['opencascade.js']}/dist/opencascade.wasm.wasm`]: ['node_modules/opencascade.js/dist/opencascade.wasm.wasm', 'application/wasm'],
 };
 export const fetched = []; // every 3D engine file the page asked for
-export async function open({ width = 1440, height = 900, file = 'dist/index.html', init = null } = {}) {
+export async function open({ width = 1440, height = 900, file = 'dist/index.html', hash = '', init = null, asked = false } = {}) {
   const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-  const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1 });
+  const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: Number(process.env.DPR) || 1 });
   const errors = [];
   page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
@@ -40,9 +42,10 @@ export async function open({ width = 1440, height = 900, file = 'dist/index.html
     return route.abort();
   });
   if (init) await page.addInitScript(init);
-  await page.goto('file://' + path.join(root, file));
+  await page.goto('file://' + path.join(root, file) + hash);
   await page.waitForSelector('.app', { timeout: 15000 });
   await page.waitForTimeout(700);
+  if (!asked) await page.keyboard.press('Escape'); // (with nothing made yet, the page asks first: a guitar or a bass)
   return { browser, page, errors };
 }
 if (import.meta.url === 'file://' + process.argv[1]) {

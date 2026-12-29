@@ -1,6 +1,7 @@
 // Bolt-on neck standards. All lengths in mm.
 // Each field in `basis` says where that number came from (see sources.js).
 import { SHOP } from './shop.js';
+import { bassNeckFrom } from './bass.js';
 
 const IN = 25.4;
 const FENDER_BASE = {
@@ -68,6 +69,9 @@ export const NECK_PRESETS = {
     basis: {},
   },
 };
+
+// A neck standard by its name: one of those above, or a bass neck, whose name says its strings, scale and frets.
+export const neckStandard = (key) => NECK_PRESETS[key] || bassNeckFrom(key);
 
 export const NECK_FIELDS = [
   ['scale', 'Scale length'],

@@ -151,7 +151,7 @@ test('the headstock has its own file: its outline laid flat at true shape, and t
   assert.deepEqual(none.all.files.map((f) => f.side), ['top', 'back', 'headstock'], 'the headstock file comes last');
   assert.ok(none.v.head.layers.every((L) => !/TUNER/.test(L.name)), 'no tuner layer until tuner holes are switched on');
   const o = box(on(none.v.head, /^HEADSTOCK_OUTLINE$/)[0]), hd = none.g.neck.head;
-  assert.ok(Math.abs(o.y0) < 0.02 && Math.abs(o.y1 - hd.length) < 0.02 && Math.abs(o.w - 80) < 0.05, 'the outline stands on the nut line at y = 0 and is its true size');
+  assert.ok(Math.abs(o.y0) < 0.02 && Math.abs(o.y1 - 3.175 - hd.length) < 0.02 && Math.abs(o.w - 80) < 0.05, 'the outline stands on the nut line at y = 0, with the level stretch under the nut, and is its true size');
   assert.equal(on(none.v.head, /^GUIDE_CENTERLINE_AND_NUT_LINE$/).length, 2);
   // three a side
   d.neck.head.tuners = { ...d.neck.head.tuners, layout: '3+3' };
@@ -159,13 +159,13 @@ test('the headstock has its own file: its outline laid flat at true shape, and t
   assert.equal(holes.length, 6); assert.equal(tn.length, 6);
   assert.ok(holes.every((p) => Math.abs(p.circle.r - 5) < 1e-9));
   const want = [[-24, 38], [-27, 78], [-30, 118], [24, 38], [27, 78], [30, 118]];
-  for (const [x, y] of want) assert.ok(holes.some((p) => Math.abs(p.circle.x - x) < 1e-9 && Math.abs(p.circle.y - y) < 1e-9), `a hole at ${x}, ${y}: each row on a straight line from its first hole to its last`);
+  for (const [x, y] of want) assert.ok(holes.some((p) => Math.abs(p.circle.x - x) < 1e-9 && Math.abs(p.circle.y - 3.175 - y) < 1e-9), `a hole at ${x}, ${y}: each row on a straight line from its first hole to its last`);
   assert.ok(tn.every((t) => t.gap > 4 && t.gap < 12), 'each inside the outline, with wood outside it');
   const L = v.head.layers.find((q) => /TUNER/.test(q.name));
   assert.ok(L.count === 6 && L.depth === 15 && /right through the headstock, square to its face/.test(L.note));
   assert.ok(v.files.every((f) => f.layers.every((q) => !/TUNER|HEADSTOCK/.test(q.name))), 'nothing of the headstock is in the body\'s files');
   // six in a line, on either side; in inches the holes and the layer name are in inches
-  d.neck.head.tuners = { ...d.neck.head.tuners, layout: '6', side: 'treble', first: 32, pitch: 25, inFirst: 8, inLast: 26, hole: 8.73125 };
+  d.neck.head.tuners = { ...d.neck.head.tuners, layout: '6', side: 'treble', align: false, first: 32, pitch: 25, inFirst: 8, inLast: 26, hole: 8.73125 };
   const six = make(d).g.neck.head.tuners;
   assert.ok(six.length === 6 && six.every((t) => t.side === 'treble' && t.x > 0) && Math.abs(six[5].v - 157) < 1e-9 && Math.abs(six[5].x - 26) < 1e-9 && Math.abs(six[2].x - (8 + 18 * 2 / 5)) < 1e-9);
   d.neck.head.tuners.side = 'bass';

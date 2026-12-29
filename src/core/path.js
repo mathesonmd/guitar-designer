@@ -8,7 +8,7 @@ export const node = (x, y, ix = 0, iy = 0, ox = 0, oy = 0, k = 's') => ({ x, y, 
 export const cloneNodes = (nodes) => nodes.map((n) => ({ ...n }));
 
 // Mirror a node across the centerline (x = 0); in and out handles swap because direction reverses.
-const mirrorNode = (n) => ({ x: -n.x, y: n.y, ix: -n.ox, iy: n.oy, ox: -n.ix, oy: n.iy, k: n.k, ...(n.bw !== undefined ? { bw: n.bw } : {}), ...(n.bd !== undefined ? { bd: n.bd } : {}) });
+const mirrorNode = (n) => ({ x: -n.x, y: n.y, ix: -n.ox, iy: n.oy, ox: -n.ix, oy: n.iy, k: n.k, ...(n.bw !== undefined ? { bw: n.bw } : {}), ...(n.bd !== undefined ? { bd: n.bd } : {}), ...(n.seat ? { seat: true } : {}) });
 
 // outline = { symmetric, nodes }. When symmetric, `nodes` holds the left half only, running from the
 // top centerline node to the bottom centerline node; the right half is generated.

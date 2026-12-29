@@ -23,7 +23,7 @@ check(/<meta name="claude:viewport-fit-sides" content="cover">/.test(content), '
 check(!/<!doctype|<html|<head|<body/i.test(content), 'no document tags of its own');
 const srcs = [...content.matchAll(/<script src="([^"]+)"/g)].map((m) => m[1]);
 check(srcs.length === 5 && srcs.every((u) => /^https:\/\/(cdnjs\.cloudflare\.com\/ajax\/libs\/[^/]+\/\d+\.\d+\.\d+\/|cdn\.jsdelivr\.net\/npm\/[^@/]+@\d+\.\d+\.\d+\/)/.test(u)), 'five libraries, each from an allowed CDN at an exact version');
-check(!/https?:\/\/(?!cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net|fonts\.googleapis\.com|fonts\.gstatic\.com|www\.w3\.org|blackchapelstudios\.com|www\.blackchapelstudios\.com|warmoth\.com|www\.stewmac\.com|www\.fralinpickups\.com|docs\.hipshotproducts\.com|www\.wood-database\.com|www\.amanatool\.com)[a-z0-9.-]+/i.test(content.replace(/href="https:[^"]+"/g, '')), 'nothing else is loaded from another site');
+check(!/https?:\/\/(?!cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net|fonts\.googleapis\.com|fonts\.gstatic\.com|www\.w3\.org|blackchapelstudios\.com|www\.blackchapelstudios\.com|warmoth\.com|www\.bigsby\.com|www\.wdmusic\.com|www\.ctscorp\.com|www\.amplifiedparts\.com|peachguitars\.com|www\.fender\.com|www\.stewmac\.com|www\.fralinpickups\.com|docs\.hipshotproducts\.com|www\.wood-database\.com|www\.amanatool\.com|www\.evertune\.com|www\.floydrose\.com|www\.emgpickups\.com|musiclily\.com|guitarelectronics\.com|www\.homeoftone\.co\.uk|nextgenguitars\.ca|www\.cedist\.com|www\.philadelphialuthiertools\.com|shoppartsland\.com|hipshotproducts\.com|stringjoy\.com|nordstrandaudio\.com|tvjones\.com|www\.guitarchalk\.com|www\.talkbass\.com|killerrig\.com|luthiersforum\.com|exoticwoodzone\.com|www\.mimf\.com|forum\.seymourduncan\.com)[a-z0-9.-]+/i.test(content.replace(/href="https:[^"]+"/g, '')), 'the only other addresses are the source links');
 check(content.length < 16 * 1024 * 1024, `page is ${(content.length / 1024).toFixed(0)} KB`);
 
 const init = () => {
@@ -53,8 +53,8 @@ const toast = async (re) => { for (let i = 0; i < 40; i++) { const t = await pag
 const box = await page.evaluate(() => { const a = document.querySelector('.app').getBoundingClientRect(); return { w: a.width, h: a.height, iw: innerWidth, ih: innerHeight, sw: document.documentElement.scrollWidth, sh: document.documentElement.scrollHeight }; });
 check(Math.abs(box.w - box.iw) < 1 && Math.abs(box.h - box.ih) < 1 && box.sw <= box.iw && box.sh <= box.ih, `fills the viewer frame exactly (${box.w} × ${box.h} in ${box.iw} × ${box.ih})`);
 const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-check(bg === 'rgb(20, 18, 16)', 'body paints its own dark background: ' + bg);
-check(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme) === 'dark', 'color-scheme is dark, so form controls match');
+check(bg === 'rgb(255, 255, 255)', 'body paints its own light background: ' + bg);
+check(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme) === 'light', 'color-scheme is light, so form controls match');
 
 await page.click('.top .seg[aria-label="View"] button:has-text("Templates")');
 await page.waitForTimeout(1200);
@@ -66,17 +66,24 @@ check(!!(await toast(/Saved untitled-guitar-templates\.svg/)), 'SVG saved throug
 await page.click('.tbar button:text-is("PDF, Letter")');
 check(!!(await toast(/Saved untitled-guitar-templates-letter\.pdf/)), 'PDF saved through the viewer');
 await page.click('.menuwrap > button'); await page.click('.menu button:has-text("Save this design")');
-check(!!(await toast(/Saved untitled-guitar\.guitar\.json/)), 'design file saved through the viewer');
+check(!!(await toast(/Saved untitled-guitar\.bcguitar\.json/)), 'design file saved through the viewer');
 const saves = await page.evaluate(() => window.__saves);
 check(saves.length === 4 && saves[0].kind === 'blob' && saves[0].head === '504b0304' && saves[0].size > 100000, `pack handed over as a zip blob (${saves[0] ? (saves[0].size / 1024).toFixed(0) : '?'} KB)`);
 check(saves[1] && saves[1].kind === 'string' && saves[2].kind === 'blob' && saves[2].head === '25504446' && saves[3].kind === 'string', 'SVG and design as text, PDF as a blob starting %PDF');
-await page.click('.menuwrap > button'); await page.click('.menu button:has-text("Save files for CNC")');
-const model = page.locator('.dialog[aria-label="Save files for CNC"]');
+await page.click('[data-k="export"]'); await page.click('[data-k="open-cnc"]');
+const model = page.locator('.dialog[aria-label="Files for CNC and 3D models"]');
 await model.locator('button:has-text("Save CNC vectors (.zip)")').click();
 check(!!(await toast(/Saved untitled-guitar-cnc-vectors\.zip/)), 'the CNC vector pack saves through the viewer (a zip can carry the DXF files)');
 check(/Saving a 3D model does not work inside claude\.ai/.test(await model.innerText()) && await model.locator('button:has-text("Save 3D model (.step)")').count() === 0, 'the 3D model dialog says it cannot save inside claude.ai and offers no button that would fail');
 check(fetched.length === 0, 'the viewer build never fetches the 3D engine');
 await page.keyboard.press('Escape');
+// the fretboard by itself
+await page.click('.mode button:text-is("Fretboard only")'); await page.click('[data-k="fb-files"]');
+const said = async (re) => { for (let i = 0; i < 40; i++) { const t = await page.locator('[data-k="fb-said"]').allInnerTexts(); if (re.test(t.join())) return true; await page.waitForTimeout(100); } return false; };
+await page.click('[data-file="svg"]'); check(await said(/Saved blackchapel-fretboard\.svg/), 'the fretboard’s SVG saves as it is');
+await page.click('[data-file="dxf"]'); check(await said(/Saved blackchapel-fretboard\.dxf\.zip/), 'its DXF saves inside a zip');
+check(await page.locator('[data-file="smooth-step"]').count() === 0 && /cannot be made inside claude\.ai/.test(await page.locator('.dialog').innerText()), 'the smooth 3D model is said not to work inside claude.ai, with no button that would fail');
+await page.keyboard.press('Escape'); await page.click('.mode button:text-is("Guitar or bass")'); await page.waitForSelector('.stages');
 await page.evaluate(() => { window.__mode = 'decline'; });
 await page.click('.top .seg[aria-label="View"] button:has-text("Templates")');
 await page.click('.tbar button:text-is("SVG")');

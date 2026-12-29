@@ -1,5 +1,7 @@
 import React, { useRef, useState, useEffect } from 'react';
+import { snapSpot, snapHandle, gridStep } from '../model/snap.js';
 import { useSize } from './widgets.jsx';
+import PointBar from './PointBar.jsx';
 import { fmtWithUnit } from '../core/units.js';
 import { dragHandle, setPointKind, autoHandles, stored } from './lineEdit.js';
 
@@ -7,7 +9,7 @@ import { dragHandle, setPointKind, autoHandles, stored } from './lineEdit.js';
 // side: the heel is to the left, the headstock to the right, the fretboard face on top. Each point says
 // how far along from the nut it is and how far the back stands out there from the plain line of the back
 // (model/neck.js, sideLine). Both ends sit on the plain line; a tongue's first point is its tip and is free.
-export default function SideView({ design, g, setSel, edit, begin, commit }) {
+export default function SideView({ design, g, setSel, edit, begin, commit, snap }) {
   const wrap = useRef(null), svg = useRef(null);
   const size = useSize(wrap);
   const [pick, setPick] = useState(null);
@@ -28,9 +30,9 @@ export default function SideView({ design, g, setSel, edit, begin, commit }) {
 
   if (!side) return <div ref={wrap} style={{ position: 'absolute', inset: 0 }} />;
   const pts = side.points, last = pts.length - 1, free = !!hd.tongue;
-  const top = neck.top, nutY = neck.nutY;
+  const top = neck.top, nutY = neck.headY, lead = neck.lead; // (everything is measured from where the headstock begins)
   // what is in view
-  const s0 = Math.min(side.from, -45) - 14, s1 = hd.reach + 16;
+  const s0 = Math.min(side.from, -45, -lead - 12) - 14, s1 = hd.reach + 16;
   const zLow = Math.min(hd.faceZ(nutY + s1) - top - hd.thick / hd.cos, -neck.d1 - 14) - 4, zHigh = 9;
   const pad = 26, k = Math.max(1, Math.min(9, (size.w - 2 * pad) / (s1 - s0), (size.h - 2 * pad - 60) / ((zHigh - zLow) * tall))), kz = k * tall;
   const ox = (size.w - (s1 - s0) * k) / 2, oy = Math.max(70, (size.h - (zHigh - zLow) * kz) / 2);
@@ -74,12 +76,14 @@ export default function SideView({ design, g, setSel, edit, begin, commit }) {
   const move = (e) => {
     const dr = drag.current; if (!dr) return;
     const w = world(e), i = dr.i;
-    if (dr.which) { const ds = w.s - dr.at.s; store(dragHandle(pts, side.used, i, dr.which, [dr.h[0] + ds, dr.h[1] + slopeAt(pts[i].s) * ds - (w.z - dr.at.z)])); return; }
+    if (dr.which) { const ds = w.s - dr.at.s; let h = { x: dr.h[0] + ds, y: dr.h[1] + slopeAt(pts[i].s) * ds - (w.z - dr.at.z) }; if (!e.altKey && (!snap || snap.line)) h = snapHandle(h, { within: 0.05 }); store(dragHandle(pts, side.used, i, dr.which, [h.x, h.y])); return; }
     const list = pts.map((p) => ({ ...p }));
     const lo = i === 0 ? -150 : pts[i - 1].s + 2, hi = i === last ? hd.lineEnd : Math.min(pts[i + 1].s - 2, i === 0 && free ? -2 : Infinity);
     list[i].s = Math.max(lo, Math.min(hi, dr.p.s + (w.s - dr.at.s)));
     if (!fixedOut(i)) list[i].out = Math.max(-6, Math.min(15, dr.p.out - (w.z - dr.at.z)));
     dr.moved = true;
+    // (it settles at the same height as another point, or on the grid's spacing along the neck; hold Alt to pass by)
+    if (!e.altKey) { const q = snapSpot({ x: list[i].s, y: list[i].out }, { marks: !snap || snap.line ? pts.filter((p, j) => j !== i).map((p) => ({ y: p.out })) : [], step: 0, reach: 5 / kz }), gs = gridStep(snap, design.units); if (!fixedOut(i)) list[i].out = q.y; if (gs) list[i].s = Math.max(lo, Math.min(hi, Math.round(list[i].s / gs) * gs)); }
     store(list);
   };
   const up = () => { if (drag.current) { drag.current = null; commit(); } };
@@ -99,27 +103,29 @@ export default function SideView({ design, g, setSel, edit, begin, commit }) {
   return (
     <div ref={wrap} style={{ position: 'absolute', inset: 0 }}>
       <svg ref={svg} data-k="sideview" width={size.w} height={size.h} style={{ display: 'block', touchAction: 'none' }} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onDoubleClick={add} onPointerDown={() => setPick(null)}>
-        <path d={body} fill="rgba(226,185,138,.13)" stroke="none" />
-        <path d={path(face)} fill="none" stroke="var(--bone-dim, #9b9388)" strokeWidth="1.2" />
-        <path d={path(plain)} fill="none" stroke="var(--bone-dim, #9b9388)" strokeWidth="1" strokeDasharray="5 5" />
-        <path d={path(crown)} data-k="sideline" fill="none" stroke="var(--ember, #e2642f)" strokeWidth="1.8" />
-        <line x1={X(0)} y1={Y(0) - 16} x2={X(0)} y2={Y(0) + 6} stroke="var(--brass, #c8a45c)" strokeWidth="1.4" />
-        <text x={X(0)} y={Y(0) - 22} textAnchor="middle" fontSize="11" fill="var(--brass, #c8a45c)">Nut</text>
-        <text x={X(s0) + 4} y={Y(0) - 8} fontSize="11" fill="var(--bone-dim, #9b9388)">Toward the heel</text>
-        <text x={X(s1) - 4} y={Y(hd.faceZ(nutY + s1) - top) - 8} textAnchor="end" fontSize="11" fill="var(--bone-dim, #9b9388)">Headstock</text>
+        <path d={body} fill="var(--body)" stroke="none" />
+        <path d={path(face)} fill="none" stroke="var(--bone-dim)" strokeWidth="1.2" />
+        <path d={path(plain)} fill="none" stroke="var(--bone-dim)" strokeWidth="1" strokeDasharray="5 5" />
+        <path d={path(crown)} data-k="sideline" fill="none" stroke="var(--torch)" strokeWidth="1.8" />
+        <line x1={X(-lead)} y1={Y(0) - 16} x2={X(-lead)} y2={Y(0) + 6} stroke="var(--brass)" strokeWidth="1.4" />
+        <text x={X(-lead) - 4} y={Y(0) - 22} textAnchor="end" fontSize="11" fill="var(--brass)">Nut line</text>
+        <line x1={X(0)} y1={Y(0) - 16} x2={X(0)} y2={Y(0) + 6} stroke="var(--brass)" strokeWidth="1.4" />
+        <text x={X(0) + 4} y={Y(0) - 22} fontSize="11" fill="var(--brass)">Headstock begins</text>
+        <text x={X(s0) + 4} y={Y(0) - 8} fontSize="11" fill="var(--bone-dim)">Toward the heel</text>
+        <text x={X(s1) - 4} y={Y(hd.faceZ(nutY + s1) - top) - 8} textAnchor="end" fontSize="11" fill="var(--bone-dim)">Headstock</text>
         {pick != null && pick <= last && ['hi', 'ho'].filter((w) => side.used[pick][w]).map((w) => { const c = spot(pts[pick]), t = tipOf(pick, w); return (
           <g key={w} data-k="sidehandle" data-w={w} onPointerDown={downHandle(pick, w)} style={{ cursor: 'move' }}>
-            <line x1={X(c[0])} y1={Y(c[1])} x2={X(t[0])} y2={Y(t[1])} stroke="var(--brass, #c8a45c)" strokeWidth="1.2" />
+            <line x1={X(c[0])} y1={Y(c[1])} x2={X(t[0])} y2={Y(t[1])} stroke="var(--brass)" strokeWidth="1.2" />
             <circle cx={X(t[0])} cy={Y(t[1])} r="12" fill="transparent" />
-            <circle cx={X(t[0])} cy={Y(t[1])} r="4" fill="var(--brass, #c8a45c)" />
+            <circle cx={X(t[0])} cy={Y(t[1])} r="4" fill="var(--brass)" />
           </g>
         ); })}
         {pts.map((p, i) => { const c = spot(p); return (
           <g key={i} data-k="sidept" data-i={i} onPointerDown={down(i)} style={{ cursor: fixedOut(i) ? 'ew-resize' : 'move' }}>
             <circle cx={X(c[0])} cy={Y(c[1])} r="13" fill="transparent" />
             {p.k === 'c' && !fixedOut(i)
-              ? <rect x={X(c[0]) - 5} y={Y(c[1]) - 5} width="10" height="10" fill={pick === i ? 'var(--ember, #e2642f)' : '#1c1916'} stroke="var(--ember, #e2642f)" strokeWidth="1.6" />
-              : <circle cx={X(c[0])} cy={Y(c[1])} r="5.5" fill={pick === i ? 'var(--ember, #e2642f)' : '#1c1916'} stroke="var(--ember, #e2642f)" strokeWidth="1.6" />}
+              ? <rect x={X(c[0]) - 5} y={Y(c[1]) - 5} width="10" height="10" fill={pick === i ? 'var(--torch)' : 'var(--forge)'} stroke="var(--torch)" strokeWidth="1.6" />
+              : <circle cx={X(c[0])} cy={Y(c[1])} r="5.5" fill={pick === i ? 'var(--torch)' : 'var(--forge)'} stroke="var(--torch)" strokeWidth="1.6" />}
           </g>
         ); })}
       </svg>
@@ -130,17 +136,16 @@ export default function SideView({ design, g, setSel, edit, begin, commit }) {
           <button type="button" className={tall === 3 ? 'on' : ''} onClick={() => setTall(3)}>Height ×3</button>
         </div>
       </div>
-      {sel && !drag.current && (
-        /* kept well clear of the point: below one in the upper half of the view, above one in the lower half */
-        <div className="float" data-k="pointbar" style={{ left: Math.max(8, Math.min(size.w - 470, sx - 200)), top: sy < size.h / 2 ? Math.min(size.h - 50, sy + 96) : Math.max(8, sy - 136) }}>
-          <span className="mono" style={{ fontSize: 11, padding: '0 4px', whiteSpace: 'nowrap' }}>{fmtWithUnit(Math.abs(sel.s), u)} {sel.s < 0 ? 'behind' : 'past'} the nut{fixedOut(pick) ? '' : `, ${sel.out < 0 ? 'in' : 'out'} ${fmtWithUnit(Math.abs(sel.out), u)}`}</span>
+      {sel && (
+        <PointBar wrap={wrap} size={size} point={pick} at={{ x: sx, y: sy }} lines={[crown.map((p) => ({ x: X(p[0]), y: Y(p[1]) }))]} points={[...pts.map(spot), ...['hi', 'ho'].filter((w) => side.used[pick][w]).map((w) => tipOf(pick, w))].map((c) => ({ x: X(c[0]), y: Y(c[1]) }))} others={[face.map((p) => ({ x: X(p[0]), y: Y(p[1]) }))]}>
+          <span className="mono" style={{ fontSize: 11, padding: '0 4px', whiteSpace: 'nowrap' }}>{fmtWithUnit(Math.abs(sel.s), u)} {sel.s < 0 ? 'behind' : 'past'} the headstock’s start{fixedOut(pick) ? '' : `, ${sel.out < 0 ? 'in' : 'out'} ${fmtWithUnit(Math.abs(sel.out), u)}`}</span>
           {!fixedOut(pick) && <div className="seg" role="group" aria-label="Point type">
             <button type="button" className={sel.k === 's' ? 'on' : ''} onClick={() => setKind(pick, 's')}>Smooth</button>
             <button type="button" className={sel.k === 'c' ? 'on' : ''} onClick={() => setKind(pick, 'c')}>Corner</button>
           </div>}
           {(sel.hi || sel.ho) && <button type="button" className="btn small" onClick={() => auto(pick)}>Automatic handles</button>}
           {pick > 0 && pick < last && pts.length > 2 && <button type="button" className="btn small" onClick={() => remove(pick)}>Delete point</button>}
-        </div>
+        </PointBar>
       )}
       <div className="hintline"><span>Drag a point, or the handles of the selected point · double-click the line to add one</span><span>Dashed: no volute</span></div>
     </div>

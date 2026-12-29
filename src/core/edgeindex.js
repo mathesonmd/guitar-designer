@@ -1,14 +1,16 @@
 // Fast nearest-point queries against a closed polygon's boundary (uniform grid of its edges).
+const STRIDE = 2 ** 20; // (two cell numbers in one key)
 export class EdgeIndex {
   constructor(poly, cell = 10) {
     this.p = poly; this.cell = cell; this.map = new Map();
-    const n = poly.length;
+    const n = poly.length; this.x0 = this.y0 = Infinity; this.x1 = this.y1 = -Infinity;
     for (let i = 0; i < n; i++) {
       const a = poly[i], b = poly[(i + 1) % n];
       const x0 = Math.floor(Math.min(a.x, b.x) / cell), x1 = Math.floor(Math.max(a.x, b.x) / cell);
       const y0 = Math.floor(Math.min(a.y, b.y) / cell), y1 = Math.floor(Math.max(a.y, b.y) / cell);
+      this.x0 = Math.min(this.x0, x0); this.x1 = Math.max(this.x1, x1); this.y0 = Math.min(this.y0, y0); this.y1 = Math.max(this.y1, y1);
       for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) {
-        const k = x + ',' + y;
+        const k = x * STRIDE + y;
         let arr = this.map.get(k);
         if (!arr) this.map.set(k, (arr = []));
         arr.push(i);
@@ -24,9 +26,10 @@ export class EdgeIndex {
     let best = Infinity, bx = 0, by = 0, bi = -1;
     for (let ring = 0; ring < 400; ring++) {
       if (best < Infinity && (ring - 1) * cell > best) break;
-      for (let x = cx - ring; x <= cx + ring; x++) for (let y = cy - ring; y <= cy + ring; y++) {
-        if (Math.max(Math.abs(x - cx), Math.abs(y - cy)) !== ring) continue;
-        const arr = map.get(x + ',' + y);
+      // (only the cells of this ring, and only those the polygon reaches: going over the whole square each time made dragging lag)
+      for (let x = Math.max(cx - ring, this.x0); x <= Math.min(cx + ring, this.x1); x++) for (let y = cy - ring, step = Math.abs(x - cx) === ring || !ring ? 1 : 2 * ring; y <= cy + ring; y += step) {
+        if (y < this.y0 || y > this.y1) continue;
+        const arr = map.get(x * STRIDE + y);
         if (!arr) continue;
         for (const i of arr) {
           const a = p[i], b = p[(i + 1) % n];

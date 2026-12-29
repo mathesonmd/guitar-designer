@@ -1,15 +1,16 @@
 import React, { useState, useRef, useEffect, useLayoutEffect } from 'react';
 import { fmtLen, parseLen, unitLabel, fractionLabel, MM_PER_IN } from '../core/units.js';
-import { SOURCES, BASIS_LABEL } from '../data/sources.js';
 
 // Length field. Stores millimeters; shows and accepts the chosen unit, including fractions (2-3/16).
-export function Len({ value, onChange, units, min = -1e6, max = 1e6, id, disabled, title }) {
+// `digits` shows more decimals than usual, without trailing zeros.
+export function Len({ value, onChange, units, min = -1e6, max = 1e6, id, disabled, title, digits }) {
+  const show = (v) => (digits ? String(+fmtLen(v, units, digits)) : fmtLen(v, units));
   const [text, setTextState] = useState(null); // null = not editing
   const live = useRef(null);                   // the same text, readable at once (Enter commits, then blur fires)
   const setText = (t) => { live.current = t; setTextState(t); };
   const typed = useRef(false);                 // a box that was only clicked into, not typed in, changes nothing when left
   const [bad, setBad] = useState(false);
-  const shown = text !== null ? text : fmtLen(value, units);
+  const shown = text !== null ? text : show(value);
   const commit = () => {
     const t = live.current;
     if (t === null) return;
@@ -20,17 +21,17 @@ export function Len({ value, onChange, units, min = -1e6, max = 1e6, id, disable
     if (Number.isNaN(v)) { setBad(true); setTimeout(() => setBad(false), 700); return; }
     const c = Math.max(min, Math.min(max, v));
     // Typing back the number already shown is not a change (the stored value can be finer than the display).
-    if (fmtLen(c, units) !== fmtLen(value, units)) onChange(c);
+    if (show(c) !== show(value)) onChange(c);
   };
   const nudge = (dir, big) => {
-    const step = units === 'mm' ? (big ? 1 : 0.1) : (big ? MM_PER_IN / 16 : MM_PER_IN / 64);
+    const step = units !== 'in' ? (big ? 1 : 0.1) : (big ? MM_PER_IN / 16 : MM_PER_IN / 64);
     onChange(Math.max(min, Math.min(max, value + dir * step)));
   };
   const frac = units === 'in' ? fractionLabel(value / MM_PER_IN) : null;
   return (
     <span className="len" title={title || (frac && frac.includes('/') ? `${frac} in` : undefined)}>
       <input id={id} type="text" inputMode="decimal" className={bad ? 'bad' : ''} disabled={disabled} value={shown}
-        onFocus={(e) => { typed.current = false; setText(fmtLen(value, units)); requestAnimationFrame(() => e.target.select()); }}
+        onFocus={(e) => { typed.current = false; setText(show(value)); requestAnimationFrame(() => e.target.select()); }}
         onChange={(e) => { typed.current = true; setText(e.target.value); }} onBlur={commit}
         onKeyDown={(e) => {
           if (e.key === 'Enter') { commit(); e.target.blur(); }
@@ -88,10 +89,17 @@ export function Check({ checked, onChange, children, id }) {
   return <label className="check"><input id={id} type="checkbox" checked={!!checked} onChange={(e) => onChange(e.target.checked)} />{children}</label>;
 }
 
+// How faded something is: 0% as it is, higher is fainter. `value` is how solid it is drawn (1 is solid). The picture follows
+// while the slider moves (`onLive`), and it is kept on letting go (`onDone`).
+export function Fade({ id, label = 'Fade', value, onLive, onDone }) {
+  const f = Math.round((1 - value) * 100);
+  return <label className="fade" htmlFor={id}><span>{label}</span><input id={id} data-k="fade" type="range" min="0" max="95" step="5" value={f} aria-valuetext={`${f}%`} onChange={(e) => onLive((100 - e.target.value) / 100)} onPointerUp={onDone} onKeyUp={onDone} onBlur={onDone} /><b>{f}%</b></label>;
+}
+
 export function Row({ label, htmlFor, children, wide, basis }) {
   return (
-    <div className={'row' + (wide ? ' wide' : '')}>
-      <label htmlFor={htmlFor}>{label}{basis}</label>
+    <div className={'row' + (wide ? ' wide' : '') + (label ? '' : ' solo')}>
+      {label && <label htmlFor={htmlFor}><span>{label}</span>{basis}</label>}
       <div className="ctl">{children}</div>
     </div>
   );
@@ -103,42 +111,35 @@ const memory = {
 };
 export { memory };
 
-// Collapsible panel section; remembers whether it was open.
-export function Acc({ id, title, hint, defaultOpen = false, children, open: forced, onToggle }) {
-  const [openState, setOpen] = useState(() => memory.get('bcs.gd.acc.' + id, defaultOpen));
-  const open = forced !== undefined ? forced : openState;
-  const toggle = () => { const n = !open; setOpen(n); memory.set('bcs.gd.acc.' + id, n); if (onToggle) onToggle(n); };
-  return (
-    <section className="sec" data-sec={id}>
-      <h3><button type="button" aria-expanded={open} onClick={toggle}><span>{title}</span><span className="hint">{hint} {open ? '−' : '+'}</span></button></h3>
-      {open && <div className="rows">{children}</div>}
-    </section>
-  );
+// Places a bubble beside the thing it explains and opens it on hover, focus or tap. It stays open while
+// the pointer is on the bubble itself, so a long one can be scrolled and a link in it pressed.
+export function usePop(w) {
+  const ref = useRef(null), timer = useRef(0);
+  const [pos, setPos] = useState(null);
+  const show = () => {
+    clearTimeout(timer.current);
+    const r = ref.current.getBoundingClientRect(), panel = ref.current.closest('.panel'), side = panel ? panel.getBoundingClientRect().right + 8 : Infinity;
+    // beside the settings, over the drawing, where there is room: the boxes it explains stay in view
+    if (side + w < window.innerWidth - 12) { const top = Math.max(12, Math.min(r.top - 10, window.innerHeight - 280)); setPos({ left: side, top, maxHeight: window.innerHeight - top - 12 }); return; }
+    const x = Math.max(12, Math.min(window.innerWidth - w - 12, r.left - 20));
+    const below = window.innerHeight - r.bottom > Math.min(320, window.innerHeight / 2);
+    setPos(below ? { left: x, top: r.bottom + 6, maxHeight: window.innerHeight - r.bottom - 18 } : { left: x, bottom: window.innerHeight - r.top + 6, maxHeight: r.top - 18 });
+  };
+  const hide = () => { clearTimeout(timer.current); timer.current = setTimeout(() => setPos(null), 260); };
+  useEffect(() => () => clearTimeout(timer.current), []);
+  return { ref, pos, open: !!pos, on: { onMouseEnter: show, onMouseLeave: hide, onFocus: show, onBlur: hide, onKeyDown: (e) => { if (e.key === 'Escape') setPos(null); } } };
 }
 
-// Small round badge that says where a number came from; opens a note with the source.
-export function Basis({ kind, text, src }) {
-  const [pos, setPos] = useState(null);
-  const ref = useRef(null);
-  const show = () => {
-    const r = ref.current.getBoundingClientRect();
-    const w = 300, x = Math.max(12, Math.min(window.innerWidth - w - 12, r.left - 20));
-    const below = r.bottom + 220 < window.innerHeight;
-    setPos(below ? { left: x, top: r.bottom + 8 } : { left: x, bottom: window.innerHeight - r.top + 8 });
-  };
-  const sources = (Array.isArray(src) ? src : src ? [src] : []).map((k) => SOURCES[k]).filter(Boolean);
-  const letter = { published: 'P', scaled: 'D', shop: 'S', assumed: '!' }[kind] || 'i';
+// The small round mark beside a number: a short instruction for setting it. An amber "!" is a starting value to measure or
+// decide for yourself, a gray "i" any other. With nothing useful to say there is no mark. Never a source here: those are in
+// "Where the numbers come from" (the owner's request, 24 December 2026).
+export function Basis({ kind, text }) {
+  const { ref, pos, on } = usePop(300);
+  if (!text) return null;
   return (
-    <i ref={ref} className={'basis ' + (kind || '')} tabIndex={0} role="button" aria-label={`${BASIS_LABEL[kind] || 'About this value'}. ${text || ''}`}
-      onMouseEnter={show} onMouseLeave={() => setPos(null)} onFocus={show} onBlur={() => setPos(null)}>
-      {letter}
-      {pos && (
-        <span className="pop" style={pos} role="tooltip">
-          <span className={'k basis-' + kind} style={{ color: kind === 'published' ? 'var(--ok)' : kind === 'assumed' ? 'var(--torch)' : kind === 'shop' ? 'var(--brass)' : 'var(--ghost)' }}>{BASIS_LABEL[kind] || 'About this value'}</span>
-          {text}
-          {sources.map((s) => <span className="src" key={s.title}>Source: {s.title}</span>)}
-        </span>
-      )}
+    <i ref={ref} className={'basis ' + (kind || '')} tabIndex={0} role="button" aria-label={text} {...on} onClick={(e) => e.preventDefault()}>
+      {kind === 'assumed' ? '!' : 'i'}
+      {pos && <span className="pop" style={pos} role="tooltip">{text}</span>}
     </i>
   );
 }
@@ -161,7 +162,7 @@ export function Dialog({ title, onClose, children, wide }) {
   );
 }
 
-export function Menu({ label, children, primary }) {
+export function Menu({ label, children, primary, plus, title, keep }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
   useEffect(() => {
@@ -172,8 +173,8 @@ export function Menu({ label, children, primary }) {
   }, [open]);
   return (
     <div className="menuwrap" ref={ref}>
-      <button type="button" className={'btn' + (primary ? ' primary' : '')} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{label} ▾</button>
-      {open && <div className="menu" role="menu" onClick={() => setOpen(false)}>{children}</div>}
+      <button type="button" className={'btn' + (primary ? ' primary' : '') + (plus ? ' small add' : '')} title={title} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{label}{plus ? <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 2v8M2 6h8" /></svg> : <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5l3-3" /></svg>}</button>
+      {open && <div className="menu" role="menu" onClick={() => { if (!keep) setOpen(false); }}>{children}</div>}
     </div>
   );
 }

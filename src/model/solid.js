@@ -2,14 +2,19 @@
 // whatever is cut away at that height), so pockets, edge roundovers and bevels all come out of the
 // same polygon math that makes the templates. Used for the 3D view and for volume, weight and balance.
 // z = 0 is the back face, z = thickness is the top face.
+import { signedArea } from '../core/poly.js';
 import { offset, difference, intersect, toRegion, regionCentroid } from '../core/clip.js';
 import { WOODS } from '../data/parts.js';
 import { edgeRounds } from './design.js';
+import { easedAway, roundIn } from './neckplate.js';
 
-const ROUND_STEPS = 8;
+const ROUND_STEPS = 8, roundSteps = (r) => Math.max(ROUND_STEPS, Math.min(24, Math.ceil(r * 1.6))); // (a large roundover showed its slices as rings)
 const BEVEL_STEP = 1.0;
 const DISH_STEP = 0.75;
+const CARVE_STEP = 0.35; // (the picture then sets the edge of every slice on the carved surface itself, mesh.js)
+const SHALLOW_STEPS = 12;
 const EDGE_STEPS = 32;
+const HEEL_STEPS = 60; // (looked at up close in its own 3D view)
 
 // ---------------------------------------------------------------------------------------------
 // Arm bevel. A cut that starts at a line drawn on the top and deepens toward the body edge. It is the
@@ -233,12 +238,23 @@ export function bellyDish(cIn, maxDrop = Infinity) {
   };
 }
 
+// Every bevel along the top edge: the one all the way round, and the sections that are cuts of their own.
+export const bevelsOf = (g) => [g.bevelEdge, ...(g.bevelParts || [])].filter((e) => e && e.deepest > 0);
+
+// And along the back edge, their heights measured from the back face (backside.js).
+export const backBevelsOf = (g) => [g.backEdge, ...(g.backParts || [])].filter((e) => e && e.deepest > 0);
+
+// The volume of the core or of the top of a semi-hollow body, below or above its glue line.
+export const partVolume = (solid, part, z) => solid.layers.reduce((v, l) => v + ((l.z0 + l.z1) / 2 < z === (part === 'core') ? l.area * (l.z1 - l.z0) : 0), 0);
+
 export function buildLayers(design, g) {
   const T = design.body.thickness;
   const { top: rT, back: rB } = edgeRounds(design);
+  const eased = rB > 0.05 && g.backRound && g.backRound.eased && Math.abs(g.backRound.eased.R - rB) < 1e-6 ? g.backRound.eased : null; // (it gets small beside a neck plate)
   const bind = g.binding || null;
-  const edge = g.bevelEdge || null;
+  const edges = [...bevelsOf(g).map((e) => ({ e, back: false })), ...backBevelsOf(g).filter((e) => !e.field).map((e) => ({ e, back: true }))], heel = (g.backParts || []).find((e) => e.field && e.deepest > 0) || null;
   const base = toRegion([g.outline]);
+  const carve = g.carve && !g.carve.why ? g.carve : null, E = carve ? T - carve.drop : T; // (E: the height of the body's top edge)
   const arm = bevelPlane(design.contours.arm, g.outline, g.centroid, T - 3);
   const dish = bellyDish(design.contours.belly, T - 3);
 
@@ -248,6 +264,7 @@ export function buildLayers(design, g) {
     const d = Math.min(c.depth, T);
     removed.push(c.side === 'back' ? { poly: c.poly, z0: 0, z1: d } : { poly: c.poly, z0: T - d, z1: T });
   }
+  for (const c of g.chamberCuts || []) removed.push({ poly: c.poly, z0: g.hollow.floor, z1: g.hollow.ceiling }); // (inside the wood)
   for (const h of g.holes) {
     const poly = circle(h.x, h.y, h.d / 2);
     if (h.side === 'through') removed.push({ poly, z0: 0, z1: T });
@@ -260,15 +277,22 @@ export function buildLayers(design, g) {
   const zs = new Set([0, T]);
   const add = (z) => { if (z > 1e-6 && z < T - 1e-6) zs.add(Math.round(z * 1e4) / 1e4); };
   for (const r of removed) { add(r.z0); add(r.z1); }
-  if (bind) add(T - bind.depth);
-  if (edge && edge.deepest > 0) for (let i = 0; i <= EDGE_STEPS; i++) add(T - edge.deepest + (edge.deepest * i) / EDGE_STEPS);
+  if (bind) add(E - bind.depth);
+  if (carve) { const n = Math.ceil(carve.deepest / CARVE_STEP); add(E); for (const d of [0.02, 0.08]) add(T - d); for (let i = 1; i < n; i++) add(T - (carve.deepest * i) / n); }
+  for (const { e, back } of edges) for (let i = 0; i <= EDGE_STEPS; i++) { const v = (e.deepest * i) / EDGE_STEPS; add(back ? v : T - v); }
+  // (a drawn cross-section can run out nearly level at the edge: more slices just short of each depth it has there)
+  for (const { e, back } of edges) if (e.cuts) { const ends = [...new Set(e.lines.map((k, i) => (k >= 0 && e.depths[i] > 0.5 ? Math.round(e.depths[i] * 10) / 10 : 0)))].filter(Boolean); for (const d of ends) for (const f of [0.004, 0.012, 0.025, 0.045, 0.07, 0.1]) add(back ? d * (1 - f) : T - d * (1 - f)); }
+  // (a section blended in much shallower than the rest gets steps of its own, or its slope would show as terraces)
+  for (const [e, back] of [[g.bevelEdge, false], [g.backEdge, true]]) if (e) for (const v of e.views) { const sec = design.body.bevelSections.find((q) => q.id === v.id); if (sec && sec.drop > 0.2 && sec.drop < 0.6 * e.deepest) for (let i = 1; i < SHALLOW_STEPS; i++) { const w = (sec.drop * i) / SHALLOW_STEPS; add(back ? w : T - w); } }
   const purf = g.purfling || null;
   const purfRing = purf ? difference(toRegion(purf.outer), toRegion(purf.inner)) : null;
   if (purf) add(T - purf.depth);
   const topBand = [], backBand = [];
-  if (rT > 0.05) for (let i = 0; i <= ROUND_STEPS; i++) { const th = (i / ROUND_STEPS) * (Math.PI / 2); const z = T - rT + rT * Math.sin(th); topBand.push({ z, th }); add(z); }
-  if (rB > 0.05) for (let i = 0; i <= ROUND_STEPS; i++) { const th = (i / ROUND_STEPS) * (Math.PI / 2); const z = rB - rB * Math.sin(th); backBand.push({ z, th }); add(z); }
+  if (rT > 0.05) for (let i = 0; i <= roundSteps(rT); i++) { const th = (i / roundSteps(rT)) * (Math.PI / 2); const z = E - rT + rT * Math.sin(th); topBand.push({ z, th }); add(z); }
+  if (rB > 0.05) for (let i = 0; i <= roundSteps(rB); i++) { const th = (i / roundSteps(rB)) * (Math.PI / 2); const z = rB - rB * Math.sin(th); backBand.push({ z, th }); add(z); }
+  if (eased) for (const r of [eased.small, (eased.small + rB) / 2]) for (let i = 1; i <= ROUND_STEPS; i++) add(r - r * Math.sin((i / ROUND_STEPS) * (Math.PI / 2)));
   if (arm) for (let z = T - arm.drop; z < T; z += BEVEL_STEP) add(z);
+  if (heel) for (let i = 1; i <= HEEL_STEPS; i++) add((heel.deepest * i) / HEEL_STEPS);
   if (dish) for (let z = dish.drop; z > 0; z -= DISH_STEP) add(z);
   const levels = [...zs].sort((a, b) => a - b);
 
@@ -286,30 +310,33 @@ export function buildLayers(design, g) {
     if (z1 - z0 < 1e-5) continue;
     const tag = {};
     let inset = 0;
-    if (rT > 0.05 && zm > T - rT) {
-      const th0 = Math.asin(Math.min(1, Math.max(0, (z0 - (T - rT)) / rT))), th1 = Math.asin(Math.min(1, Math.max(0, (z1 - (T - rT)) / rT)));
+    if (rT > 0.05 && zm > E - rT && zm < E) {
+      const th0 = Math.asin(Math.min(1, Math.max(0, (z0 - (E - rT)) / rT))), th1 = Math.asin(Math.min(1, Math.max(0, (z1 - (E - rT)) / rT)));
       inset = rT * (1 - Math.cos((th0 + th1) / 2));
       tag.round = { th0, th1, dir: 1, inset };
     } else if (rB > 0.05 && zm < rB) {
       const th0 = Math.asin(Math.min(1, Math.max(0, (rB - z0) / rB))), th1 = Math.asin(Math.min(1, Math.max(0, (rB - z1) / rB)));
       inset = rB * (1 - Math.cos((th0 + th1) / 2));
-      tag.round = { th0, th1, dir: -1, inset };
+      tag.round = { th0, th1, dir: -1, inset, r: rB };
+      if (eased) { inset = roundIn(eased.small, zm); Object.assign(tag.round, { inset, eased, z0, z1, zm }); }
     }
     // the binding channel is a square ledge: above its floor the body is narrower by the channel's width
-    if (bind && zm > T - bind.depth) inset = Math.max(inset, bind.width);
+    if (bind && zm > E - bind.depth) inset = Math.max(inset, bind.width);
     let region = insetRegion(inset);
+    if (tag.round && tag.round.eased) { const more = easedAway(eased, zm); if (more.length) region = difference(region, more).filter((e) => Math.abs(signedArea(e.outer)) > 5); /* (never a hair of wood left along the edge) */ }
     // bevel around the top edge: at this height the body is the shape partway from the outline to the inner line
     // (where the bevel is shallower than this height the shape lies outside the body, and the body is left whole)
-    if (edge && edge.deepest > 0 && zm > T - edge.deepest) {
-      const pts = edge.shapeAt(zm), h = (z1 - z0) / 2;
+    // (a section cut by itself is one more such surface: whichever is deeper at a place is what is left)
+    for (const { e: edge, back } of edges) if ((back ? T - zm : zm) > T - edge.deepest) {
+      const up = (z) => (back ? T - z : z), pts = edge.shapeAt(up(zm)), h = edges.length > 1 || edge.views.length ? edge.deepest / EDGE_STEPS / 2 : (z1 - z0) / 2; // (with several bevels the slices are of all thicknesses)
       region = intersect(region, toRegion([pts]));
       // For shading: how steeply the bevel leans at the bottom of this slice and at its top, measured over
       // the same height each time, so neighboring slices agree where they meet and the shading runs smoothly.
       const lean = (z) => {
-        const lower = edge.shapeAt(z - h), upper = edge.shapeAt(z + h);
+        const lower = edge.shapeAt(up(z) - h), upper = edge.shapeAt(up(z) + h);
         return { run: pts.map((_, i) => Math.hypot(lower[i].x - upper[i].x, lower[i].y - upper[i].y)), out: pts.map((_, i) => ({ x: lower[i].x - upper[i].x, y: lower[i].y - upper[i].y })) };
       };
-      tag.edge = { pts, dz: 2 * h, low: lean(z0), high: lean(z1) };
+      (tag.edges = tag.edges || []).push({ pts, dir: back ? -1 : 1, dz: 2 * h, low: lean(z0), high: lean(z1) });
     }
     // purfling channel: a narrow groove just inside the bevel's inner line
     if (purfRing && zm > T - purf.depth) region = difference(region, purfRing);
@@ -321,6 +348,14 @@ export function buildLayers(design, g) {
     if (dish && zm < dish.drop) {
       region = difference(region, [dish.outlineAt(zm)]); // the cone narrows as it rises into the body
       tag.dish = { z: zm };
+    }
+    // the neck heel: everywhere its surface is deeper than this slice (heelfield.js)
+    if (heel && zm < heel.deepest) { const gone = heel.field.region(zm); if (gone.length) region = difference(region, gone); tag.heel = { z: zm, z0, z1 }; }
+    // the carved top: above its rim only what stands higher than this slice, below it all but where it dips deeper
+    if (carve && zm > T - carve.deepest) {
+      const gone = carve.region(T - zm); region = zm > E ? toRegion([carve.rim]) : region;
+      if (zm > E) { if (gone.length) region = difference(region, gone); } else if (gone.length) region = difference(region, intersect(gone, [carve.rim]));
+      tag.carve = { d: T - zm, half: (z1 - z0) / 2 };
     }
     const active = removed.filter((r) => zm > r.z0 && zm < r.z1).map((r) => r.poly);
     if (active.length && region.length) region = difference(region, active);
@@ -334,7 +369,7 @@ export function buildLayers(design, g) {
   const density = design.body.wood === 'custom' ? design.body.customDensity : wood.density;
   const mass = V * density * 1e-9; // mm^3 * kg/m^3 -> kg
   return {
-    T, rT, rB, arm, dish, layers,
+    T, rT, rB, arm, dish, heel: heel && heel.field, carve, layers,
     volume: V, mass, density,
     center: V > 0 ? { x: mx / V, y: my / V, z: mz / V } : { x: 0, y: 0, z: T / 2 },
   };

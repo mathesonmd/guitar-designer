@@ -12,7 +12,7 @@ from what this app produces, so these rules carry more weight than speed.
 
 1. **No number without a source.** Every built-in dimension lives in `src/data` with a basis tag
    (`published`, `scaled`, `shop`, `assumed`) and a key into `src/data/sources.js`. Never invent a
-   dimension or a shop convention. If no source exists, tag it `assumed`, let the badge show in the
+   dimension or a shop convention. If no source exists, tag it `assumed`, let the amber mark show in the
    app, and if it affects fit add it to the "measure before you cut" list.
 2. **Nothing half-finished presented as done.** If a feature is an approximation, the screen says so
    in plain words. If it cannot be done properly yet, leave it out and list it under "Not built".
@@ -25,10 +25,10 @@ from what this app produces, so these rules carry more weight than speed.
 
 ## Before saying a change is done
 
-    npm test                  # 100 geometry and export tests (47 of them build the CAD solid)
+    npm test                  # 427 geometry and export tests (many of them build a CAD solid)
     npm run build
-    node test/interact.mjs    # 36 click-through steps in headless Chromium
-    node test/viewer.mjs      # 22 checks of the claude.ai artifact build
+    node test/interact.mjs    # 81 click-through steps in headless Chromium
+    node test/viewer.mjs      # 25 checks of the claude.ai artifact build
 
 All must pass. Add a test for every new behavior and for every bug fixed. The two browser scripts need
 Playwright with Chromium, which is not in `package.json`: Anthropic's cloud sessions have it installed;
@@ -38,6 +38,24 @@ When an export changes, also run `python3 tools/check_exports.py` after the clic
 the files the page really saved with its own DXF, SVG and STEP readers, sharing no code with the app. That
 is how the pocket width, hole diameters, curve agreement and the STEP file's holes and pocket floors were
 confirmed. If the `gmsh` Python package is installed it also opens the STEP file with a second program.
+
+## The screen (owner's request, 23 December 2026)
+
+- In his words: "the sidebars are full or explainer text and it just looks messy and cumbersome"; "simplify the menus, order
+  them and lead the user through the design process, minimize explanatory text into information bubbles, and lighten and
+  modernize the UI so it doesn't look so AI created". He named gridfinitygenerator.com/en/box and LuthierXpert as models.
+- README "The screen" has the design. When adding a setting: put it in the stage where a builder would look for it, put its
+  explanation in a `Tip`, never as a paragraph on the panel, and keep a plain note for what must not be missed (a problem,
+  something left out of a file, a number not entered). The "assumed" mark stays visible on the panel.
+- 24 December 2026, about the bubbles: "Many of them don't really tell the user what to do and the 'source' part is not necessary. They
+  don't have context on that. Just make the info bubbles useful instructions or leave them out." So a bubble says what to do (measure
+  this, set it to that, watch for this) in a few short sentences, or is not there. No sources, tags, history or "not built yet" lists in
+  one. Sources go in `src/data` and must show in the "Where the numbers come from" window: a new number needs both. The words for the
+  lists are in `src/data/howto.js`; `test/howto.test.mjs` and a click-through step read every bubble.
+- 24 December 2026: the checks "should toggle off or at least minimize into a thin bar maybe with warning triangles that pop up letting
+  the user know they can open the side dialog to see more information": `src/ui/CheckStrip.jsx`. Only problems to fix pop up, each once.
+- A stage should fit about one screen with its groups as they start. One accent color; no gradients, glows or decoration.
+- File inputs belong in a group's `action` or a group that is open when they are used: a folded group is not on the page.
 
 ## Geometry
 
@@ -73,7 +91,7 @@ confirmed. If the `gmsh` Python package is installed it also opens the STEP file
   sections that pair up point for point; both solids join matching points with straight lines, so they
   agree to about 0.002%. The owner's first sample had a wavy inner line: the line must be a smooth curve
   through the moved points (never the outline's own handles carried across), and widths must blend
-  smoothly between points. `test/step.test.mjs` checks for kinks and for wobble.
+  smoothly between points. `test/stepbevel.test.mjs` checks for kinks and for wobble.
 - Never save a CAD solid unchecked. `buildBodySolid` takes `expectVolume` (the sliced solid's volume for
   the same body) and refuses, or falls back, when they disagree. OpenCascade has silently returned wrong
   solids three times so far: overlapping pocket cutters, a purfling channel on the bevel's crease, and a
@@ -157,26 +175,183 @@ confirmed. If the `gmsh` Python package is installed it also opens the STEP file
   `TOP_TRUSS_ROD_ADJUSTER_POCKET_<w>_WIDE_<d>_DEEP`), not in the 3D model. He has not seen that file or
   its layer names: ask before changing them. If he gives the sizes of the rod he uses, they go in as
   `shop` numbers with a source.
+- His four-part list (22 December 2026), all built 23 December. In his words: six-in-line tuners "need to fall in line
+  with the strings. The post of the tuner should align on its treble side with each string's line" (other side when
+  reversed): `src/model/tuners.js`. The back of the neck must "smoothly transition into the heel, only becoming squared
+  off just as they meet the body", and the volute was "almost pyramidal ... rather than a wider, U-shaped area that
+  cradles the rounded area between the thumb and first finger": `neck.js`, drawn as one skin by `neckmesh.js`. The truss
+  rod needs "a way to see the truss rod channel in 2D and 3D to manually adjust it, especially near the adjuster barrel
+  or wheel": `src/ui/TrussView.jsx`, and the channel is cut in the 3D picture. Controls need "exact sizes and depth of
+  pots and switches with a graphical representation", a pickguard that shows "how that would then dictate how the routs
+  ... would need to be placed", and to "upload an SVG of the same and place it": the next entry.
+- Controls, plates and routs (`src/model/controls.js`; README has the design). A part on a plate has its hole in the
+  plate, never in the wood. No S-style pickguard is built in: no published figures were found, so people draw one or
+  load a file. The T-style plate's length, width, thickness and spacings are published; where the parts sit along it is
+  assumed. Solder lugs, wires and an inserted plug are not in the fit numbers, and the screen says so.
+- 23 December 2026, with a sketch: the volute "is a complex, lofted shape. It is essentially a U-shaped line with the bottom of
+  the U representing the high spot on the volute and the upper arms of the U transitioning into the sides of the headstock", and it
+  "needs some 3D granular controls". His sketch, from the side: a ramp up from the neck, a sharp peak under the nut, a hollow cove
+  onto the headstock's back. Built as the "U ridge" (`ridgeSurface` in `neck.js`, `src/ui/VoluteView.jsx`), the start for new designs;
+  older designs keep the shape they had. Do not let the crest wander between the points of a cross-section, or its line goes ragged.
+- Same message: a pickguard "should also cut out around the body the same way and not run off", "move inward far enough to not sit
+  over the roundover at all with a margin", and in the horns "crop to their shape, minus any roundover": `flatTop` in `controls.js`.
+- Same message: "some sort of French curve like tools ... like construction line guides, only rounded shapes": the drafting curves
+  (`src/model/curves.js`; README). Guide lines only: they must never reach a file. No maker's French-curve set is copied.
+- His fourteen points (24 December 2026), all built that day. In his words: binding "you don't see it on the actual model, just its gap";
+  the fret where the neck joins the body "is mostly just for acoustics and should be turned off by default"; trapezoids "wider at the
+  top than the bottom as well", and "upload an SVG of an inlay or multiple inlays and have them laid out (i.e. PRS style birds)"; on
+  changing the volute "keep it in the same view"; the 3D controls should be like the Gridfinity generator's, "intuitive and I was able to
+  use them without thinking"; "the tuner layout and headstock shape should be next to each other"; better starting headstocks (six in a
+  line, in the old Bigsby and Spanish-guitar family) with the French curves there too; "many more bridge options", "all the bass pickup
+  options you can find", "an extensive list of pots and switches", "default pickguards from the guitars listed on Electric Herald";
+  "pickguard screws should avoid routs automatically, not be static"; "bevel controls should have the same Bezier options as all other
+  contour drawings have". So: no acoustic setting on by default, and every line that can be drawn gets the full set of point tools.
+- Bridges, bass pickups, parts and pickguards (24 December 2026): README "Bridges and pickups" and "Controls, plates and routs". Numbers
+  marked "scaled" were measured off Warmoth's diagrams. Warmoth's, StewMac's and Fralin's sites turn away scripted downloads of their
+  pages: do not work around that. Headstock and pickguard shapes are original drawings; keep them so. After any change to a bridge's
+  routs, `test/bridges.test.mjs` builds each one as a CAD solid.
 - The nut: he pointed out that "the fretboard designer already has a function to cut a nut slot", then
   asked (23 November 2026) to "read the nut from the Fretboard Designer file and draw it". Built: loading
   a Fretboard Designer build file stores `design.neck.nut` (thickness, a zero fret's gap, where the
   fretboard ends: `nutMount` 'flush' or 'shelf'), and the nut and the board's end are drawn. No nut size
-  is built in, nothing is cut for it in the neck, and it is in no file and not in the 3D picture.
+  is built in, nothing is cut for it in the neck, and it is in no file.
   Then "make the scoop and truss rod pocket follow the nut" (same day): with a nut loaded, the flat
   headstock's scoop and the truss rod's headstock-end pocket start at the end of the fretboard
   (`boardPast` beyond the nut line), not at the nut line. The pocket's length is now what is left open
-  past the fretboard. An angled headstock still tilts from the nut line: he has not asked for that.
+  past the fretboard.
+- Room for the nut (26 December 2026), in his words: "no compensation for the length of the neck and the start of it angle to
+  allow space for the nut to rest beyond the end of the fretboard ... A floating nut right at the angle with nowhere for it to
+  mount. The angle should begin where the fretboard ends by default, including the space for the nut to rest, or further if
+  specified." So every headstock, angled or flat, begins at `neck.headY`, and everything about it is measured from there. With no
+  fretboard the nut is 1/8 in, the Fretboard Designer's starting value (assumed): this replaces "no nut size is built in".
 - Number boxes (`Len`, `Num` in `widgets.jsx`) write nothing unless typed in. Before that, a box that
   still held focus could re-apply its old text after another control changed its value (a thickness
   typed, then a profile picked): it showed up as a click-through step failing one run in three.
-- The Smooth / Corner / Delete bar must never cover the point being adjusted (his complaint): it sits
-  about 100 px below a point in the upper half of the drawing and above one in the lower half.
+- The Smooth / Corner / Delete bar must never cover the line being adjusted (his complaint, twice; 24 December 2026: "never over
+  any part of the line being adjusted", with "a small tab on end so it can be dragged out of the way"): `barPlace.js` finds the clear
+  place and `PointBar.jsx` is the one bar for every drawn line. A new editor uses it and hands it its lines.
+- His four changes (24 December 2026, second message), all built that day: the point bar; binding "wrap around the end of the
+  fretboard whether it is curved or has squared off ends" (`src/fretboard/ends.js`); "a printable template with graph outlines in
+  metric or imperial and reference markers for scale" to draw on, photograph, see behind the guitar and trace from "black sharpie",
+  "kind of like what Shaper Trace does" (`gridsheet.js`, `sheet.js`, `marks.js`, `trace.js`); and drafting curves that push a line
+  "like a smooth deformation is occurring and would spring back if I pull it back" (`push.js`, `shaping.js`). README has each design.
+  After a change to `push.js`, try hundreds of random pushes: look for lines that cross themselves, pinches, and jumps between
+  one half millimeter of drag and the next.
+- Bevel sections (26 December 2026), in his words: the bevels around the edges work great, "but where we need some more flexibility is
+  around the cutaways. Oftentimes, those can be deeper than the bevels on other parts of the body. Or they need to be modeled just
+  completely separately. We need a solution for multiple sections of bevels, some going deeper, some going shallower, period."
+  So a section is blended in or a cut of its own: `src/model/bevelsections.js`; README "The 3D model". After any change to it, build a
+  few dozen random bodies with sections as CAD solids: the engine hands a body back uncut, with no error, about one time in ten.
+- Same message, on drawing a pickguard: "it was difficult to get straight horizontal or vertical lines, which normally we need around
+  the bridge and pickups ... a grid in the background that you can snap those points to, or just some way to be able to design more
+  cleanly ... I love the Bezier curves, but they need some way to also snap and clean them up": `src/model/snap.js`; README
+  "Drawing cleanly". A new editor of points uses it. Clicking a side of a line already being edited picks that side.
+- The back and the heel (26 December 2026), in his words: "let's add the same options for the back. Also we need to start adding a way
+  to curve the area where the heel of the neck meets the body. Most custom guitars shape this and add holes for screws and inset
+  countersunk washers that may be at different heights to account for the contour and make a smooth transition. This makes reaching the
+  highest frets more comfortable." The back runs through the top's own code (`backside.js`): fix a bevel once, in `edgebevel.js` or
+  `bevelsections.js`, never in a copy. The heel is `heel.js`; washers in `data/washers.js`. README has each.
+- Heel shapes (26 December 2026), with six photos of built guitars: "this is a good start on the back, but we need more organic shaping
+  options, kind of like the volute, and we need to be able to see a back view, uncluttered with the pickups and pickguard, etc. ... In a full
+  CAD program this is a complex shaping relying on multiple lines drawn along intersecting planes and then joined together in a solid."
+- His answer to the first version of that, the same day, with a sketch: "Trying this heel editing and it goes from bad to really bad pretty
+  quick. So what I meant by lines making the contour is you would draw one line (green) where the contour starts, which should default to the
+  outside guitar profile and remain locked there. The second line would be where it finishes tapering into the back of the body (red) and
+  the yellow lines would describe the curvature when seen from the side." Built as exactly those three lines (README "Neck heel contour").
+  Never give green points of its own, or the back an outline of its own: that is what fell apart. A line stops, it never tangles. After any
+  change, drag it hard on all four bodies (`test/heelshape.test.mjs`), build them (`test/heelsolid.test.mjs`), and look at the 3D view.
+- His next word on it, the same day: "It's a lot better. We are on the right track. However, when I try the Shape it in 3D mode it gets all
+  weird again", with a ragged green line and a crease beside the neck. The surface is now one settled skin (`heelfield.js`; README). Do not go
+  back to joining green to red with straight lines. The tests had allowed the depth along green to be 5 mm out: measure smoothness, not only
+  that nothing crosses.
+- Routing templates (27 December 2026), in his words: "I like to make the neck pocket fully surrounded so the router base has plenty of
+  support. I usually make a template with the neck pocket, pick up and control cavities and drill holes for the bridge, then a second
+  template for the whole body outline. I line them up with alignment holes for dowels and a center line. I hide the alignment holes under
+  the pickguard if possible. This allows also the ability to make smaller templates to just rout other pickup hole or bridge options";
+  "larger labels with arrows pointing to each pocket with the depth they should be routed. I also want my branding on each one. If there
+  is a belly or arm cut or bevels, I put small 1/8" cut out dashes so you can scribe them on the guitar body through the template." Built
+  that day; README "Template conventions". He sent a photo of a StewMac set as a pattern only: copy none of its artwork. Dowels must never
+  move by themselves once a template may have been cut from them. After a change, look at all four bodies with every contour on.
+- His next word on them, the same day, with his logo as three SVG drawings (`src/assets/logo`): "make the lettering for the labels a little smaller
+  so it can always fit and be consistent" (one height for the whole set, `LETTER`); "scribe a line pointing to the deepest spot it would
+  be cut had it been cut perfectly true to the 3D model so they can mark the side of the guitar at that point and draw their side
+  reference line for shaping" (`deepest` in `templates.js`); and, for a guitar with direct mount pickups, no pickguard and rear mounted
+  electronics, "guide dowels just outside the outer body contour ... a bulge out at two locations, usually ... at the centerline on the lower
+  bout and the side of one of the upper horns with room for a 1/4" dowel hole. This would later be cut off the guitar": `dowelPlace: 'tabs'`.
+- Photos (27 December 2026), as he sets out to copy a boutique guitar with the app: "I need an easy way to scale it as a ghost image. How
+  about an importer that you can then tell the scale length of the guitar in the image, then place a guideline at nut, the 12th fret and
+  the bridge and it will accurately scale it and place it as a faded ghost image." README "Copying a guitar from a photo".
+- His five points from that copying (27 December 2026): "It is very laggy so editing points is slow"; "no template and just put in a bunch of
+  points at all the major junctions and bends and then edit them"; a pickguard drawn as "a loose blob of points, then commit to the edge
+  clipping and have the points then trim to the clipped area"; screws "draggable and placeable"; "draw a line that cuts the pickguard into
+  two pieces and the control plate takes on a light grey color, and is rendered as chrome"; and "Laid back headstocks need to be drawn
+  flat, but then rendered as angled ... when reshaping the headstock, the photo need to compensate for this". README "Drawing over a photo,
+  point by point" and "Controls, plates and routs". Nothing slow may run on every pointer move: put it behind `calm` or `settled`.
+- 28 December 2026: pickguard screws need to "snap ... to a fixed distance from the edge so they all end up with a consistent distance"; with a
+  flat neck plate "we need to be able to stop the round over before it gets to where the rear plate would land ... they would taper off the
+  round over before the heel and then just do a small roundover to accomodate the flat neck plate": README "Flat neck plate". A "weird
+  rendering issue" across a cutaway was the 3D picture's triangulator, never the files. "I'd like to be able to apply colors to render":
+  built. "How do we go about getting more accurate and realistic hardware models and knobs?": he was told that common parts will be modeled
+  from real measurements, starting with those on the guitar he is copying, and that a maker's STEP or STL could be loaded for the picture.
+- 28 December 2026: "The photo should have fade controls. You should be able to turn off the pickguard to see the cavities below." Both are in
+  the Show menu, which the drawing and the 3D picture share (`show` in `App.jsx`). A long file name must never push a control off a panel.
+- Same day: "It would be nice to have the cavities crop to inside the plate and pickguard, also leaving wood for the screws, so you can easily
+  create them and be sure they are covered and can be screwed in solid. Let's have the option to make a cavity that is an inward offset of the
+  control plate and/or pickguard, with points that can be further refined": `src/model/underplate.js`; README "Controls, plates and routs".
+- 28 December 2026, five points: "The templates can combine the 2nd and third ... noting which side they would be on (mainly for the tick marks). Also,
+  the user should be able to edit any of the text on them and add custom text. They cannot remove our branding when creating free templates (at some
+  point we may offer paid templates they can make without branding)"; "more routing options for pickups, including for bass pickups" with "appropriate
+  holes in the pickguard for single coils that are mounted to pickguard"; "carved tops ... I can see topo lines that can be easily adjusted"; "semi-hollow
+  builds with flat or carved tops and F-holes, both traditional shaped and custom"; "bass guitars in the most common scale lengths, whatever number of
+  strings users want. When starting a new guitar/bass, it will ask which they want and tailor the UI to only offer appropriate hardware options".
+- 28 December 2026, six points, with drawings, a 3D model and pictures: lipstick pickups, "I just want the original routing option"; "save files as
+  .bcguitar files"; "a floating pickguard option like on a Les Paul with the little clip over the edge to hold it"; "We need Bigsby trems"; "The 3D
+  lighting is a bit blown out"; "More F-hole options". README has each. Copy no shape from the model or the pictures he sent: measure, then draw our own.
 - Look at the neck before sending him any change: the "Back of headstock" view in the app, and a shaded
   rendering of the saved STL itself (he judges the STL in a shiny viewer, where seams show that the app's
   picture hides). The first headstock was sent checked by numbers only.
 - Electric Herald is a collection of other people's drawings, mostly 1:1 PDFs, "left intact with respect
   to original publishers", with accuracy not guaranteed and no license granting reuse. Do not bundle its
-  files or take built-in numbers from them. People can load their own downloads as reference overlays.
+  files or take built-in numbers from them. When he asked for default pickguards for the guitars listed there (24 December 2026), the
+  answer was our own starting shapes, said plainly on the panel, because its drawings cannot be copied. People can load their own downloads as reference overlays.
+- PureCut CNC (github.com/PureCutCNC/purecutcnc, Apache 2.0, one main developer, not yet at 1.0): the owner
+  found it on 21 December 2026 and asked whether to fork or integrate it. Advice given and taken: do not fork
+  (about 548,000 lines, changing daily, not a guitar tool); use it as a place our files go. He asked for a
+  trial: `src/export/purecut.js` writes the body as a PureCut project file (shapes and depths only, never
+  bits, feeds or toolpaths). How PureCut stores things is written at the top of that file. Its format is
+  still changing: before telling him the file works, open one in the current PureCut (clone it, `npm install
+  --ignore-scripts`, run its `decodeProjectFormat` on the file, and open it in its app with `npx vite`).
+  None of PureCut's code is in this repository; keep it that way unless he decides otherwise.
+- LuthierXpert (luthierxpert.com, 2nd Element SAS, France; Windows only, needs its servers for every file):
+  on 22 December 2026 the owner asked to "match and exceed all they offer". The gaps found, in the order
+  agreed: the fretboard and the checks its maker calls a solver (he chose this first; built, below); then a
+  carved top, tremolos and basses; then G-code (finish testing the PureCut route before building our own);
+  then woods, stains and a realistic picture. Where we are already ahead: runs in a browser with no account
+  or server, free DXF, STL and STEP, routing templates with offsets, a source for every number.
+- The fretboard (`src/model/fretboard.js`, 22 December 2026): a Fretboard Designer build file is kept whole
+  in `design.fretboard` (millimeters from the nut) and drawn as the file has it: frets, slots, inlays. Do
+  not re-work frets or inlays here: the file's own numbers are what gets cut. Because the pocket is a
+  direct cutout of the fretboard, loading a file gives the neck the fretboard's width at the nut and the
+  heel (binding included) and reseats the body's corners. The file is used only while scale and fret count
+  still match; fanned and left-handed files are refused. The Fretboard Designer measures the scale along the
+  leaning outer strings, so its frets sit up to 0.06 mm nearer the nut than ours placed along the centerline.
+  The build files in `test/fixtures` were written by the Fretboard Designer's own code (its repository,
+  `mathesonmd/Fretboard-Designer`, is one `index.html`; cloud sessions can attach it read-only). Its
+  calculating code is copied here whole and must not be edited here: see the next entry.
+- Combining the two apps (23 December 2026): "I'd like to roll it directly in so everything happens in one place, but if
+  someone just needs a fretboard, they have that option to create one and export it exactly as the standalone site now
+  does. It makes sense to combine it with the neck since they inform each other." Built: README, "Designing it here".
+  `src/fretboard/engine.js` is the Fretboard Designer's code, word for word. Never edit it or "improve" a file it writes:
+  "exactly" is the requirement, and the tests hold every file to the original's bytes.
+- Will the bridge reach the strings (`src/model/fit.js`): the owner's own Neck Angle Calculator (`solve`,
+  inside the Fretboard Designer) run on this guitar. Its starting numbers are that calculator's own
+  (`src/data/setup.js`, tagged `assumed`, source `neckAngleCalculator`). After any change to `fit.js`, run it
+  against the calculator's `solve` again on random guitars: they agreed to fourteen decimal places. The
+  Gotoh tune-o-matic uses the calculator's Nashville row (11.3 mm anchors): a judgment, said in the data file.
+  The check reports a pocket angle but nothing cuts one: do not let the angle into the model or a file until
+  an angled pocket is built in both solids.
+- The line under the drawing (`src/ui/FitBar.jsx`) only reports the build checks. It must never say more
+  than they found ("nothing to fix", not "the guitar is right").
 - The direction (owner's decision, November 2026): this becomes a guitar-specific CAD/CAM tool. 2D stays
   the master for pockets so they cut crisply; 3D tools are for body contours, neck heels and volutes.
   Body first, then the neck.
@@ -186,15 +361,16 @@ confirmed. If the `gmsh` Python package is installed it also opens the STEP file
 - Layers: `ENGRAVE` black, `CUT_INSIDE` blue (cut first), `CUT_OUTSIDE` red (cut last).
 - Bearing-guided bit: template edge is the finished edge. Guide bushing: (bushing − bit) ÷ 2.
 - Back sheets are mirrored. Round holes are true circles. Straight edges 6 mm or longer are kept exactly.
-- The neck pocket is either a notch in the top template (his T-style master) or its own template
-  (his J-style set). Notch is the default until he decides otherwise.
+- The neck pocket is a closed opening in the cavity template, and the body outline is a template of its own (decided 27 December 2026).
+  A notch in one all-in-one template stays as a choice.
+- Dowel holes on every template by default, contour lines as 1/8 in dashed slots, his logo on each one.
 - Unconfirmed neck numbers are engraved as CHECK notes until confirmed on a real neck.
 
 ## State of the work (November 2026)
 
 **Built:** outline editor with four starting shapes and reference overlays; Fender-pattern neck presets
 and custom necks; a neck pocket that is a direct cutout of the neck (sides on the fretboard's edges), with
-the body's corners snapping onto it; six pickup cavities plus a custom rectangle; three bridges; controls and back cavity;
+the body's corners snapping onto it; guitar and bass pickup cavities plus a custom rectangle; 18 bridges; controls and back cavity;
 arm bevel (rolled like a flat-sander cut: straight along its line, curved across it; optionally flatter,
 blended, or kept between its squares with a run-out) and belly cut (a wide, short cone sized by center,
 length, reach and depth, with a short rim blend); a bevel around the top edge shaped from an inner line
@@ -212,18 +388,88 @@ the neck, its face stepped down, with a scoop from the nut); both drawn lines ha
 holes (three a side or six in a line) on the drawing and in the headstock's own vector file; the nut read
 from a Fretboard Designer file and drawn; a truss rod
 channel for a two-way rod with a pocket for its adjuster at either end, from sizes the builder types in,
-on the drawing and in the neck's own vector file.
+on the drawing, in a cut-away view where it and its adjuster can be dragged to shape, in the 3D picture and in the neck's own vector file; pots, switches and jacks at their real sizes, seen cut through in their rout, with
+checks for what does not fit; pickguards and control plates (around the parts, blank, T-style, drawn, or from an SVG or
+DXF) that carry their parts, with a pattern and a vector file each; routs in the top or back that follow the parts, or
+are drawn; wiring channels and a check that every pickup can be wired; as a trial, the body as a project file for PureCut CNC
+(shapes and depths, no bits or toolpaths); the whole fretboard read from a Fretboard Designer file and drawn
+(frets, slots, dot or block inlays), with the neck and pocket taking its width; a check that the bridge
+reaches the strings (the Neck Angle Calculator's math), naming the pocket depth or angle that would fix it;
+checks that the neck, fretboard, strings and bridge agree; a line under the drawing with the key numbers
+and the first thing to fix.
 
-**Not built:** tremolos, basses, set necks and angled pockets, fanned frets, left-handed bodies,
-carved tops, dragging tuner holes on the drawing, string paths to the tuners, the nut in the 3D picture, a truss rod channel with a curved
-bottom for a one-way rod, the truss rod channel in the 3D picture and the neck's 3D model, the neck's
-heel screw holes, a sculpted
-heel on the body, a roundover in the STEP and STL along a straight edge between two sharp corners (the
+**Also built, 23 December 2026 (second round):** the U ridge volute with 3D handles; plates that follow the body's edge inside its
+roundover; drafting curves (circle, ellipse, straight edge, sweep, hook, S) that outlines can follow.
+
+**Also built, 23 December 2026 (third round):** the reworked screen: eight stages, information bubbles, a light look.
+
+**Also built, 23 December 2026 (fourth round):** the Fretboard Designer inside this app, joined to the neck (a change to either
+changes the other), and "Fretboard only" with every file the standalone page saves.
+
+**Also built, 24 December 2026:** his fourteen points: the binding itself in the picture; inlays from an SVG or DXF, trapezoids either way;
+18 bridges with their routs (tremolos, Floyd Rose, EverTune F, hardtails, wraparound, offset); 15 bass pickups; 8 pots and 14 switches; 15 starting
+pickguards; screws that keep clear of routs; the bevel's line as a drawn line; headstock shapes; steadier 3D views.
+
+**Also built, 24 December 2026 (second round):** the point bar that keeps off the line and drags by a tab; fretboard ends (square,
+round, curved) with binding round them; curves that push a line and let it spring back; the printable grid sheet, squaring up a photo
+of it, and tracing the black line.
+
+**Also built, 26 December 2026:** the headstock begins where the fretboard ends, past the nut, or farther on; the nut in the 3D picture.
+
+**Also built, 26 December 2026 (second round):** bevel sections, blended or separate, with one-click starts for the cutaways; points
+that line up or settle on a grid, and sides made straight, level or upright.
+
+**Also built, 26 December 2026 (third round):** the bevel and its sections on the back edge; a contoured neck heel; neck screws with
+countersunk washers, each recessed to its own depth below the contour.
+
+**Also built, 26 December 2026 (fourth round):** a back side of the drawing; heel shapes (replaced in the fifth round).
+
+**Also built, 26 December 2026 (fifth round):** the neck heel rebuilt around his three lines: green on the outline, red across the back,
+yellow from the side; the body's end rounding out under the neck as part of its outline.
+
+**Also built, 26 December 2026 (sixth round):** the heel's surface as one smooth skin, the same in the 3D views, the slices and the CAD solid.
+
+**Also built, 27 December 2026:** the routing templates as he makes them: an enclosed neck pocket, a separate outline template, dowels under
+the pickguard, add-on templates for other pickups and bridges, large labels with arrows, his logo, scribing slots.
+
+**Also built, 27 December 2026 (second round):** his logo from his own drawings, one lettering height for a set, a slot that points at the
+deepest spot of the arm and belly cuts, dowels on tabs outside the body.
+
+**Also built, 27 December 2026 (third round):** a photo of a guitar brought to true size from its scale length and three lines.
+
+**Also built, 27 December 2026 (fourth round):** quick dragging; lines laid down point by point; pickguards trimmed to what shows and cut in
+two, with a chrome control plate; screws placed by hand; the photo stretched over an angled headstock.
+
+**Also built, 28 December 2026:** pickguard screws at one distance from the edge; a flat neck plate with the back roundover small beside it;
+colors in the 3D picture.
+
+**Also built, 28 December 2026 (second round):** hardware with its real shapes in the 3D picture: pole pieces, knobs, saddles, tremolo arms, screws;
+dragging twice as quick with an edge bevel on (`EdgeIndex.nearest`).
+
+**Also built, 28 December 2026 (third round):** a fade slider for photos, hiding the pickguard; cavities that fill the room under a plate or are
+cut back to it, with wood left at its screws, as points to refine.
+
+**Also built, 28 December 2026 (fourth round):** one outline template for both faces with words that can be changed (the logo cannot be taken off); more
+pickup routs, and a pickguard's holes for the pickups that hang from it; basses; carved tops shaped by topographic lines; semi-hollow bodies with F-holes.
+
+**Also built, 28 December 2026 (fifth round):** the original lipstick pickup rout; `.bcguitar` files; a floating pickguard on its clip; Bigsby B7, B3,
+B6, B5 and B50; lights that never burn out; nine more F-hole shapes.
+
+**Not built:** a drilling guide for the end of the body under a Bigsby's hinge plate, the Bigsby B11, B12 and B16, a floating pickguard bent to the carve, loading a maker's STEP or STL for the picture, a neck plate in any file, a gap between the two pieces of a cut pickguard, correcting a photo for a camera tipped sideways, an add-on template for another neck pocket, router-base insert plugs like the one in the StewMac set, a neck template in the set, neck screws tilted to the heel's slope, a contoured heel on the neck itself, a purfling channel on the back, rounding a corner to a radius, tracing anything but the body from a photo, correcting a lens's bending; drafting curves in the 3D volute view and the truss rod view, a side view drawn over a U ridge; the Neck Angle Calculator's own page
+and templates, other numbers of strings on a guitar, side dots on the guitar's drawing, the fretboard's radius in the 3D picture, a carved top's
+rise in the bridge height check, a chamber that follows a carved top, linings and braces, EverTune T and G,
+Mustang and Toronado bridges, a tremolo's claw screws, set necks and angled pockets, fanned frets, left-handed bodies,
+dragging tuner holes on the drawing, string paths to the tuners, a truss rod channel with a curved
+bottom for a one-way rod, the truss rod channel in the neck's 3D model (STEP and STL), solder lugs and wires as
+shapes, drilled wiring holes and jack bores in any file, a pickguard's beveled edge, the neck's
+heel screw holes, a roundover in the STEP and STL along a straight edge between two sharp corners (the
 body's edge behind the heel: left square, said in the save dialog), STEP roundovers larger than the outline's
 tightest outside curve, the purfling channel in the STEP and STL (it is in the 3D picture and the CNC
-vectors only), the binding channel on the routing templates, whole-guitar balance, ordering cut templates.
+vectors only), the binding channel on the routing templates, whole-guitar balance, ordering cut templates; in the PureCut
+project file: the contours, the neck and headstock, the purfling and binding channels as cuts (they go in as
+guide lines), and any bit, feed or toolpath.
 
-**Never checked in the real world:** nothing has been cut on a laser or routed in wood; the files have
+**Never checked in the real world:** no grid sheet has been printed or photographed (the photos in the tests are made by a program, those of a guitar too); nothing has been cut on a laser or routed in wood; the files have
 not been opened in LightBurn, Vectric or Fusion (the owner opened a STEP file in his 3D printing slicer,
 where it measured exactly right: 326.00 x 472.74 x 44.45 mm, and the STL in Vectric Aspire 12.5, where it
 showed the same size and clean pockets, and the millimeter CNC vector files there too: layers, dotted
@@ -232,11 +478,55 @@ bevel there and found them smooth; inch files have only been re-read by our own 
 the real CDNs serve every library file, the 3D engine included, byte for byte the same as the copies the
 tests use, with the headers the loader needs (checked 13 November 2026; the engine is 5.7 MB compressed),
 but no browser has yet loaded the engine from them; the published artifact has not been opened signed in;
-touch gestures, Safari and Firefox are untried.
+touch gestures, Safari and Firefox are untried; the fretboard reader has only seen build files made in a
+cloud session by the Fretboard Designer's code, not one the owner saved; no bridge has been measured against
+the saddle heights; LuthierXpert itself was never run (its website was read); the PureCut project file has been opened in PureCut (in a
+cloud session, not by the owner), but no toolpath or G-code has been made from one.
 
 **Waiting on the owner:**
-- Notch or separate template as the neck pocket default.
-- Where alignment pins go in his shop, and whether they go through the body.
+- His six points (28 December 2026, fifth round): how deep he routs for a lipstick pickup (27.9 mm assumed); how high his floating pickguards stand (4 mm,
+  assumed); a real Bigsby held against the drawing (its maker's drawing of the B5 disagrees with itself); whether the F-hole shapes are the ones he wanted.
+- His five points (28 December 2026): whether the topographic lines feel right; his usual rise, rim and dip for a carved top; whether stepped carving
+  templates are how he roughs one out; his center block, rim, top and back thickness for a semi-hollow, and his F-hole's length; whether he makes the core
+  and top as two pieces, as assumed; a real bass neck and bridge measured; the new layer names (`TOP_CARVE_...`, `CORE_CHAMBER_...`, `TOP_F_HOLE_...`).
+- Cavities under a plate (28 December 2026): the wood he leaves under a plate's edge and around its screws (3 mm each, assumed).
+- The neck plate (28 December 2026): its small roundover (1/16 in) and taper (30 mm), both assumed; makes or caliper sizes of the pickups, knobs,
+  bridge and tremolo on the guitar he is copying.
+- His five points (27 December 2026): whether dragging is quick on his computer; whether his photo's headstock lines up once its angle is
+  set; whether a cut pickguard needs a gap between its pieces; his control plate's thickness.
+- The photo of a guitar (27 December 2026): whether a real one lines up, and whether its frets and one known width agree.
+- The neck heel (26 December 2026, fifth round): whether the three lines work as he pictured; whether three places for the yellow curve
+  are enough; the starting numbers (16 mm deep, 18 mm lobe, set by eye from his sketch and photos); which washers he uses (StewMac's
+  5/8 in recess to start) and his screw lengths; whether flat recesses suit him or he tilts them; the layer names on the back file.
+- Bevel sections (26 December 2026): whether blended and separate cuts cover his cutaways; his usual width and depth there (26 mm,
+  14 mm and 30 mm run-in to start, assumed); whether the guide layer suits him.
+- Snapping (26 December 2026): whether lining up should be on to start, and the grid off; the spacing he reaches for.
+- Room for the nut (26 December 2026): whether the bend, the volute under it and the first tuner sit right now that they are
+  measured from where the headstock begins; the thickness of his nuts.
+- His four changes (24 December 2026, second message): whether a pushed curve feels right and how far it should spread (60 mm to start,
+  assumed); a real grid sheet printed, taped, drawn on and photographed with his phone; the shape and radius of the fretboard ends
+  he uses (1/4 in corners to start, from his neck heel; the 4 mm curve is assumed).
+- His fourteen points (24 December 2026): whether the 3D controls now feel right; his own bridge measured against its rout, and the
+  spring cavity's length and width (assumed); whether the starting pickguards and headstocks are close enough to be useful; which
+  bridges are still missing; whether a bass (four or five strings, its scale and bridge) should be next.
+- The reworked screen (23 December 2026): the order of the eight stages, whether anything he uses often is now a click too
+  far away, and the look.
+- The U ridge (23 December 2026): whether it matches his sketch, whether the 3D handles give him the control he wants, and his
+  numbers for its height, ramp and cove; the pickguard's margin (2 mm, assumed); whether the drafting curves feel like his
+  French curves, and which sizes or shapes he reaches for.
+- The four-part list (23 December 2026): whether the volute and heel now look right (his earlier designs keep their
+  old 30 mm heel blend; new ones start at 45 mm); his tuners' post size and spacing; his rod's and adjuster's sizes;
+  his own pots, switches, jack and pickguard thickness; whether the plate file and its layer names suit him.
+- The fretboard and the fit checks (22 December 2026): whether a real build file of his loads and looks
+  right; whether the neck should take the fretboard's width on loading (it does now, his pocket rule read
+  that way); his real saddle heights, fret height and action; whether the Gotoh bridge belongs on the
+  calculator's Nashville row; and which gap is next (carved top, tremolo, basses).
+- The joined fretboard (23 December 2026): whether the two parts of the Neck stage feel like one place; whether a new
+  heel or nut width should move the margins, as it does; whether this page should replace the standalone one
+  (`#fretboard`); whether the Neck Angle Calculator's own page should come here too.
+- The templates (27 December 2026): whether the cavity template's neck end is the shape he likes; dash length and spacing (25 mm and 12 mm,
+  assumed); whether 4.5 mm lettering is the size he wants; the tabs' size (6 mm beside the hole, 9 mm round it, assumed) and whether they
+  sit where he puts his; whether dowels in the body go right through, which the back template needs to use them.
 - How ordering a cut template should work.
 - Whether the demo copies of the app work for him (the artifact, and `dist/index.html` opened from disk).
 - The headstock: whether the tongue matches his photos, whether the two drawn lines (side view, tongue
@@ -245,8 +535,10 @@ touch gestures, Safari and Firefox are untried.
   tongue, and the flat headstock's step and scoop; whether the headstock vector file and its layer names
   suit him, and his tuner hole size and spacing.
 - The truss rod: the sizes of the rod he uses (to become the starting numbers), whether the neck's
-  vector file and its layer names suit him, and whether an angled headstock should also start its
-  tilt at the end of the fretboard, not at the nut line, once a nut is loaded.
+  vector file and its layer names suit him.
+- PureCut CNC: whether the trial project file opens for him and is worth keeping, whether to go further
+  (the 3D model inside the project for the contours; the neck and headstock; getting in touch with its
+  developer), and whether he wants PureCut named in the public copy of the app.
 - Electric Herald (electricherald.com): whether to ask its owner about linking to or working with the
   collection, and whether importing a PDF drawing as a reference is worth building.
 - He would adjust the arm bevel and belly cut further but says they will work.
@@ -268,7 +560,7 @@ touch gestures, Safari and Firefox are untried.
   serves the same files from `node_modules`. Change the two packages together: they are a matched pair.
 - Rebuild before committing so `dist/` matches `src/`.
 - Cloud sessions for this repository use the `guitar-designer` environment, which allows electricherald.com,
-  cdn.jsdelivr.net and cdnjs.cloudflare.com. `curl` reaches them; the WebFetch tool does not.
+  luthierxpert.com, cdn.jsdelivr.net and cdnjs.cloudflare.com. `curl` reaches them; the WebFetch tool does not.
 - Publishing (asked for 22 November 2026: "published on blackchapelstudios.com ... so I can test it in
   Chrome and make changes as I find issues"): `.github/workflows/publish.yml` publishes `dist/` with GitHub
   Pages on every change to main, after `npm test`. blackchapelstudios.com itself is not served from GitHub
@@ -277,6 +569,9 @@ touch gestures, Safari and Firefox are untried.
   His decisions that day: the T-style and J-style outlines ship in the public copy; merge the work into
   main so main is the live version. From then on each fix goes in through a small pull request to main.
   He was not sure which GitHub plan he has: Pages on a private repository needs a paid plan.
+- 28 December 2026: "Let's get this published on blackchapelstudios.com as a beta. I want to get some people using it and testing it." His site shows
+  each designer as a Squarespace page with a Launch button that opens the app at its own address, so this one opens the GitHub Pages address.
+  Main is now what the public uses: test fully before anything goes there, and never break opening an older saved design.
 - The owner's demo copy is the claude.ai artifact at https://claude.ai/artifact/5xPFL1MRmtKgMuWZZbzxC3
   (private to him). To refresh it, publish `dist/artifact.html` to that same link with the `downloads`
   capability, not as a new artifact.

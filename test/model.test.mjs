@@ -5,7 +5,9 @@ import { derive } from '../src/model/derive.js';
 import { buildLayers } from '../src/model/solid.js';
 import { buildBodyMesh, meshVolume } from '../src/model/mesh.js';
 import { runChecks, achievable } from '../src/model/checks.js';
-import { buildTemplates, toolOffset, defaultRegHoles, clearanceAt, POCKET_SHEET } from '../src/model/templates.js';
+import { buildTemplates, toolOffset } from '../src/model/templates.js';
+import { centerlineDowels, clearanceAt } from '../src/model/dowels.js';
+import { POCKET_SHEET } from '../src/data/templates.js';
 import { prepare } from '../src/export/prepare.js';
 import { toDXF } from '../src/export/dxf.js';
 import { toSVG } from '../src/export/svg.js';
@@ -182,7 +184,7 @@ function parseDXF(text) {
 }
 
 test('templates: bearing-guided openings equal the cavities, and the DXF reads back true', () => {
-  const d = defaultDesign();
+  const d = defaultDesign(); d.tooling.layout = 'one'; d.tooling.regHoles = [];
   const g = derive(d, { tol: 0.005 });
   const t = buildTemplates(d, g);
   assert.equal(t.problems.length, 0, t.problems.join('; '));
@@ -200,9 +202,9 @@ test('templates: bearing-guided openings equal the cavities, and the DXF reads b
   const back = t.sheets.find((s) => s.id === 'back');
   const cav = back.items.find((i) => i.layer === 'CUT_INSIDE' && !i.hole);
   assert.ok(bbox(cav.poly).cx < 0 && d.cavities[0].x > 0);
-  assert.ok(top.legend.some((l) => /Neck pocket: 5\/8 in deep/.test(l)), top.legend.join(' | '));
+  assert.ok(top.features.some((l) => /Neck pocket: 5\/8 in deep/.test(l)), top.features.join(' | '));
   assert.match(top.legend.join(' '), /CHECK before cutting: nut-to-heel length, nut width, heel corner radius, neck screw position, fretboard overhang/);
-  assert.equal(top.textHeight, 3.2, 'legend fits at full size on the starting design');
+  assert.ok(top.textHeight >= 2.8, 'the title block fits at a readable size on the starting design');
 
   // DXF round trip
   const prep = prepare(t, { tol: 0.01 });
@@ -241,7 +243,7 @@ test('templates: bearing-guided openings equal the cavities, and the DXF reads b
 });
 
 test('templates: guide-bushing offsets are exact and kerf grows the outside, shrinks the openings', () => {
-  const d = defaultDesign();
+  const d = defaultDesign(); d.tooling.layout = 'one'; d.tooling.regHoles = [];
   d.tooling.cavity = { mode: 'bushing', bit: IN / 4, bushing: (5 / 8) * IN };
   d.tooling.outline = { mode: 'bushing', bit: IN / 2, bushing: (3 / 4) * IN };
   near(toolOffset(d.tooling.cavity), (0.625 - 0.25) / 2 * IN, 1e-9);
@@ -263,9 +265,10 @@ test('templates: guide-bushing offsets are exact and kerf grows the outside, shr
   }
   assert.ok(n > 100 && w2 < 0.012, `outline offset error ${w2}`);
   // kerf
-  const k = defaultDesign(); k.tooling.kerf = 0.2;
+  const plain = defaultDesign(); plain.tooling.layout = 'one';
+  const k = defaultDesign(); k.tooling.layout = 'one'; k.tooling.kerf = 0.2;
   const gk = derive(k, { tol: 0.005 });
-  const a0 = buildTemplates(defaultDesign(), gk).sheets[0], a1 = buildTemplates(k, gk).sheets[0];
+  const a0 = buildTemplates(plain, gk).sheets[0], a1 = buildTemplates(k, gk).sheets[0];
   const area = (s, layer) => s.items.filter((i) => i.layer === layer).reduce((sum, i) => sum + Math.abs(signedArea(i.poly)), 0);
   assert.ok(area(a1, 'CUT_OUTSIDE') > area(a0, 'CUT_OUTSIDE') + 50);
   assert.ok(area(a1, 'CUT_INSIDE') < area(a0, 'CUT_INSIDE') - 5);
@@ -320,41 +323,11 @@ test('neck numbers stay flagged until confirmed, and a confirmation lapses when 
   assert.deepEqual(normalizeDesign({ ...defaultDesign(), verified: { nutToHeel: true } }).verified, {});
 });
 
-test('a separate neck pocket template keeps the full outline on top and gives the pocket a closed opening', () => {
-  const d = defaultDesign();
-  d.tooling.pocketSheet = 'own';
-  const g = derive(d, { tol: 0.005 });
-  const t = buildTemplates(d, g);
-  assert.equal(t.problems.length, 0, t.problems.join('; '));
-  assert.deepEqual(t.sheets.map((s) => s.id), ['top', 'pocket', 'back']);
-  const top = t.sheets[0];
-  near(Math.abs(signedArea(top.items.find((i) => i.layer === 'CUT_OUTSIDE').poly)), g.area, 0.5, 'top template is the whole body outline');
-  assert.ok(!top.legend.some((l) => /Neck pocket/.test(l)));
-  assert.equal(top.items.filter((i) => i.hole).length >= 4 + 9 + 3, true, 'neck screw holes are now on the top sheet too');
-  const pk = t.sheets[1];
-  const open = pk.items.filter((i) => i.layer === 'CUT_INSIDE');
-  assert.equal(open.length, 1);
-  const ob = bbox(open[0].poly), outer = pk.items.find((i) => i.layer === 'CUT_OUTSIDE').poly;
-  near(ob.y0, g.heelY, 1e-6, 'opening starts at the pocket end wall');
-  near(ob.w, bbox(g.pocket).w, 0.01, 'opening is the pocket\'s width');
-  assert.ok(open[0].poly.filter((p) => p.y > g.heelY + d.neck.heelCornerR + 0.5).every((p) => Math.abs(Math.abs(p.x) - g.neckHalf(p.y)) < 0.01), 'its sides follow the neck\'s taper');
-  near(ob.y1, g.mouthY + POCKET_SHEET.runout, 1e-6, 'opening runs past the body edge');
-  for (const p of open[0].poly) assert.ok(pointInPoly(p, outer) && distToPoly(p, outer, true).d > POCKET_SHEET.rim - 0.5, 'opening is closed, with a rim all round');
-  // every point of the body outline is on or inside the pocket template, so it can be lined up by its edges
-  for (let i = 0; i < g.outline.length; i += 7) assert.ok(pointInPoly(g.outline[i], outer) || distToPoly(g.outline[i], outer, true).d < 0.02);
-  assert.ok(pk.legend.some((l) => /Neck pocket: 5\/8 in deep/.test(l)) && pk.legend[0].endsWith('NECK POCKET'));
-  // with a bushing the opening grows by the offset on every side
-  const b = defaultDesign(); b.tooling.pocketSheet = 'own'; b.tooling.cavity = { mode: 'bushing', bit: IN / 4, bushing: (5 / 8) * IN };
-  const gb = derive(b, { tol: 0.005 });
-  const ob2 = bbox(buildTemplates(b, gb).sheets[1].items.find((i) => i.layer === 'CUT_INSIDE').poly);
-  near(ob2.w, bbox(gb.pocket).w + 2 * toolOffset(b.tooling.cavity), 0.01); near(ob2.y0, gb.heelY - toolOffset(b.tooling.cavity), 0.01);
-});
-
 test('alignment pin starting spots are clear of every hole and cavity, for every bridge', () => {
   for (const type of Object.keys(BRIDGES)) {
     const d = { ...defaultDesign(), bridge: makeBridge(type) };
     const g = derive(d);
-    const pins = defaultRegHoles(d, g);
+    const pins = centerlineDowels(d, g);
     assert.equal(pins.length, 2);
     for (const p of pins) {
       assert.equal(p.x, 0);
@@ -363,11 +336,11 @@ test('alignment pin starting spots are clear of every hole and cavity, for every
     assert.ok(Math.abs(pins[0].y - pins[1].y) > 120, 'pins are well apart');
     const withPins = { ...d, tooling: { ...d.tooling, regHoles: pins } };
     const res = runChecks(withPins, g, null);
-    assert.deepEqual(res.filter((r) => /Alignment pin/.test(r.title)).map((r) => r.title), [], type);
-    // the same two holes are cut in the top and the back template
+    assert.deepEqual(res.filter((r) => /Dowel hole/.test(r.title)).map((r) => r.title), [], type);
+    // the same two holes are cut in the cavity, outline and back templates
     const t = buildTemplates(withPins, derive(withPins, { tol: 0.01 }));
     const pinArea = Math.PI * (d.tooling.regPin / 2) ** 2;
-    for (const id of ['top', 'back']) {
+    for (const id of ['top', 'outline', 'back']) {
       const n = t.sheets.find((s) => s.id === id).items.filter((i) => i.hole && Math.abs(Math.abs(signedArea(i.poly)) - pinArea) < 0.05 && Math.abs(bbox(i.poly).cx) < 0.01).length;
       assert.equal(n, 2, `${type} ${id}`);
     }
@@ -376,14 +349,14 @@ test('alignment pin starting spots are clear of every hole and cavity, for every
   const d = defaultDesign();
   const g = derive(d);
   const bad = { ...d, tooling: { ...d.tooling, regHoles: [{ x: 0, y: 40 }, { x: 0, y: g.holes.find((h) => h.kind === 'mount' && Math.abs(h.x) < 1).y }] } };
-  const titles = runChecks(bad, g, null).filter((r) => r.level === 'warn' && /Alignment pin/.test(r.title)).map((r) => r.title);
+  const titles = runChecks(bad, g, null).filter((r) => r.level === 'warn' && /Dowel hole/.test(r.title)).map((r) => r.title);
   assert.equal(titles.length, 2, titles.join(' | '));
   assert.match(titles[0], /sits in the humbucker/); assert.match(titles[1], /runs into a bridge screw hole/);
 });
 
 test('engraved guide lines stop at the legend and at openings', () => {
-  for (const mode of ['top', 'own']) {
-    const d = defaultDesign(); d.tooling.pocketSheet = mode;
+  for (const mode of ['one', 'set']) {
+    const d = defaultDesign(); d.tooling.layout = mode;
     const g = derive(d, { tol: 0.01 });
     for (const sh of buildTemplates(d, g).sheets) {
       assert.ok(sh.legendBox, `${sh.id} has a legend`);
@@ -434,15 +407,13 @@ test('body contours remove the volume their shapes say: a flat arm bevel, bounde
   near(s.dish.depth(-200, 0), 12, 1e-9); near(s.dish.depth(-140, 0), 0, 1e-9); near(s.dish.depth(-170, 0), 12 * 0.5, 1e-9);
   // the back template carries the edge of the cut and its depth; the top template carries the bevel line
   const t = buildTemplates(both, derive(both, { tol: 0.01 }));
-  assert.match(t.sheets.find((x) => x.id === 'back').legend.join(' '), /Belly cut: a shallow cone, inside the engraved curve, 0\.472 in deep at the edge/);
-  assert.match(t.sheets.find((x) => x.id === 'top').legend.join(' '), /Arm bevel: flat, from the engraved line to 0\.394 in deep at the edge/);
+  assert.match(t.sheets.find((x) => x.id === 'outline').features.join(' '), /Back: belly cut: a shallow cone, inside the curve, 0\.472 in deep at the edge/);
+  assert.match(t.sheets.find((x) => x.id === 'outline').features.join(' '), /Front: arm cut: flat, from the line to 0\.394 in deep at the edge/);
 });
 
 test('the legend steps its lettering down to fit a crowded sheet rather than being left off', () => {
-  const d = defaultDesign();
-  d.tooling.pocketSheet = 'own';
+  const d = defaultDesign(); d.tooling.layout = 'one';
   d.contours.arm.on = true; d.contours.belly.on = true;
-  d.tooling.regHoles = defaultRegHoles(d, derive(d));
   const t = buildTemplates(d, derive(d, { tol: 0.01 }));
   assert.deepEqual(t.problems, []);
   for (const sh of t.sheets) {
@@ -459,7 +430,7 @@ test('the legend steps its lettering down to fit a crowded sheet rather than bei
       }
     }
   }
-  assert.ok(t.sheets[0].legend.length >= 14);
+  assert.ok(t.sheets[0].legend.length >= 8);
 });
 
 test('the starting shape is the owner\u2019s outline, with its corners at the neck seated on the pocket\u2019s edges', () => {

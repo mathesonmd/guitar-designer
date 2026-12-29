@@ -5,10 +5,11 @@ import assert from 'node:assert/strict';
 import { defaultDesign, normalizeDesign } from '../src/model/design.js';
 import { derive } from '../src/model/derive.js';
 import { runChecks } from '../src/model/checks.js';
-import { TRUSS_START, cleanTruss, NUT_START, cleanNut, nutFromFretboardFile } from '../src/model/truss.js';
+import { TRUSS_START, cleanTruss, NUT_START, cleanNut, nutFromFretboardFile, backUnder } from '../src/model/truss.js';
+import { neckTriangles } from '../src/model/neckmesh.js';
 import { buildCncVectors, cncDXF, cncReadme } from '../src/export/cnc.js';
 import { expandArcs } from '../src/core/arcfit.js';
-import { bbox } from '../src/core/poly.js';
+import { bbox, signedArea } from '../src/core/poly.js';
 
 const withTruss = (patch) => { const d = defaultDesign(); d.neck.truss = { ...TRUSS_START, on: true, ...patch }; return d; };
 const SIZES = { width: 6, depth: 9, length: 400, fromNut: 12 };
@@ -17,7 +18,7 @@ const near = (a, b, tol, msg) => assert.ok(Math.abs(a - b) <= tol, `${msg || ''}
 
 test('no size is built in: the channel starts switched off with every number at 0, and old files open without one', () => {
   const d = defaultDesign();
-  assert.deepEqual(d.neck.truss, { on: false, adjust: 'head', width: 0, depth: 0, length: 0, fromNut: 0, accessWidth: 0, accessLength: 0, accessDepth: 0 });
+  assert.deepEqual(d.neck.truss, { on: false, adjust: 'head', width: 0, depth: 0, length: 0, fromNut: 0, accessWidth: 0, accessLength: 0, accessDepth: 0, accessR: 0, ends: 'square', adjKind: 'none', adjDia: 0, adjLen: 0, adjAt: 0, adjDeep: 0 });
   assert.equal(derive(d).truss, null);
   const old = JSON.parse(JSON.stringify(d)); delete old.neck.truss;
   assert.deepEqual(normalizeDesign(old).neck.truss, d.neck.truss);
@@ -77,7 +78,7 @@ test('a channel that is too deep, too wide, or runs out of the heel is caught', 
 test('the adjuster’s pocket goes at the chosen end, and needs all three of its sizes', () => {
   const head = derive(withTruss({ ...SIZES, accessWidth: 10, accessLength: 30, accessDepth: 11 })).truss, g = derive(defaultDesign());
   const hb = bbox(head.access.poly);
-  near(hb.y0, g.nutY - 12, 1e-9, 'from the channel’s headstock end'); near(hb.y1, g.nutY + 30, 1e-9, '30 past the end of the fretboard, which is the nut line until a nut is loaded'); near(hb.w, 10, 1e-9);
+  near(hb.y0, g.nutY - 12, 1e-9, 'from the channel’s headstock end'); near(hb.y1, g.nutY + 3.175 + 30, 1e-9, '30 past the end of the fretboard, which is the back of the starting nut until a nut is loaded'); near(hb.w, 10, 1e-9);
   const heel = derive(withTruss({ ...SIZES, adjust: 'heel', accessWidth: 10, accessLength: 30, accessDepth: 11 })).truss, lb = bbox(heel.access.poly);
   near(lb.y1, g.nutY - 412, 1e-9, 'from the channel’s heel end'); near(lb.y0, g.nutY - 442, 1e-9, 'toward the end of the heel');
   const part = withTruss({ ...SIZES, accessWidth: 10 });
@@ -93,9 +94,9 @@ test('the neck gets its own vector file: outline, nut line, and the channel on a
   const ch = box(on(/^TOP_TRUSS_ROD_CHANNEL/)[0]);
   near(ch.w, 6, 1e-9); near(ch.y1, -12, 1e-9, 'y is measured from the nut line'); near(ch.y0, -412, 1e-9); near(ch.cx, 0, 1e-9);
   const ac = box(on(/^TOP_TRUSS_ROD_ADJUSTER_POCKET/)[0]);
-  near(ac.y0, -12, 1e-9); near(ac.y1, 30, 1e-9);
+  near(ac.y0, -12, 1e-9); near(ac.y1, 3.175 + 30, 1e-9, '30 past the end of the fretboard');
   const o = box(on(/^NECK_OUTLINE$/)[0]);
-  near(o.y1, 0, 1e-6, 'the outline ends on the nut line'); near(o.y0, -d.neck.nutToHeel, 1e-6, 'and starts at the end of the heel');
+  near(o.y1, 3.175, 1e-6, 'the outline ends where the headstock begins'); near(o.y0, -d.neck.nutToHeel, 1e-6, 'and starts at the end of the heel');
   assert.ok(o.w < d.neck.heelWidth && o.w > d.neck.nutWidth);
   assert.equal(f.layers.find((L) => /CHANNEL/.test(L.name)).depth, 9);
   // nothing of it leaks into the body's files, and nothing changes there
@@ -111,10 +112,10 @@ test('the neck gets its own vector file: outline, nut line, and the channel on a
   assert.match(text, /The neck file is a separate part/); assert.match(text, /a-cnc-neck\.dxf/);
 });
 
-test('the nut comes only from a Fretboard Designer file: its thickness, a zero fret\u2019s gap, and where the fretboard ends', () => {
+test('the nut comes from the fretboard, or starts at the Fretboard Designer’s own size: its thickness, a zero fret\u2019s gap, and where the fretboard ends', () => {
   const d = defaultDesign();
   assert.deepEqual(d.neck.nut, { thickness: 0, gap: 0, boardPast: 0, mount: 'flush', zeroFret: false });
-  assert.equal(derive(d).nut, null, 'no nut is drawn until a file is loaded');
+  const first = derive(d).nut; assert.ok(first.assumed && first.thickness === 3.175 && first.boardPast === 3.175, 'until it is known the nut has the starting size, marked assumed');
   const old = JSON.parse(JSON.stringify(d)); delete old.neck.nut;
   assert.deepEqual(normalizeDesign(old).neck.nut, NUT_START);
   // the Fretboard Designer's own field names and starting values (inches): flush end
@@ -150,7 +151,7 @@ test('with a nut loaded, the headstock-end pocket and the flat headstock\u2019s 
   const shelf = nutFromFretboardFile({ nutThickness: 0.125, nutMount: 'shelf', spaceBeforeNut: 0.3 }, 25.4);   // board ends 7.62 past the nut line
   const flush = nutFromFretboardFile({ nutThickness: 0.125, nutMount: 'flush' }, 25.4);                         // board ends 3.175 past it
   // the pocket: the same 30 left open on the headstock, measured from wherever the fretboard ends
-  for (const [nut, past] of [[null, 0], [flush, 3.175], [shelf, 7.62]]) {
+  for (const [nut, past] of [[null, 3.175], [flush, 3.175], [shelf, 7.62]]) {
     const d = withTruss(pocket); if (nut) d.neck.nut = nut;
     const g = derive(d), a = g.truss.access, b = bbox(a.poly);
     near(b.y0, g.nutY - 12, 1e-9, 'it starts at the channel\u2019s end'); near(b.y1, g.nutY + past + 30, 1e-9, `it ends 30 past the fretboard (${past} past the nut line)`);
@@ -166,13 +167,81 @@ test('with a nut loaded, the headstock-end pocket and the flat headstock\u2019s 
   // the scoop of a flat headstock: level to the end of the fretboard, then the same arc as before, moved along
   const flat = (nut) => { const q = defaultDesign(); q.neck.head = { ...q.neck.head, kind: 'flat', drop: 5, scoop: 22 }; if (nut) q.neck.nut = nut; return derive(q); };
   const g0 = flat(null), g1 = flat(shelf), h0 = g0.neck.head, h1 = g1.neck.head, top = g0.neck.top;
-  assert.equal(h0.scoopFrom, 0); near(h1.scoopFrom, 7.62, 1e-9);
+  near(g0.neck.lead, 3.175, 1e-9); near(g1.neck.lead, 7.62, 1e-9);
   for (const v of [0, 3, 7.62]) near(h1.faceZ(g1.nutY + v), top, 1e-9, `level ${v} past the nut, under the nut and the board`);
-  for (const v of [1, 8, 15, 22, 30]) near(h1.faceZ(g1.nutY + 7.62 + v), h0.faceZ(g0.nutY + v), 1e-9, 'the same scoop, starting where the fretboard ends');
+  for (const v of [1, 8, 15, 22, 30]) near(h1.faceZ(g1.nutY + 7.62 + v), h0.faceZ(g0.nutY + 3.175 + v), 1e-9, 'the same scoop, starting where the fretboard ends');
   near(h1.faceZ(g1.nutY + 7.62 + 22), top - 5, 1e-9, 'at its full step down one scoop length on');
-  assert.ok(h1.reach >= 7.62 + 22 + 5 - 1e-9, 'the transition is never shorter than the lead and the scoop');
-  // an angled headstock has no scoop, so nothing moves there
-  const ang = defaultDesign(); ang.neck.nut = shelf;
-  assert.equal(derive(ang).neck.head.scoopFrom, 0);
-  near(derive(ang).neck.head.faceZ(derive(ang).nutY + 10), derive(defaultDesign()).neck.head.faceZ(derive(defaultDesign()).nutY + 10), 1e-12);
+  assert.ok(h1.reach >= 22 + 5 - 1e-9, 'the transition is never shorter than the scoop');
+});
+
+/* ---- the adjuster, the pocket's shape, and the pictures of them ---- */
+const FULL = { ...SIZES, length: 420, fromNut: 0, accessWidth: 12, accessLength: 24, accessDepth: 11, adjKind: 'barrel', adjDia: 8, adjLen: 12, adjDeep: 5.5 };
+
+test('the adjuster is drawn only from sizes typed in, and the air around it is measured in the pocket', () => {
+  assert.ok(checks(withTruss({ ...FULL, adjDia: 0 })).some((q) => /adjuster needs its sizes/.test(q.title)));
+  const d = withTruss(FULL), g = derive(d), a = g.truss.adjuster;
+  near(a.y0, g.nutY, 1e-9, 'from the channel’s end'); near(a.y1, g.nutY + 12, 1e-9);
+  near(a.side.v, 2, 1e-9, '(12 - 8) / 2 each side'); near(a.below.v, 1.5, 1e-9, '11 - 5.5 - 4 under it'); near(a.above, 1.5, 1e-9); near(a.beyond, 12 + 3.175, 1e-9);
+  assert.ok(checks(d).some((q) => q.level === 'ok' && /barrel fits its pocket/.test(q.title)));
+  // too narrow, too shallow, and buried in solid wood
+  for (const [patch, re] of [[{ accessWidth: 7 }, /wider than the pocket/], [{ accessDepth: 9 }, /below the pocket’s floor/], [{ adjAt: 18 }, /lies outside the channel and the pocket/]]) {
+    const f = checks(withTruss({ ...FULL, ...patch })).find((q) => /barrel does not fit/.test(q.title));
+    assert.ok(f && f.level === 'error' && re.test(f.detail), JSON.stringify(patch));
+  }
+  // under the fretboard it must stay below the face; past the nut it may stand proud
+  assert.ok(checks(withTruss({ ...FULL, adjAt: -6, adjDeep: 3, accessDepth: 14 })).some((q) => q.level === 'error' && /runs into the fretboard/.test(q.title)));
+  assert.ok(!checks(withTruss({ ...FULL, adjAt: 4, adjDeep: 3 })).some((q) => /runs into the fretboard/.test(q.title)));
+  // at the heel end it lies the other way
+  const h = derive(withTruss({ ...FULL, adjust: 'heel' })), b = h.truss.adjuster;
+  near(b.y1, h.nutY - 420, 1e-9); near(b.y0, h.nutY - 432, 1e-9);
+});
+
+test('whether a key reaches the adjuster along the rod is worked out from the headstock’s own face', () => {
+  // a face tilted back 14 degrees drops to the adjuster's middle, 5.5 mm down, 5.5 / tan 14 past where it begins
+  const out = 3.175 + 5.5 / Math.tan((14 * Math.PI) / 180), d = (L) => { const q = withTruss({ ...FULL, accessLength: L }); q.neck.head.angle = 14; return q; };
+  const short = derive(d(18)).truss.adjuster.tool, long = derive(d(24)).truss.adjuster.tool;
+  near(short.out, out, 0.3); assert.equal(short.straight, false); assert.equal(long.straight, true);
+  near(short.tip, (Math.atan2(5.5 - 18 * Math.tan((14 * Math.PI) / 180), 6 + 3.175) * 180) / Math.PI, 0.2, 'the least it has to tip');
+  assert.ok(checks(d(18)).some((q) => /The key has to tip up at least/.test(q.title)));
+});
+
+test('the wood under the pocket is measured to the carved back, past the nut as well', () => {
+  const d = withTruss({ ...FULL, accessWidth: 0.01, accessLength: 0.5 }), g = derive(d);
+  near(g.truss.pocketUnder.t, g.neck.at(g.nutY).depth - 11, 0.3, 'at the nut, on the centerline, it is the neck’s depth less the pocket’s');
+  // far up the headstock's flat, its thickness less what the tilted face leaves of the cut
+  const back = backUnder(g.neck), hd = g.neck.head, y = g.neck.headY + hd.reach * hd.cos + 25;
+  near(hd.faceZ(y) - back(0, y), hd.thick / hd.cos, 1e-6);
+  assert.ok(checks(withTruss({ ...FULL, accessDepth: 25 })).some((q) => q.level === 'error' && /pocket cuts through the back/.test(q.title)));
+});
+
+test('rounded pocket corners and channel ends reach the vector file as true arcs, with no sliver between channel and pocket', () => {
+  const d = withTruss({ ...FULL, accessR: 3, ends: 'round' }), g = derive(d, { tol: 0.005 }), f = buildCncVectors(d, g).files.find((q) => q.side === 'neck');
+  const one = (re) => f.paths.find((p) => re.test(p.layer)).verts, area = (v) => Math.abs(signedArea(expandArcs(v, true)));
+  const pocket = one(/ADJUSTER_POCKET/), channel = one(/ROD_CHANNEL/);
+  assert.equal(pocket.filter((q) => Math.abs(q.bulge) > 0.3).length, 4, 'four quarter-circle corners');
+  near(area(pocket), 12 * (24 + 3.175) - (4 - Math.PI) * 9, 0.1);
+  // the channel's far end is a half circle; its end in the pocket stays square and runs past the corners
+  near(bbox(expandArcs(channel, true)).y1, 3, 1e-6); near(area(channel), 6 * 423 - ((4 - Math.PI) * 9) / 2, 0.1);
+});
+
+test('the 3D picture cuts exactly the channel and the pocket out of the neck', () => {
+  const vol = (tris) => tris.reduce((s, [a, b, c]) => s + (a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6, 0);
+  for (const [head, patch] of [[{}, {}], [{ kind: 'flat' }, {}], [{ on: false }, { accessWidth: 0, ends: 'round' }], [{}, { adjust: 'heel', accessLength: 20, accessR: 0 }]]) {
+    const d = withTruss({ ...FULL, accessR: 3, ...patch }); Object.assign(d.neck.head, head);
+    const g = derive(d), tr = g.truss, top = g.neck.top, cuts = [{ poly: tr.channel, z: top - tr.depth }, ...(tr.access ? [{ poly: tr.access.poly, z: top - tr.access.depth }] : [])];
+    const got = vol(neckTriangles(g.neck).tris) - vol(neckTriangles(g.neck, cuts).tris);
+    // what should come out, summed in thin slices along the neck
+    const width = (poly, y) => { let a = Infinity, b = -Infinity; poly.forEach((p, i) => { const q = poly[(i + 1) % poly.length]; if ((p.y > y) !== (q.y > y)) { const x = p.x + ((q.x - p.x) * (y - p.y)) / (q.y - p.y); a = Math.min(a, x); b = Math.max(b, x); } }); return b > a ? b - a : 0; };
+    let want = 0; const h = 0.05;
+    for (let y = g.heelY + h / 2; y < g.nutY + 60; y += h) {
+      const face = g.neck.head ? g.neck.head.faceZ(y) : top, wc = width(tr.channel, y), wa = tr.access ? width(tr.access.poly, y) : 0;
+      const dc = Math.max(0, face - (top - tr.depth)), da = tr.access ? Math.max(0, face - (top - tr.access.depth)) : 0;
+      want += h * (wa * da + Math.max(0, wc - wa) * dc);
+    }
+    near(got, want, want * 0.004, JSON.stringify([head, patch]));
+    // and nothing is left standing in them (a thin wall across the channel weighs next to nothing)
+    const y0 = Math.min(tr.yHeel, tr.access ? tr.access.y0 : Infinity) + 3.2, y1 = Math.min(g.nutY + 5, Math.max(tr.yHead, tr.access ? tr.access.y1 : -Infinity) - 3.2);
+    const standing = neckTriangles(g.neck, cuts).tris.filter((t) => t.every((p) => Math.abs(p[0]) < 3.01 && p[1] > y0 && p[1] < y1 && p[2] > top - 12) && Math.max(...t.map((p) => p[1])) - Math.min(...t.map((p) => p[1])) < 1e-6 && Math.max(...t.map((p) => p[2])) > top - 5 && Math.max(...t.map((p) => p[0])) - Math.min(...t.map((p) => p[0])) > 0.5);
+    assert.equal(standing.length, 0, 'a wall stands across the channel');
+  }
 });

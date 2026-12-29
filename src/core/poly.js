@@ -1,5 +1,4 @@
 // Polygon / polyline helpers. A polygon is an array of {x, y}; closed polygons do not repeat the first point.
-import { distPointSeg } from './vec.js';
 
 export function signedArea(p) {
   let a = 0;
@@ -58,15 +57,23 @@ export function pointInPoly(pt, p) {
   return inside;
 }
 
+// Closed lines sorted into shapes: each outer line with the holes directly inside it.
+export function nest(polys) {
+  const inside = polys.map((p, i) => polys.reduce((n, q, j) => n + (i !== j && pointInPoly(p[0], q) ? 1 : 0), 0));
+  return polys.flatMap((outer, i) => (inside[i] % 2 ? [] : [{ outer, holes: polys.filter((q, j) => inside[j] === inside[i] + 1 && pointInPoly(q[0], outer)) }]));
+}
+
 // Minimum distance from a point to a polygon boundary (closed) or polyline (open).
 export function distToPoly(pt, p, closed = true) {
-  let best = { d: Infinity, x: 0, y: 0, i: -1 };
-  const n = p.length;
-  for (let i = 0; i < (closed ? n : n - 1); i++) {
-    const r = distPointSeg(pt, p[i], p[(i + 1) % n]);
-    if (r.d < best.d) best = { d: r.d, x: r.x, y: r.y, i };
+  // (written out in full, not through distPointSeg: nearly everything on the drawing is measured with it)
+  const n = p.length, px = pt.x, py = pt.y; let least = Infinity, x = 0, y = 0, i = -1;
+  for (let k = 0; k < (closed ? n : n - 1); k++) {
+    const a = p[k], b = p[k + 1 < n ? k + 1 : 0], dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy;
+    let t = l2 > 0 ? ((px - a.x) * dx + (py - a.y) * dy) / l2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t;
+    const qx = a.x + dx * t, qy = a.y + dy * t, d2 = (px - qx) * (px - qx) + (py - qy) * (py - qy);
+    if (d2 < least) { least = d2; x = qx; y = qy; i = k; }
   }
-  return best;
+  return { d: Math.sqrt(least), x, y, i };
 }
 
 // Signed distance: negative inside, positive outside.
@@ -88,6 +95,15 @@ export function minDistPolys(a, b) {
     if (r.d < best.d) best = { d: r.d, a: { x: r.x, y: r.y }, b: { x: v.x, y: v.y } };
   }
   return best;
+}
+
+export function convexHull(pts) {
+  const p = pts.slice().sort((a, b) => a.x - b.x || a.y - b.y), half = (l) => {
+    const h = [];
+    for (const q of l) { while (h.length > 1 && (h[h.length - 1].x - h[h.length - 2].x) * (q.y - h[h.length - 2].y) - (h[h.length - 1].y - h[h.length - 2].y) * (q.x - h[h.length - 2].x) <= 0) h.pop(); h.push(q); }
+    return h.slice(0, -1);
+  };
+  return [...half(p), ...half(p.reverse())];
 }
 
 export const translate = (p, dx, dy) => p.map((q) => ({ x: q.x + dx, y: q.y + dy }));
