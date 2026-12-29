@@ -477,7 +477,7 @@ layer names and true circles all came through; he also looked at the arm bevel, 
 bevel there and found them smooth; inch files have only been re-read by our own checker);
 the real CDNs serve every library file, the 3D engine included, byte for byte the same as the copies the
 tests use, with the headers the loader needs (checked 13 November 2026; the engine is 5.7 MB compressed),
-but no browser has yet loaded the engine from them; the published artifact has not been opened signed in;
+and on 28 December 2026 Chromium loaded them all from there on the published page and saved a STEP and an STL; the published artifact has not been opened signed in;
 touch gestures, Safari and Firefox are untried; the fretboard reader has only seen build files made in a
 cloud session by the Fretboard Designer's code, not one the owner saved; no bridge has been measured against
 the saddle heights; LuthierXpert itself was never run (its website was read); the PureCut project file has been opened in PureCut (in a
