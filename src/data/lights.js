@@ -17,3 +17,6 @@ export function brightness(n, L = LIGHTS) {
   for (const [i, ...p] of Object.values(L.from)) v += i * Math.max(0, (n[0] * p[0] + n[1] * p[1] + n[2] * p[2]) / Math.hypot(...p));
   return v;
 }
+
+// How rough painted wood looks, 0 a mirror to 1 chalk. Below about 0.4 the main lamp's reflection turns a patch of any color white.
+export const PAINT_ROUGH = 0.46;

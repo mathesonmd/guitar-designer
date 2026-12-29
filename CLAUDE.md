@@ -25,7 +25,7 @@ from what this app produces, so these rules carry more weight than speed.
 
 ## Before saying a change is done
 
-    npm test                  # 427 geometry and export tests (many of them build a CAD solid)
+    npm test                  # 428 geometry and export tests (many of them build a CAD solid)
     npm run build
     node test/interact.mjs    # 81 click-through steps in headless Chromium
     node test/viewer.mjs      # 25 checks of the claude.ai artifact build

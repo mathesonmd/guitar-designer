@@ -1,7 +1,7 @@
 import { bridgeSolids, pickupFrame, pickupSolids, knobSolids, controlTop, plateScrews, floatSolids, hardwareTriangles } from '../model/hardware3d.js';
 import Colors from './Colors.jsx';
 import { METALS, LOOKS_START } from '../data/colors.js';
-import { LIGHTS } from '../data/lights.js';
+import { LIGHTS, PAINT_ROUGH } from '../data/lights.js';
 import { bindingColor } from '../data/binding.js';
 import { partFits, footprint } from '../model/controls.js';
 import { edgeDrop } from '../model/carve.js';
@@ -39,8 +39,8 @@ function paint(st, looks, wood) {
   for (const group of [st.body, st.extras]) group.traverse((o) => {
     const m = o.material, part = m && m.userData.part; if (!part) return;
     if (part === 'body') {
-      if (L.finish === 'solid') set(m, L.body, 0.24, 0, 0.35); else if (L.finish === 'metallic') { set(m, L.body, 0.58, 0.4, 0.35); m.color.multiplyScalar(0.62); }
-      else { m.color.set(wood); if (L.finish === 'tint') { const c = m.color.clone(); set(m, L.body, 0.24, 0, 0.3); m.color.lerp(c, 0.25); } else set(m, wood, 0.56, 0.02, 0); }
+      if (L.finish === 'solid') set(m, L.body, PAINT_ROUGH, 0, 0.35); else if (L.finish === 'metallic') { set(m, L.body, 0.58, 0.4, 0.35); m.color.multiplyScalar(0.62); }
+      else { m.color.set(wood); if (L.finish === 'tint') { const c = m.color.clone(); set(m, L.body, PAINT_ROUGH, 0, 0.3); m.color.lerp(c, 0.25); } else set(m, wood, 0.56, 0.02, 0); }
     } else if (part === 'steel') set(m, '#c9ccd0', 0.3, 1, 0.9);
     else if (part === 'metal' || L[part] === 'metal') set(m, metal, rough, 1, 0.8);
     else set(m, L[part], part === 'board' ? 0.7 : 0.45, 0, 0);
