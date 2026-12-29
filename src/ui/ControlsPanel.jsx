@@ -3,6 +3,7 @@ import { Len, Num, Seg, Check, Row, Basis } from './widgets.jsx';
 import { Group, Tip, TipArea, AddMenu, MenuGroup } from './panelkit.jsx';
 import { partHow, PLATE_HOW, ROUT_HOW } from '../data/howto.js';
 import { fmtWithUnit, fmtLen } from '../core/units.js';
+import { withSGuard } from '../model/sguard.js';
 import { PICKGUARDS, PICKGUARD_NOTE } from '../data/pickguards.js';
 import { low } from '../model/checks.js';
 import { PART_TYPES, PART_FAMILIES, FOLLOW_BASIS, PLATE_BASIS, FLOAT_BASIS, FLOAT_START, CHANNEL_KINDS } from '../data/controls.js';
@@ -118,7 +119,7 @@ export default function ControlsPanel({ design, g, sel, setSel, change, onImport
         <button role="menuitem" data-k="plate-t" onClick={() => { const m = middle(), t = tStylePlate(newId, m.x, m.y - 5); startPlate(t.plate, t.parts, (d) => ({ controls: t.parts, cavities: [...d.cavities.filter((c) => c.shape === 'free'), defaultFollow(t.plate.id, newId('cv'), 'Control cavity', d.body.thickness)] })); }}>T-style control plate</button>
         </MenuGroup>
         {design.kind !== 'bass' && <MenuGroup label="Starting pickguards, drawn for this app">
-        {Object.entries(PICKGUARDS).map(([k, q]) => <button key={k} role="menuitem" data-guard={k} onClick={() => { const p = startingGuard(design, k, newId('pl')); change((d) => withGuard(d, p, newId)); setSel({ kind: 'plate', id: p.id }); }}>{q.label}<small>{q.like}</small></button>)}
+        {Object.entries(PICKGUARDS).map(([k, q]) => <button key={k} role="menuitem" data-guard={k} onClick={() => { const next = k === 's' ? withSGuard(design, newId) : withGuard(design, startingGuard(design, k, newId('pl')), newId); change(() => next); setSel({ kind: 'plate', id: next.plates[next.plates.length - 1].id }); }}>{q.label}<small>{q.like}</small></button>)}
         </MenuGroup>}
       </AddMenu></>}>
       {!plates.length && <p className="note">Hang the controls from a pickguard or plate, not the wood.</p>}

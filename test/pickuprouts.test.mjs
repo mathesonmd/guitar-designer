@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { defaultDesign, makePickup, normalizeDesign, makeBridge } from '../src/model/design.js';
 import { derive } from '../src/model/derive.js';
 import { buildTemplates } from '../src/model/templates.js';
+import { withSGuard } from '../src/model/sguard.js';
 import { startingGuard, withGuard } from '../src/model/controls.js';
 import { PICKUPS, routOf, routChoices, HANG_HOLE } from '../src/data/pickups.js';
 import { PICKUP_ROUTS } from '../src/data/pickuprouts.js';
@@ -51,7 +52,7 @@ test('the screw holes that go with a rout are on the templates: beside it on the
 });
 
 test('a pickguard has two holes for each pickup that hangs from it, at that pickup\u2019s own spacing, and its screws keep off them', () => {
-  let d = defaultDesign(); d.cavities = []; d.bridge = makeBridge('trem2'); d = withGuard(d, startingGuard(d, 's', id('pl')), id);
+  let d = defaultDesign(); d.cavities = []; d.bridge = makeBridge('trem2'); d = withSGuard(d, id);
   const plate = derive(d, { tol: 0.005 }).plates[0], held = plate.holes.filter((h) => h.what === 'Pickup screw');
   assert.equal(held.length, 2 * d.pickups.length);
   for (const p of d.pickups) {

@@ -81,6 +81,7 @@ export const SOURCES = {
   miniToggle: { title: 'StewMac: mini toggle switch, item 7466', url: 'https://www.stewmac.com/item/7466' },
   jack: { title: 'StewMac: Switchcraft output jacks', url: 'https://www.stewmac.com/electronics/components-and-parts/jacks/switchcraft-output-jack/' },
   warmothConversion: { title: 'Warmoth: guitar neck scale conversion', url: 'https://warmoth.com/guitar-neck-scale-conversion' },
+  guardSize: { title: 'Amplified Parts: S-style replacement pickguard, 279 x 228 mm', url: 'https://www.amplifiedparts.com/node/42831/ask' },
   guykerLock: { title: 'Guyker: string locks for headless guitars', url: 'https://guyker.com/' },
   hipshotHeadless6: { title: 'Hipshot: six-string headless bridge drawing 4H600', url: 'https://docs.hipshotproducts.com/4H600_6_STRING_GUITAR_HEADLESS_FIXED_BRIDGE_DIMENSIONS.pdf' },
   hipshotHeadless7: { title: 'Hipshot: seven-string headless bridge drawing 4H700', url: 'https://docs.hipshotproducts.com/4H700_7_STRING_GUITAR_HEADLESS_FIXED_BRIDGE_DIMENSIONS.pdf' },

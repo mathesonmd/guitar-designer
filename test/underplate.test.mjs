@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { defaultDesign, normalizeDesign, makeCavity } from '../src/model/design.js';
 import { derive } from '../src/model/derive.js';
 import { runChecks } from '../src/model/checks.js';
+import { withSGuard } from '../src/model/sguard.js';
 import * as C from '../src/model/controls.js';
 import { cavityUnder, cavityPoints } from '../src/model/underplate.js';
 import { splitPlate, placeScrew } from '../src/model/platecut.js';
@@ -19,7 +20,7 @@ const ids = () => { let n = 0; return (p) => `${p}-${++n}`; };
 const area = (p) => Math.abs(signedArea(p));
 const newId = ids();
 const tPlate = () => { const d = defaultDesign(), t = C.tStylePlate(newId, 92, -40); return { ...d, controls: t.parts, plates: [t.plate], cavities: [C.defaultFollow(t.plate.id, newId('cv'), 'Control cavity', 44)] }; };
-const guarded = (k) => { const d = defaultDesign(); return C.withGuard(d, C.startingGuard(d, k, 'guard'), newId); };
+const guarded = (k) => { const d = defaultDesign(); return k === 's' ? withSGuard(d, newId, 'guard') : C.withGuard(d, C.startingGuard(d, k, 'guard'), newId); };
 const cav = (d, id) => derive(d).cavities.find((c) => c.id === id);
 // every plate screw keeps its wood, and the plate's edge its rim
 const holds = (d, id, slack = 0.03) => {
