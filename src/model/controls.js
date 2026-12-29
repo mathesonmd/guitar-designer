@@ -196,8 +196,8 @@ export function hull(polys) {
 }
 // One of the starting pickguards (data/pickguards.js) in its place on this guitar. Smooth points get handles along the
 // line between their neighbors, a third as long as the way to each; corners get none.
-export function startingGuard(design, key, id) {
-  const { label, n, ring, float } = PICKGUARDS[key], N = ring.length, xs = ring.map((q) => q[0]), ys = ring.map((q) => q[1]);
+export function startingGuard(design, key, id, own) {
+  const { label, n, float } = PICKGUARDS[key], ring = own || PICKGUARDS[key].ring, N = ring.length, xs = ring.map((q) => q[0]), ys = ring.map((q) => q[1]);
   const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
   let nodes = ring.map(([x, y, corner], i) => {
     const a = ring[(i + N - 1) % N], b = ring[(i + 1) % N], la = Math.hypot(x - a[0], y - a[1]), lb = Math.hypot(b[0] - x, b[1] - y);

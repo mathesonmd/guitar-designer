@@ -145,8 +145,8 @@ export const PICKUPS = {
   charlie: housing('Charlie Christian', 98.4, 36.4, 4, 'The pickup itself is drawn 0.8 mm inside its rout: no drawing of it was found.', {
     routeNote: 'Roswell template 219109: 100.0 x 38.0 mm, corners to a 5.0 mm radius.', depthNote: 'Roswell: 1 in. Warmoth: 0.925 in.', basis: 'published', src: ['roswell', 'warmothPickupRouts'], route: () => roundRect(100, 38, 5), depth: IN, defaultPos: 'neck' }),
   miniHum: legged('Mini humbucker', 65.8, 27.8, 74.3, 'Seymour Duncan Vintage Mini Humbucker: 2.590 x 1.095 in (65.8 x 27.8 mm), screws 2.924 in (74.3 mm) apart.', { src: ['killerRig', 'warmothPickupRouts'], depthNote: 'Warmoth: 3/4 in (19.05 mm).' }),
-  hum7: legged('Humbucker, seven strings', 78, 35.2, 88, 'Seymour Duncan, seven strings, no cover: 3.071 x 1.384 in (78.0 x 35.2 mm), screws 3.465 in (88.0 mm) apart.', { src: ['killerRig', 'duncanSizes'] }),
-  hum8: legged('Humbucker, eight strings', 90.8, 37.1, 95.3, 'DiMarzio, eight strings, no cover: 3.574 x 1.46 in (90.8 x 37.1 mm), screws 3.75 in (95.3 mm) apart. Seymour Duncan’s screws are 3.770 in apart.', { src: ['killerRig', 'duncanSizes'] }),
+  hum7: legged('Humbucker, seven strings', 78, 35.2, 88, 'Seymour Duncan, seven strings, no cover: 3.071 x 1.384 in (78.0 x 35.2 mm), screws 3.465 in (88.0 mm) apart.', { poles: 7, poleSpread: 63, src: ['killerRig', 'duncanSizes'] }),
+  hum8: legged('Humbucker, eight strings', 90.8, 37.1, 95.3, 'DiMarzio, eight strings, no cover: 3.574 x 1.46 in (90.8 x 37.1 mm), screws 3.75 in (95.3 mm) apart. Seymour Duncan’s screws are 3.770 in apart.', { poles: 8, poleSpread: 73.5, src: ['killerRig', 'duncanSizes'] }),
   bassP: bass('P-style bass, split', (p) => (p && p.flip ? mirrorX(pRout()) : pRout()), `Warmoth’s rout: 3.678 x 2.28 in (93 x 58 mm) without its ears; the same diagram serves four and five strings. ${EARS}`, { hasFlip: true, flipLabel: 'Reversed: treble half nearer the neck' }),
   bassP51: bass('P-style bass, 1951 single coil', (p) => {
     const w = 16.2, y0 = -w / 2, tab = [{ x: -34, y: y0 + 0.6 }, { x: 34, y: y0 + 0.6 }, { x: 8.1, y: w / 2 - 1.06 * IN }, { x: -8.1, y: w / 2 - 1.06 * IN }].reverse();
@@ -189,8 +189,11 @@ export const PICKUPS = {
 
 export const PICKUP_FAMILIES = [['Guitar pickups', (k) => !PICKUPS[k].family && k !== 'custom'], ['Bass pickups', (k) => PICKUPS[k].family === 'Bass pickups'], ['Your own', (k) => k === 'custom']].map(([name, ok]) => [name, Object.keys(PICKUPS).filter(ok)]);
 
-// The pickups to offer for a guitar or for a bass.
-export const pickupFamilies = (kind) => PICKUP_FAMILIES.filter(([name]) => name !== (kind === 'bass' ? 'Guitar pickups' : 'Bass pickups'));
+// The pickups to offer for a guitar or for a bass. A guitar's are for six strings but for the two made for seven and eight, so with
+// `count` strings only those that are wide enough are offered; without it, all of them.
+const WIDE = { 7: 'hum7', 8: 'hum8' };
+export const pickupFamilies = (kind, count) => PICKUP_FAMILIES.filter(([name]) => name !== (kind === 'bass' ? 'Guitar pickups' : 'Bass pickups'))
+  .map(([name, keys]) => [name, kind === 'bass' || !count || name === 'Your own' ? keys : keys.filter((k) => { const own = Object.keys(WIDE).find((n) => WIDE[n] === k); return own ? +own === count : count <= 6; })]).filter(([, keys]) => keys.length);
 
 // Starting positions (pickup center, mm from the scale line toward the neck). Bridge and neck are the
 // centers of the pickup routes on the Black Chapel T-style template (40.55 and 156.64 mm); middle is

@@ -1,4 +1,4 @@
-import { bridgeSolids, pickupFrame, pickupSolids, knobSolids, controlTop, plateScrews, floatSolids, hardwareTriangles } from '../model/hardware3d.js';
+import { bridgeSolids, clampSolids, pickupFrame, pickupSolids, knobSolids, controlTop, plateScrews, floatSolids, hardwareTriangles } from '../model/hardware3d.js';
 import Colors from './Colors.jsx';
 import { METALS, LOOKS_START } from '../data/colors.js';
 import { LIGHTS, PAINT_ROUGH } from '../data/lights.js';
@@ -134,7 +134,7 @@ export default function View3D({ design, g, solid, back: fromBack = false, looks
     }
     // inside a semi-hollow body it is dark: what shows through its F-holes
     for (const c of g.cuts) if (c.kind === 'fhole' && g.hollow) { const dark = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape(c.poly.map((q) => new THREE.Vector2(q.x, q.y))), 1), new THREE.MeshBasicMaterial({ color: 0x17110c })); dark.position.z = g.hollow.ceiling + 0.3; st.body.add(dark); }
-    st.home = [0, (g.bbox.y0 + g.bbox.y1) / 2 + (parts ? 90 : 0), solid.T / 2]; st.nut = [0, (g.neck ? g.neck.headY : g.nutY) + 25, solid.T]; st.joint = [0, g.neckScrews.reduce((v, q) => v + q.y, 0) / 4 + 10, 0];
+    st.home = [0, (g.bbox.y0 + g.bbox.y1) / 2 + (parts ? 90 : 0), solid.T / 2]; st.nut = [0, (g.neck ? g.neck.headY : g.nutY) + (g.clamp ? -35 : 25), solid.T]; st.joint = [0, g.neckScrews.reduce((v, q) => v + q.y, 0) / 4 + 10, 0];
     if (!st.placed) { st.target.set(...st.home); st.placed = true; } // after that only the person moves it: a change to the design never does
     paint(st, looksNow.current, WOOD_COLOR[design.body.wood] || WOOD_COLOR.alder); st.render();
   }, [solid, g, design.body.wood, design.body.binding.material, parts]);
@@ -204,6 +204,7 @@ export default function View3D({ design, g, solid, back: fromBack = false, looks
     const solids = [], thick = plateOn ? Math.max(0, ...g.plates.filter((p) => !p.float).map((p) => p.thickness)) : 0, onTop = T + Math.max(0, thick - 2.5), L = looksNow.current || LOOKS_START;
     const zSaddle = T + (g.bridgeDef.tall ? g.bridgeDef.tall + 2 : 8), halfway = g.fretboard ? Math.min(...g.fretboard.map((q) => q.y)) / 2 : 100;
     if (hardOn) solids.push(...bridgeSolids(g, design.bridge.type, T - lowAt(0, -4), zSaddle - lowAt(0, -4)));
+    if (neckOn && g.clamp) solids.push(...clampSolids(g, zHeelTop));
     if (hardOn) for (const p of g.pickups) {
       const own = design.pickups.find((q) => q.id === p.id), at = pickupFrame(own);
       const dip = lowAt(own.x, own.y), made = pickupSolids(own, p.def, at, onTop - dip, L.pickups === 'metal', own.y < halfway); if (made) solids.push(...made); else if (p.body) solids.push({ k: 'slab', part: 'pickups', poly: p.body, z0: T - dip - 2, z1: onTop - dip + 4, ease: 1.2 });
@@ -247,6 +248,8 @@ export default function View3D({ design, g, solid, back: fromBack = false, looks
     // strings
     const sp = [];
     if (!bare) for (const s of g.strings) sp.push(s.nut.x, s.nut.y, zBoardTop + 2.6, s.saddle.x, s.saddle.y, zSaddle);
+    // to the clamp of a headless neck
+    if (!bare && g.clamp) { const c = g.clamp, z = zHeelTop, k = g.neckHalf(c.y) / g.neckHalf(g.nutY); for (const s of g.strings) sp.push(s.nut.x, s.nut.y, zBoardTop + 2.6, s.nut.x * k, c.y + c.l / 2, z + c.high * 0.62); }
     // and back, over the saddles, down to a vibrato's bar
     const vib = hardOn && g.bridge.vibrato, vz = vib ? T - Math.min(6, lowAt(0, vib.front)) + 7 : 0;
     if (!bare && vib) for (const { saddle: s } of g.strings) { const pts = [[s.x, s.y, zSaddle], ...(vib.tensionY === null ? [] : [[s.x, vib.tensionY, vz - 4.8]]), [s.x, vib.barY, vz + (vib.tensionY === null ? 4 : -4)]]; for (let i = 0; i + 1 < pts.length; i++) sp.push(...pts[i], ...pts[i + 1]); }
@@ -279,8 +282,8 @@ export default function View3D({ design, g, solid, back: fromBack = false, looks
       {failed && <div className="toast">3D needs WebGL, which this browser or device has turned off. The drawing and templates still work.</div>}
       <div className="viewopts">
         <Colors looks={looks || LOOKS_START} change={change} edit={edit} begin={begin} commit={commit} />
-        <Seg label="View" value="" onChange={(v) => look(...{ front: [0, Math.PI / 2 - 0.001], back: [Math.PI, Math.PI / 2 - 0.001], angle: [-0.5, 1.22], edge: [Math.PI / 2, Math.PI / 2 - 0.001], joint: [Math.PI - 0.35, 1.2, 'joint'], head: [Math.PI - 0.75, 1.15, 'nut'] }[v])}
-          options={[{ value: 'angle', label: 'Angle' }, { value: 'front', label: 'Front' }, { value: 'back', label: 'Back' }, { value: 'edge', label: 'Edge' }, { value: 'joint', label: 'Neck joint' }, ...(g.neck && g.neck.head && neckOn ? [{ value: 'head', label: 'Back of headstock' }] : [])]} />
+        <Seg label="View" value="" onChange={(v) => look(...{ front: [0, Math.PI / 2 - 0.001], back: [Math.PI, Math.PI / 2 - 0.001], angle: [-0.5, 1.22], edge: [Math.PI / 2, Math.PI / 2 - 0.001], joint: [Math.PI - 0.35, 1.2, 'joint'], head: [Math.PI - 0.75, 1.15, 'nut'], clamp: [-0.55, 0.95, 'nut'] }[v])}
+          options={[{ value: 'angle', label: 'Angle' }, { value: 'front', label: 'Front' }, { value: 'back', label: 'Back' }, { value: 'edge', label: 'Edge' }, { value: 'joint', label: 'Neck joint' }, ...(g.neck && g.neck.head && neckOn ? [{ value: 'head', label: 'Back of headstock' }] : g.clamp && neckOn ? [{ value: 'clamp', label: 'End of the neck' }] : [])]} />
         <div className="float" style={{ position: 'static' }}><Check checked={parts} onChange={(v) => { showLayer('neck3', v); showLayer('hardware3', v); }}>Neck and hardware</Check></div>
         {rod && neckOn && <div className="float" style={{ position: 'static' }}><Check id="v3-board" checked={boardOn} onChange={setBoardOn}>Fretboard and strings</Check></div>}
         {g.plates.length > 0 && <div className="float" style={{ position: 'static' }}><Check id="v3-plate" checked={plateOn} onChange={(v) => showLayer('plates', v)}>{g.plates.length > 1 ? 'Plates' : g.plates[0].name}</Check></div>}

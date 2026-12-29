@@ -1,7 +1,7 @@
 // The quick start: what it asks, in the order a guitar is decided, and what usually goes together.
 // Picking a body fills in the rest with the usual choices for that kind of guitar; an answer the builder gives is never changed by a later one.
 // Which parts go together is a judgment (assumed): it only decides where a new design begins.
-export const HEADS = [{ value: 'flat', label: 'Flat' }, { value: 'angled', label: 'Angled back' }];
+export const HEADS = [{ value: 'flat', label: 'Flat' }, { value: 'angled', label: 'Angled back' }, { value: 'none', label: 'Headless' }];
 export const tunerChoices = (n) => [{ value: '6', label: n === 6 ? 'Six in a line' : 'All in a line' }, { value: '3+3', label: n === 6 ? 'Three a side' : `${Math.ceil(n / 2)} and ${Math.floor(n / 2)}` }];
 
 // Pickup sets, as [neck, middle, bridge]
@@ -15,6 +15,9 @@ export const PICKUP_SETS = {
   ff: { label: 'Two Filter’Trons', set: ['filtertron', null, 'filtertron'] },
   h: { label: 'One humbucker', set: [null, null, 'humbucker'] },
 };
+// ... for a guitar with this many strings
+export const guitarPickupSets = (n) => (n === 6 ? PICKUP_SETS : n === 7 || n === 8 ? { hh: { label: 'Two humbuckers', set: [`hum${n}`, null, `hum${n}`] }, h: { label: 'One humbucker', set: [null, null, `hum${n}`] } }
+  : { own2: { label: 'Two, sized to the strings', set: ['custom', null, 'custom'] }, own1: { label: 'One, sized to the strings', set: [null, null, 'custom'] } });
 export const bassPickupSets = (n) => (n <= 4 ? {
   pj: { label: 'P-style and J-style', set: ['bassP', null, 'bassJBridge'] }, p: { label: 'P-style', set: ['bassP', null, null] }, jj: { label: 'Two J-style', set: ['bassJNeck', null, 'bassJBridge'] }, mm: { label: 'MM-style humbucker', set: [null, null, 'bassMM'] }, soap: { label: 'Two soapbars', set: ['bassEmg35', null, 'bassEmg35'] },
 } : n === 5 ? {
@@ -42,15 +45,18 @@ export const USUAL_BASS = { head: 'flat', tuners: '6', rout: 'back', pots: 3, sw
 // Where the controls land (assumed: spots clear of the hand, to drag from there). Lengths in mm.
 //   inset   from the body's edge to the middle of a pot; more under a pickguard, which has its own edge and screws there
 //   top     how far above the body's end the first one sits
-//   low     how near the body's end the last one may sit; the row starts higher when it would pass that
+//   low     how near the body's end the last one may sit; the row starts higher when it would pass that; `lowShort` for a body that ends at the bridge
 //   plateIn how near the centerline a control plate may come
 //   pitch   between two pots; `blade` from the middle of a blade switch to the pot after it
-export const CONTROL_ROW = { inset: { back: 34, guard: 42 }, pitch: { back: 33, guard: 29 }, blade: { back: 46, guard: 43 }, top: { back: 174, guard: 204 }, least: 62, low: 52, plateIn: { guitar: 50, bass: 58 } };
+export const CONTROL_ROW = { inset: { back: 34, guard: 42 }, pitch: { back: 33, guard: 29 }, blade: { back: 46, guard: 43 }, top: { back: 174, guard: 204 }, least: 62, low: 52, lowShort: 40, plateIn: { guitar: 50, bass: 58 } };
 
 // Bridges that need more body than most of the shapes start with, or more wood round them than the usual pickups leave: the shapes that do have the room.
 export const NEEDS_ROOM = { jazzmaster: ['jstyle'], bigsbyB7: ['jstyle'], bigsbyB3: ['jstyle'], bigsbyB6: ['jstyle'], bigsbyB5: ['jstyle'], bigsbyB50: ['jstyle'], evertune: [] };
 
-// A bass with more strings than this has a wider bridge and pickups, which leave no room for a control plate or a pickguard's rout beside them.
-export const FRONT_ROUT_STRINGS = 5;
+// With more strings than this the bridge and pickups are wider, which leaves no room for a control plate or a pickguard's rout beside them.
+export const FRONT_ROUT_STRINGS = { guitar: 7, bass: 5 };
 // Bridges with an opening for a T-style bridge pickup, which stays where it is on them.
 export const T_BRIDGES = ['tStyle', 'teleVintage', 'teleModern'];
+// Room in a new pickguard (assumed, by eye, about the size of an S-style one): beside the pickups' routs, round a pot's middle, from the
+// body's edge, and how far past the bass-side line it reaches into the treble horn.
+export const GUARD_ROOM = { beside: 13, round: 23, edge: 13, horn: 46 };

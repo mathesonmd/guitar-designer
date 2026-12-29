@@ -11,7 +11,8 @@ import { derive } from '../model/derive.js';
 import { buildLayers } from '../model/solid.js';
 import { runChecks } from '../model/checks.js';
 import { SHOP } from '../data/shop.js';
-import { NECK_PRESETS, NECK_LABELS } from '../data/necks.js';
+import { NECK_PRESETS, NECK_LABELS, neckStandard, guitarNeckKey } from '../data/necks.js';
+import { STRING_CLAMP, HEADLESS_START, FINGER_ROOM, SHORT_BODY } from '../data/headless.js';
 import { bassNeckFrom, bassNeckKey, BASS_TUNERS, BASS_COMPENSATION } from '../data/bass.js';
 import { shapesFor, BASS_BODY } from '../model/bass.js';
 import NewDialog, { ShapePicker } from './NewDialog.jsx';
@@ -504,6 +505,14 @@ function SourcesDialog({ design, onClose }) {
           <tr key={k}><td>{NECK_LABELS[k] || k}</td><td className="v">{typeof neck.values[k] === 'number' ? fmtWithUnit(neck.values[k], u) : ''}</td><td>{key(b[0])}</td><td>{b[2]}{src(b[1])}</td></tr>
         ))}
       </tbody></table></div>
+      <h4>Guitar necks with seven and eight strings, 25-1/2 in</h4>
+      <div className="tablewrap"><table><thead><tr><th>Dimension</th><th>Value</th><th>Basis</th><th>Note and source</th></tr></thead><tbody>
+        {[7, 8].flatMap((n) => { const std = neckStandard(guitarNeckKey(647.7, 22, n)); return ['nutWidth', 'heelWidth'].map((k) => <tr key={k + n}><td>{NECK_LABELS[k]}, {n} strings</td><td className="v">{fmtWithUnit(std.values[k], u)}</td><td>{key(std.basis[k][0])}</td><td>{std.basis[k][2]}{src(std.basis[k][1])}</td></tr>); })}
+      </tbody></table></div>
+      <p>{key('assumed')} Five and nine strings go on from those by 7 mm a string at the nut. The rest of the heel and pocket is the six-string neck’s.</p>
+      <h4>Headless necks</h4>
+      <p>{key('published')} The string clamp starts at {fmtWithUnit(STRING_CLAMP.wide[6], u)}, {fmtWithUnit(STRING_CLAMP.wide[7], u)} or {fmtWithUnit(STRING_CLAMP.wide[8], u)} wide for six, seven and eight strings, {fmtWithUnit(STRING_CLAMP.long, u)} long and {fmtWithUnit(STRING_CLAMP.high, u)} high. {src(STRING_CLAMP.src)}</p>
+      <p>{key('assumed')} The neck runs {fmtWithUnit(HEADLESS_START.stub, u)} past the fretboard. The finger rout behind the bridge starts {fmtWithUnit(FINGER_ROOM.long, u)} long and {fmtWithUnit(FINGER_ROOM.deep, u)} deep, and more than {fmtWithUnit(FINGER_ROOM.most, u)} of body behind the bridge without one gets a warning. A body ended at the bridge stops about {fmtWithUnit(SHORT_BODY, u)} behind it.</p>
       {[4, 5, 6].map((n) => { const std = bassNeckFrom(bassNeckKey(n, 863.6)); return <React.Fragment key={n}>
         <h4>Bass neck and pocket, {n} strings, 34 in</h4>
         <div className="tablewrap"><table><thead><tr><th>Dimension</th><th>Value</th><th>Basis</th><th>Note and source</th></tr></thead><tbody>

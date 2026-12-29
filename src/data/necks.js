@@ -77,20 +77,35 @@ export const GUITAR_SCALES = [
   { mm: 609.6, label: '24 in, short' }, { mm: 628.65, label: '24-3/4 in, Gibson style' }, { mm: 635, label: '25 in' }, { mm: 647.7, label: '25-1/2 in, Fender style' }, { mm: 673.1, label: '26-1/2 in, long' }, { mm: 685.8, label: '27 in, baritone' },
 ];
 export const GUITAR_FRETS = [21, 22, 24];
+// Any number of strings. Ibanez publishes its seven- and eight-string necks (RG7421: 48 mm at the nut and 68 at the 24th fret; RG8: 55 and
+// 80); six is the neck above; the rest go on from those by 7 mm a string at the nut (assumed). The outer strings sit 3.5 mm in from the edge.
+export const GUITAR_STRINGS_MIN = 5, GUITAR_STRINGS_MAX = 9;
+const NUTS = { 6: FENDER_BASE.nutWidth, 7: 48, 8: 55 }, AT_24 = { 7: 68, 8: 80 };
+export const guitarNut = (n) => NUTS[n] || (n < 6 ? NUTS[6] - 7 * (6 - n) : NUTS[8] + 7 * (n - 8));
+export const guitarNutSpread = (n) => (n === 6 ? 1.375 * IN : guitarNut(n) - 7);
+export const GUITAR_SPACING = 10.5; // between strings at the bridge
+export function guitarHeel(n, t) { // t: the end of the heel, as a share of the scale
+  if (n === 6) return FENDER_BASE.heelWidth;
+  const w = AT_24[n] ? guitarNut(n) + ((AT_24[n] - guitarNut(n)) * t) / 0.75 : guitarNutSpread(n) + ((n - 1) * GUITAR_SPACING - guitarNutSpread(n)) * t + 2 * (n < 6 ? 4 : 6.4);
+  return Math.round(w * 10) / 10;
+}
 const PAST_LAST_FRET = 11.8; // fretboard left past the last fret (the 21-fret neck above has this much)
-export const guitarNeckKey = (scale, frets) => (Math.abs(scale - FENDER_BASE.scale) < 0.01 && (frets === 21 || frets === 22) ? `fender${frets}` : `guitar-${Math.round(scale * 1000) / 1000}-${frets}`);
+export const guitarNeckKey = (scale, frets, n = 6) => (n !== 6 ? `guitar-${Math.round(scale * 1000) / 1000}-${frets}-${n}` : Math.abs(scale - FENDER_BASE.scale) < 0.01 && (frets === 21 || frets === 22) ? `fender${frets}` : `guitar-${Math.round(scale * 1000) / 1000}-${frets}`);
 export function guitarNeckFrom(key) {
-  const m = /^guitar-([\d.]+)-(\d+)$/.exec(key || ''); if (!m) return null;
-  const scale = +m[1], frets = +m[2]; if (!(scale >= 500 && scale <= 800 && frets >= 12 && frets <= 27)) return null;
+  const m = /^guitar-([\d.]+)-(\d+)(?:-(\d+))?$/.exec(key || ''); if (!m) return null;
+  const scale = +m[1], frets = +m[2], n = m[3] ? +m[3] : 6; if (!(n >= GUITAR_STRINGS_MIN && n <= GUITAR_STRINGS_MAX && scale >= 500 && scale <= 800 && frets >= 12 && frets <= 27)) return null;
   const heelY = FENDER_BASE.scale - FENDER_BASE.nutToHeel, end = scale * 2 ** (-frets / 12) - PAST_LAST_FRET, listed = GUITAR_SCALES.some((s) => Math.abs(s.mm - scale) < 0.01);
   const values = { ...FENDER_BASE, scale, frets, nutToHeel: Math.round((scale - heelY) * 1000) / 1000, heelCornerR: SHOP.heelCornerR, boardPastHeel: Math.max(0, Math.round((heelY - end) * 10) / 10) };
+  if (n !== 6) Object.assign(values, { nutWidth: guitarNut(n), heelWidth: guitarHeel(n, values.nutToHeel / scale) });
+  const wide = (words) => (AT_24[n] ? ['scaled', n === 7 ? 'ibanez7' : 'ibanez8', words] : ['assumed', null, 'Worked out from the strings: their spacing, and a margin beside the outer two. Measure your neck.']), model = n === 7 ? 'Ibanez RG7421: 48 mm at the nut, 68 mm at the 24th fret.' : 'Ibanez RG8: 55 mm at the nut, 80 mm at the 24th fret.';
   const basis = {
     ...FENDER_BASIS,
+    ...(n === 6 ? {} : { nutWidth: wide(model), heelWidth: wide(`${model} This is that taper where the heel ends. Measure your neck.`) }),
     scale: Math.abs(scale - 628.65) < 0.01 ? ['published', 'warmothConversion', 'Warmoth sells 24-3/4 in necks that bolt to a 25-1/2 in body, with the bridge where it was.'] : listed ? ['published', 'guitarScales', 'One of the scale lengths in Stringjoy’s guide.'] : null,
     nutToHeel: ['assumed', 'warmothConversion', 'The heel stays where a 25-1/2 in neck has it and the nut moves, as on Warmoth’s conversion necks. Measure your neck.'],
     boardPastHeel: ['assumed', null, 'Leaves 11.8 mm of fretboard past the last fret, as a 21-fret neck does. Measure your neck.'],
   };
-  return { label: `Bolt-on, ${+(scale / IN).toFixed(2)} in, ${frets} frets`, values, basis };
+  return { label: `${n === 6 ? 'Bolt-on' : `${n} strings`}, ${+(scale / IN).toFixed(2)} in, ${frets} frets`, ...(n === 6 ? {} : { strings: n }), values, basis };
 }
 
 // A neck standard by its name: one of those above, or one whose name says its scale and frets (and, for a bass, its strings).

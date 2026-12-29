@@ -20,6 +20,8 @@ export default function QuickPreview({ design, label }) {
         {g.bridge.outlines.map((o, i) => <path key={i} d={D(o)} fill="#ced2d8" stroke="#6b7380" {...line} />)}
         {plate && <rect x={plate.x0} y={plate.y0} width={plate.x1 - plate.x0} height={plate.y1 - plate.y0} rx="2" fill="#ced2d8" stroke="#6b7380" {...line} />}
         {g.pickups.map((p) => <path key={p.id} d={D(p.body || p.route)} fill="#23272e" stroke="#23272e" {...line} />)}
+        {g.clamp && <><path d={D([{ x: -g.neckHalf(g.nutY), y: g.nutY }, { x: g.neckHalf(g.nutY), y: g.nutY }, { x: g.neckHalf(up), y: up }, { x: -g.neckHalf(up), y: up }])} fill="#ecd9ba" stroke="var(--text)" {...line} /><path d={D(g.clamp.poly)} fill="#ced2d8" stroke="#6b7380" {...line} /></>}
+        {g.bridge.knobs && g.strings.map((s, i) => <circle key={'k' + i} cx={s.saddle.x} cy={g.bridge.knobs.rear + 4} r="3.6" fill="#f5f6f8" stroke="#6b7380" {...line} />)}
         {head && <path d={D(at(head.poly))} fill="#ecd9ba" stroke="var(--text)" {...line} />}
         <path d={D(g.fretboard)} fill="#4a372b" stroke="#2c211a" {...line} />
         {g.frets.map((f) => <line key={f.n} x1={-f.half} x2={f.half} y1={f.y} y2={f.y} stroke="#d9d3c7" {...line} />)}

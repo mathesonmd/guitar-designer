@@ -223,7 +223,7 @@ export default function Canvas2D({ design, settled, g, sel, setSel, edit, begin,
     else if (k === 'hin' || k === 'hout') { setSel(pick({ kind: 'node', i })); drag.current = { kind: k, i, n0: { ...nodes[i] } }; }
     else if (k === 'pickup') { const p = design.pickups.find((q) => q.id === id); setSel({ kind: 'pickup', id }); drag.current = { kind: 'pickup', id, w0: w, p0: { ...p } }; }
     else if (k === 'control') { const c = design.controls.find((q) => q.id === id); setSel({ kind: 'control', id }); drag.current = { kind: 'control', id, w0: w, p0: { ...c } }; }
-    else if (k === 'tuner') { const t = g.neck.head.tuners[i]; setSel({ kind: 'tuner', i }); drag.current = { kind: 'tuner', t, w0: w, tn: design.neck.head.tuners }; }
+    else if (k === 'tuner') { const t = g.neck.head.tuners[i]; setSel({ kind: 'tuner', i }); drag.current = { kind: 'tuner', t, count: g.neck.head.tuners.filter((q) => q.side === t.side).length, w0: w, tn: design.neck.head.tuners }; }
     else if (k === 'fhole' || k === 'chamber') { const list = k === 'fhole' ? 'fholes' : 'chambers', c = design[list].find((q) => q.id === id); if (!c) return; if (!(item && ofId === id)) setSel({ kind: k, id }); drag.current = { kind: 'inside', list, id, w0: w, p0: { x: c.x, y: c.y }, turned: !!e.target.dataset.twin }; }
     else if (k === 'cavity') { const c = design.cavities.find((q) => q.id === id); if (!(item && ofId === id)) setSel({ kind: 'cavity', id }); drag.current = { kind: 'cavity', id, w, p0: { ...c } }; }
     else if (k === 'plate') { const p = design.plates.find((q) => q.id === id); if (!(item && ofId === id)) setSel({ kind: 'plate', id }); drag.current = { kind: 'plate', id, w0: w, p0: { x: p.x, y: p.y } }; }
@@ -358,7 +358,7 @@ export default function Canvas2D({ design, settled, g, sel, setSel, edit, begin,
       // from the centerline.
       const t = d.t, v = t.v + (w.y - d.w0.y), x = Math.abs(t.x + (w.x - d.w0.x)), r = (q) => Math.round(q * 100) / 100, patch = {};
       if (t.n === 1) patch.first = r(Math.max(10, Math.min(300, v))); else patch.pitch = r(Math.max(12, Math.min(80, (v - d.tn.first) / (t.n - 1))));
-      if (!t.aligned) { const count = String(d.tn.layout) === '6' ? 6 : 3; if (t.n === 1) patch.inFirst = r(Math.min(90, x)); if (t.n === count) patch.inLast = r(Math.min(90, x)); }
+      if (!t.aligned) { const count = d.count; if (t.n === 1) patch.inFirst = r(Math.min(90, x)); if (t.n === count) patch.inLast = r(Math.min(90, x)); }
       edit((ds) => ({ ...ds, neck: { ...ds.neck, head: changeTuners(ds.neck.head, patch, g.strings, ds.neck.nutWidth) } }), T);
     } else if (d.kind === 'inside') { // a chamber or a sound hole (its twin, across the centerline, moves the other way)
       const r = (v) => Math.round(v * 100) / 100, x = r(d.p0.x + (w.x - d.w0.x) * (d.turned ? -1 : 1)), y = r(d.p0.y + w.y - d.w0.y);
@@ -625,6 +625,8 @@ export default function Canvas2D({ design, settled, g, sel, setSel, edit, begin,
           <path d={outlineD} stroke={editing && of === 'body' ? 'var(--torch)' : 'var(--bone)'} strokeWidth={editing && of === 'body' ? 1.8 : 1.6} {...NS} style={{ pointerEvents: 'none' }} />
           {levelD && <path data-k="level" d={levelD} fill="var(--body)" stroke="var(--bone)" strokeWidth="1.4" {...NS} style={{ pointerEvents: 'none' }} />}
           {headD && !(lay && lay.what === 'head') && <path d={headD} fill="var(--body)" fillOpacity={see} stroke={editing && of === 'head' ? 'var(--torch)' : 'var(--bone)'} strokeWidth={editing && of === 'head' ? 1.8 : 1.4} {...NS} style={{ pointerEvents: 'none' }} />}
+          {g.clamp && <path data-k="neck-end" d={`M${-g.neckHalf(g.nutY)} ${g.nutY}L${-g.neckHalf(g.clamp.to)} ${g.clamp.to}H${g.neckHalf(g.clamp.to)}L${g.neckHalf(g.nutY)} ${g.nutY}`} fill="none" stroke="var(--bone)" strokeWidth="1.6" {...NS} style={{ pointerEvents: 'none' }} />}
+          {!back && g.clamp && <path data-k="clamp" d={polyD(g.clamp.poly)} fill="var(--steel)" fillOpacity=".35" stroke="var(--steel)" strokeWidth="1.2" {...NS} style={{ pointerEvents: 'none' }} />}
           {!back && g.nut && <path data-k="board-past-nut" d={'M' + g.nut.board.map((q) => `${q.x} ${q.y}`).join('L') + 'Z'} fill="none" stroke="var(--bone)" strokeWidth="1" opacity=".55" {...NS} style={{ pointerEvents: 'none' }} />}
           {!back && g.nut && <path data-k="nut" d={'M' + g.nut.poly.map((q) => `${q.x} ${q.y}`).join('L') + 'Z'} fill="var(--bone)" fillOpacity=".85" stroke="var(--bone)" strokeWidth="1" {...NS} style={{ pointerEvents: 'none' }} />}
           {!back && g.truss && g.truss.ready && [g.truss.channel, g.truss.access && g.truss.access.poly].filter(Boolean).map((poly, i) => <path key={'truss' + i} data-k="truss" d={'M' + poly.map((q) => `${q.x} ${q.y}`).join('L') + 'Z'} fill="none" stroke={(g.truss.under && g.truss.under.t <= 0) || g.truss.beside <= 0 ? 'var(--torch)' : 'var(--bone)'} strokeWidth="1" strokeDasharray="5 3" opacity=".8" {...NS} style={{ pointerEvents: 'none' }} />)}
@@ -743,6 +745,7 @@ export default function Canvas2D({ design, settled, g, sel, setSel, edit, begin,
                 : <path d={g.frets.map((f) => `M${-f.half} ${f.y}H${f.half}`).join('')} stroke="var(--bone-dim)" strokeWidth="1" {...NS} opacity=".8" />}
               <path d={`M${-g.neckHalf(g.nutY)} ${g.nutY}H${g.neckHalf(g.nutY)}`} stroke="var(--bone)" strokeWidth="2.5" {...NS} />
               <path d={g.strings.map((s) => `M${s.nut.x} ${s.nut.y}L${s.saddle.x} ${s.saddle.y}`).join('')} stroke="var(--steel)" strokeWidth=".8" {...NS} opacity=".75" />
+              {g.clamp && <path data-k="string-to-clamp" d={g.strings.map((s) => `M${s.nut.x} ${s.nut.y}L${s.nut.x * (g.neckHalf(g.clamp.y) / g.neckHalf(g.nutY))} ${g.clamp.y}`).join('')} stroke="var(--steel)" strokeWidth=".8" {...NS} opacity=".75" />}
               {tuners.length > 0 && <path data-k="string-to-post" d={tuners.filter((t) => t.touch).map((t) => `M${g.strings[t.string].nut.x} ${g.nutY}L${t.touch.x} ${t.touch.v + headY}`).join('')} stroke="var(--steel)" strokeWidth=".8" {...NS} opacity=".75" />}
             </g>
           )}
