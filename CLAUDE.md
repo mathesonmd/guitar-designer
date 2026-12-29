@@ -27,7 +27,7 @@ from what this app produces, so these rules carry more weight than speed.
 
     npm test                  # 427 geometry and export tests (many of them build a CAD solid)
     npm run build
-    node test/interact.mjs    # 79 click-through steps in headless Chromium
+    node test/interact.mjs    # 81 click-through steps in headless Chromium
     node test/viewer.mjs      # 25 checks of the claude.ai artifact build
 
 All must pass. Add a test for every new behavior and for every bug fixed. The two browser scripts need
@@ -569,6 +569,9 @@ cloud session, not by the owner), but no toolpath or G-code has been made from o
   His decisions that day: the T-style and J-style outlines ship in the public copy; merge the work into
   main so main is the live version. From then on each fix goes in through a small pull request to main.
   He was not sure which GitHub plan he has: Pages on a private repository needs a paid plan.
+- 28 December 2026: "Let's get this published on blackchapelstudios.com as a beta. I want to get some people using it and testing it." His site shows
+  each designer as a Squarespace page with a Launch button that opens the app at its own address, so this one opens the GitHub Pages address.
+  Main is now what the public uses: test fully before anything goes there, and never break opening an older saved design.
 - The owner's demo copy is the claude.ai artifact at https://claude.ai/artifact/5xPFL1MRmtKgMuWZZbzxC3
   (private to him). To refresh it, publish `dist/artifact.html` to that same link with the `downloads`
   capability, not as a new artifact.

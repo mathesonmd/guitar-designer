@@ -25,6 +25,7 @@ import { HOLLOW_BASIS } from '../data/hollow.js';
 import { fholesFromLines } from '../model/hollow.js';
 import { WASHERS, HEEL_START, NECK_PLATE_START, NECK_PLATE_CLEAR } from '../data/washers.js';
 import { POCKET_SHEET, SCRIBE, ADDON_SHEET, DOWEL, TAB, LETTER, DEEPEST } from '../data/templates.js';
+import { BetaButton } from './Beta.jsx';
 import { SOURCES, BASIS_LABEL } from '../data/sources.js';
 import { SETUP_START, SADDLE_HEIGHTS } from '../data/setup.js';
 import { NUT_THICKNESS_START, TUNER_START, NECK_PROFILES, NECK_PROFILE_BASIS } from '../data/neckprofiles.js';
@@ -408,6 +409,7 @@ export default function App({ keep, setMode, onAlone }) {
     <div className="app">
       <header className="top">
         <a className="logolink" href="https://blackchapelstudios.com" target="_blank" rel="noopener"><img className="logo" src={LOGO} alt="Black Chapel Studios" /></a>
+        <BetaButton place={`Guitar or bass, ${stage}, ${tab}`} />
         <ModeSwitch mode="guitar" setMode={setMode} />
         <Menu label="File">
           <button role="menuitem" onClick={() => setDialog('new')}>New guitar or bass…</button>

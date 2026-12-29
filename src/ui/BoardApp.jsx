@@ -1,3 +1,4 @@
+import { BetaButton } from './Beta.jsx';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { LOGO } from '../assets/logo.js';
 import { computeDesign, DEFAULTS } from '../fretboard/engine.js';
@@ -48,6 +49,7 @@ export default function BoardApp({ keep, setMode, onUse }) {
     <div className="app">
       <header className="top">
         <a className="logolink" href="https://blackchapelstudios.com" target="_blank" rel="noopener"><img className="logo" src={LOGO} alt="Black Chapel Studios" /></a>
+        <BetaButton place="Fretboard only" />
         <ModeSwitch mode="fretboard" setMode={setMode} />
         <Menu label="File">
           <button role="menuitem" onClick={() => change(toUnits(DEFAULTS, now.current.units))}>New fretboard</button>

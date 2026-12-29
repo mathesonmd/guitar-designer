@@ -2100,7 +2100,28 @@ await step('every bubble says what to do: no sources, none empty, none long', as
   const pop = page.locator('.basis .pop'); assert(await pop.count() === 1 && await pop.locator('.src, .k').count() === 0, 'the bubble holds only the instruction');
   await page.screenshot({ path: path.join(out, 'bubble.png') });
 });
+// "Let's get this published on blackchapelstudios.com as a beta. I want to get some people using it and testing it."
+await step('the page says it is a beta, and a problem can be reported in words that are copied, never sent', async () => {
+  for (const mode of ['guitar', 'fretboard']) {
+    if (mode === 'fretboard') await page.evaluate(() => { location.hash = '#fretboard'; }); await settle(500);
+    await page.click('[data-k="beta"]'); const words = await page.inputValue('#beta-report'); assert(/Version: \d+\.\d+\.\d+/.test(words) && /Browser: Mozilla/.test(words) && (mode === 'guitar' ? /Where: Guitar or bass/ : /Where: Fretboard only/).test(words), words);
+    assert(await page.getAttribute('[data-k="contact"]', 'href') === 'https://www.blackchapelstudios.com/contact', 'the contact page'); await page.click('[data-k="copy-report"]'); await settle(200); assert(/Copied|Press Ctrl/.test(await page.locator('.report [role="status"]').innerText()), 'it says what to do next');
+    if (mode === 'guitar') await page.screenshot({ path: path.join(out, 'beta.png') }); await page.keyboard.press('Escape');
+  }
+  await page.evaluate(() => { location.hash = '#design'; }); await settle(500);
+});
 await browser.close();
+
+await step('when the page stops, the design can still be saved to a file and the error reported', async () => {
+  const mine = JSON.stringify({ ...defaultDesign(), name: 'Rescue me' });
+  const o = await open({ init: `if (!sessionStorage.getItem('x')) { sessionStorage.setItem('x', '1'); localStorage.setItem('bcs.gd.design', ${JSON.stringify(mine)}); const was = Array.prototype.flatMap; window.__stop = () => { Array.prototype.flatMap = function () { throw new Error('made to stop by the test'); }; setTimeout(() => { Array.prototype.flatMap = was; }, 1500); }; }` });
+  try {
+    await o.page.evaluate(() => window.__stop()); await o.page.fill('.top input.name', 'Rescue me too').catch(() => {}); await o.page.waitForSelector('[data-k="rescue"]', { timeout: 8000 }); await o.page.waitForTimeout(1700);
+    assert(/made to stop by the test/.test(await o.page.inputValue('#beta-report')), 'the error is in the report'); await o.page.screenshot({ path: path.join(out, 'stopped.png') });
+    const [d] = await Promise.all([o.page.waitForEvent('download'), o.page.click('[data-k="rescue"]')]); assert(/\.bcguitar$/.test(d.suggestedFilename()), d.suggestedFilename());
+    const kept = JSON.parse(fs.readFileSync(await d.path(), 'utf8')); assert(/^Rescue me/.test(kept.name) && kept.outline.nodes.length > 3, 'the whole design');
+  } finally { await o.browser.close(); }
+});
 
 const pass = results.filter((r) => r.ok).length;
 for (const r of results) console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.name}${r.note ? '\n      ' + r.note : ''}`);

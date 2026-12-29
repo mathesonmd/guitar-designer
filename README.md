@@ -17,7 +17,10 @@ The browser scripts need Playwright with Chromium installed; it is not listed in
 
 - `.github/workflows/publish.yml` publishes `dist/` with GitHub Pages whenever the main branch changes,
   after running `npm test`. It needs Pages switched on once in the repository's settings (Source: GitHub
-  Actions). It does nothing on other branches.
+  Actions). It does nothing on other branches. The public address is https://mathesonmd.github.io/guitar-designer/.
+- The public page is a beta (`src/ui/Beta.jsx`): the button at the top says what that means and holds a report to copy into the studio's
+  contact page. Nothing is sent from the page. The version in the report is the one in `package.json`: raise it when a release matters.
+  If the page stops, the last design can be saved to a file before starting fresh (`src/main.jsx`).
 - `dist/index.html` is one complete file, like the Fretboard Designer's `index.html`. Point the host at
   `dist/`, or copy that file to wherever the site is served from.
 - `dist/artifact.html` is the same page without document tags, for publishing as a claude.ai artifact.

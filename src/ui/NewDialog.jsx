@@ -34,6 +34,7 @@ export default function NewDialog({ first, units, onMake, onClose }) {
   const count = (v) => { const n = cleanStrings(v); setCount(n); setFrets(BASS_FRETS(n)); };
   return (
     <Dialog title="What are you building?" onClose={onClose}>
+      {first && <p className="note">This is a beta. Measure your real parts before you cut anything, and use the Beta button at the top to tell us what goes wrong.</p>}
       <div className="kinds" role="group" aria-label="Guitar or bass">
         <button className={`kind ${kind === 'guitar' ? 'on' : ''}`} data-k="new-guitar" aria-pressed={kind === 'guitar'} onClick={() => setKind('guitar')}><b>Guitar</b><span>Six strings</span></button>
         <button className={`kind ${kind === 'bass' ? 'on' : ''}`} data-k="new-bass" aria-pressed={kind === 'bass'} onClick={() => setKind('bass')}><b>Bass</b><span>Any number of strings</span></button>

@@ -16,7 +16,7 @@ const result = await build({
   jsx: 'transform', loader: { '.js': 'jsx' },
   alias: { react: shim('react.cjs'), 'react-dom/client': shim('react-dom-client.cjs'), 'react-dom': shim('react-dom.cjs'), three: shim('three.cjs'), 'clipper-lib': shim('clipper.cjs'), jspdf: shim('jspdf.cjs') },
   // the 3D engine is fetched on demand at the versions pinned in package.json (see src/ui/cadEngine.js)
-  define: { __CAD_WRAPPER_VERSION__: JSON.stringify(pkg.devDependencies.replicad), __CAD_ENGINE_VERSION__: JSON.stringify(pkg.devDependencies['replicad-opencascadejs']),
+  define: { __APP_VERSION__: JSON.stringify(pkg.version), __CAD_WRAPPER_VERSION__: JSON.stringify(pkg.devDependencies.replicad), __CAD_ENGINE_VERSION__: JSON.stringify(pkg.devDependencies['replicad-opencascadejs']),
     __BOARD_ENGINE_VERSION__: JSON.stringify(pkg.devDependencies['opencascade.js']) },
   legalComments: 'none',
 });
