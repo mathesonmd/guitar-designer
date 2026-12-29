@@ -5,11 +5,12 @@ import { PICKGUARDS } from '../src/data/pickguards.js';
 import { defaultDesign, STARTERS, newId, normalizeDesign } from '../src/model/design.js';
 import { derive } from '../src/model/derive.js';
 import { runChecks } from '../src/model/checks.js';
+import { withSGuard } from '../src/model/sguard.js';
 import { startingGuard, withGuard } from '../src/model/controls.js';
 import { buildCncVectors } from '../src/export/cnc.js';
 import { pointInPoly, distToPoly, signedArea } from '../src/core/poly.js';
 
-const on = (key, starter) => { const d = { ...defaultDesign(), outline: STARTERS[starter].outline }; return withGuard(d, startingGuard(d, key, 'g'), newId); };
+const on = (key, starter) => { const d = { ...defaultDesign(), outline: STARTERS[starter].outline }; return key === 's' ? withSGuard(d, newId, 'g') : withGuard(d, startingGuard(d, key, 'g'), newId); };
 test('every starting pickguard lies on every starting body in one piece, clear of its edge, the neck and the pickups', () => {
   for (const key of Object.keys(PICKGUARDS)) for (const s of Object.keys(STARTERS)) {
     const d = normalizeDesign(JSON.parse(JSON.stringify(on(key, s)))), g = derive(d), p = g.plates[0], word = `${key} on ${s}`;

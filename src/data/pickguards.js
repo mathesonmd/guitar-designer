@@ -11,9 +11,16 @@
 // `n` is how many screws it starts with; they place themselves around the edge, clear of the routs.
 const G = (label, like, n, ring, more) => ({ label, like, n, ring, ...more });
 
+// The S-style one is laid out on the design it goes on (src/model/sguard.js). Its proportions were measured off a straight-on photo of a
+// replacement guard whose length and width are published (source `guardSize`); the points are our own. Lengths in mm: the first pot's
+// middle from the centerline and above the guard's edge at the bridge, the step between pots, the switch out from the first pot; how near a
+// pot, or a switch, may come to the body's edge; room between a pot's middle and a rout, and a switch's and a pot's middles; the guard's edge
+// beyond the bass side's pickups, beyond that again on the treble side, round a pot, from the body's edge; the treble waist below the heel.
+export const S_GUARD = { first: { x: 60, up: 22 }, pitch: 35, switchOut: 32, potIn: 34, switchIn: 38, clear: 20, switchClear: 38, beside: 9, treble: 37, round: 20, edge: 18, waist: 138 };
+
 export const PICKGUARDS = {
   s: G('S-style', 'Stratocaster-like double-cutaways', 11, [
-    [-30, 330, 'c'], [-70, 330, 'c'], [-75, 222], [-63, 165], [-54, 105], [-50, 52], [-38, 24, 'c'], [38, 24, 'c'], [62, 8], [72, -28], [62, -66], [72, -90], [98, -90], [120, -52], [133, -8], [128, 28], [110, 66], [102, 118], [104, 180], [94, 244], [78, 330, 'c'],
+    [-29, 227.9, 'c'], [-48.4, 233.9], [-57.4, 221.9], [-54.4, 176.9], [-56.4, 134.9], [-62.4, 68.5], [-66.4, 38.5], [-58.4, 13.5], [-42, 6.5, 'c'], [-38, 6.5, 'c'], [-38, 18.5, 'c'], [38, 18.5, 'c'], [38, 6.5, 'c'], [68.4, 5.5], [71.5, 2], [101.4, -23.2], [120.6, -26.1], [132.9, -14.3], [110.2, 68.5], [88.4, 118.9], [92.4, 175.4], [99.7, 231.9], [90.7, 251.9], [69.7, 244.9, 'c'], [69.7, 316.9, 'c'], [29, 316.9, 'c'],
   ]),
   t: G('T-style', 'Telecaster-like single-cutaways', 5, [
     [-29, 206, 'c'], [-56, 201], [-69, 166], [-64, 112], [-50, 70], [-42, 52, 'c'], [54, 52, 'c'], [76, 68], [87, 104], [91, 160], [84, 215], [66, 330, 'c'], [29, 330, 'c'], [0, 206, 'c'],

@@ -9,6 +9,7 @@ import { BASS_PICKUP_HOME, BASS_FRETS } from '../data/bass.js';
 import { USUAL, USUAL_BASS, CONTROL_ROW, NEEDS_ROOM, POTS_MAX, FRONT_ROUT_STRINGS, T_BRIDGES, GUARD_ROOM, bassPickupSets, guitarPickupSets } from '../data/quickstart.js';
 import { changeTuners, pickShape } from './tuners.js';
 import { makePart, tStylePlate, turnPlate, startingGuard, withGuard, defaultFollow } from './controls.js';
+import { sSpots, sRing } from './sguard.js';
 import { derive } from './derive.js';
 import { bbox, place, pointInPoly, distToPoly } from '../core/poly.js';
 
@@ -85,12 +86,12 @@ function placeControls(d, a) {
     d = turnPlate({ ...d, plates: [t.plate], controls: parts, ...fresh(t.plate.id) }, t.plate.id, at.angle);
     return a.guard ? { ...d, plates: [...d.plates, startingGuard(d, isBass(d) ? 'jbass' : 't', newId('pl'))] } : d;
   }
-  const row = [...(a.sw === 'none' ? [] : [a.sw]), ...Array(a.pots).fill('pot')], spots = rowOf(d, row, a.rout, a.short);
-  d = { ...d, controls: row.map((k, i) => makePart(newId('ct'), k, spots[i].x, spots[i].y, k === 'blade' ? { angle: spots[i].angle } : {})) };
+  const bassy = isBass(d), row = [...(a.sw === 'none' ? [] : [a.sw]), ...Array(a.pots).fill('pot')], spots = (a.rout === 'guard' && !bassy && sSpots(d, row)) || rowOf(d, row, a.rout, a.short);
+  d = { ...d, controls: row.map((k, i) => makePart(newId('ct'), k, spots[i].x, spots[i].y, k === 'blade' ? { angle: spots[i].angle || 0 } : {})) };
   if (a.rout === 'back' && row.length) { const c = defaultFollow(null, newId('cv'), 'Control cavity', T); d = { ...d, cavities: [{ ...c, depth: T - 6.35 }] }; }
   if (!a.guard) return d;
-  const key = a.rout === 'back' ? 't' : isBass(d) ? 'pbass' : 's';
-  return withGuard(d, startingGuard(d, key, newId('pl'), a.rout === 'guard' ? snugGuard(d) : undefined), newId);
+  const key = a.rout === 'back' && a.shape !== 'doublecut' ? 't' : isBass(d) ? 'pbass' : 's';
+  return withGuard(d, startingGuard(d, key, newId('pl'), key === 's' ? sRing(d, a.rout === 'back') : a.rout === 'guard' ? snugGuard(d) : undefined), newId);
 }
 // A pickguard no bigger than its parts need (the owner, 29 December 2026: "pare it down to closer to a Strat size"): down the bass side a
 // little outside the pickups, across at the bridge, round the pots, and up into the treble horn well inside the body's edge.

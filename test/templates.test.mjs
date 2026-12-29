@@ -9,6 +9,7 @@ import { dowelsOf, withAddOn, clearanceAt, isHidden, besideBody } from '../src/m
 import { addOnName } from '../src/model/addons.js';
 import { bevelPlane, bellyDish } from '../src/model/solid.js';
 import { brandMark } from '../src/model/brand.js';
+import { withSGuard } from '../src/model/sguard.js';
 import { startingGuard, withGuard } from '../src/model/controls.js';
 import { setWords } from '../src/model/sheettext.js';
 import { newHeel } from '../src/model/heel.js';
@@ -26,7 +27,7 @@ const sheet = (t, id) => t.sheets.find((s) => s.id === id);
 const outside = (s) => s.items.filter((i) => i.layer === 'CUT_OUTSIDE').map((i) => i.poly);
 const openings = (s) => s.items.filter((i) => i.layer === 'CUT_INSIDE' && !i.hole && !s.slots.includes(i.poly)).map((i) => i.poly);
 let made = 0; const id = (p) => `${p}test${made++}`;
-const guarded = () => { const d = from('doublecut'); d.cavities = []; d.bridge = makeBridge('trem2'); return withGuard(d, startingGuard(d, 's', id('pl')), id); };
+const guarded = () => { const d = from('doublecut'); d.cavities = []; d.bridge = makeBridge('trem2'); return withSGuard(d, id); };
 const everything = (d) => { d.contours.arm.on = true; d.contours.belly.on = true; d.body.heel = newHeel(); return d; };
 
 test('the cavity template closes the neck pocket all round and leaves room to start the router off the wood', () => {

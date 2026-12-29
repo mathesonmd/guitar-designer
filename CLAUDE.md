@@ -25,7 +25,7 @@ from what this app produces, so these rules carry more weight than speed.
 
 ## Before saying a change is done
 
-    npm test                  # 450 geometry and export tests (many of them build a CAD solid)
+    npm test                  # 454 geometry and export tests (many of them build a CAD solid)
     npm run build
     node test/interact.mjs    # 83 click-through steps in headless Chromium
     node test/viewer.mjs      # 25 checks of the claude.ai artifact build
@@ -315,6 +315,8 @@ confirmed. If the `gmsh` Python package is installed it also opens the STEP file
   the six-in-line headstock was "so ugly. Make it closer to the Fender shape, but smooth it out or add a small flourish" (`sweep`; the old `scroll` is
   kept only for designs saved with it); the pickguard was "massive and unnecessary, pare it down to closer to a Strat size, same on a tele and J-style";
   "We need headless guitar options and bridges." README "Guitars with five to nine strings" and "Headless guitars and basses".
+- Same day, on the pickguard that came of it: "still too big and irregular looking. Can you mimic the strat or silver sky more closely?" Its pots had
+  followed the body's edge, which pulled the guard out with them. Now `src/model/sguard.js`: pots beside the bridge pickup, stepping outward.
 - Look at the neck before sending him any change: the "Back of headstock" view in the app, and a shaded
   rendering of the saved STL itself (he judges the STL in a shiny viewer, where seams show that the app's
   picture hides). The first headstock was sent checked by numbers only.

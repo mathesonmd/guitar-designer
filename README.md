@@ -8,7 +8,7 @@ for cutting pockets and holes on a CNC router, and a 3D model of the body (STEP 
 
     npm install
     npm run build          # writes dist/index.html and dist/artifact.html
-    npm test               # 450 geometry and export tests (Node, no browser)
+    npm test               # 454 geometry and export tests (Node, no browser)
     npm run test:browser   # builds, then clicks through the page in headless Chromium
     python3 tools/check_exports.py   # re-reads the files the click-through saved, with its own parsers
 
@@ -83,7 +83,11 @@ and moves the nut, as Warmoth's conversion necks do, so one body and pocket serv
 
 The number of strings is asked first, for a guitar as for a bass, and every later question follows it. "Headless" is one of the headstocks: it
 leaves out the tuners, offers headless bridges only, and ends the body at the bridge (`shortened`) unless told not to. A pickguard routed from
-the front is shaped round its own parts (`snugGuard`), about the size of an S-style one, with clear wood outside it.
+a bass's front is shaped round its own parts (`snugGuard`). A guitar's is the S-style guard of `src/model/sguard.js`: the pots start
+beside the bridge pickup and step outward (`sSpots`), sliding down and turning steeper on a body that has no room for that, and the guard
+(`sRing`) runs round them, with a lobe beside the bridge, two waists and a slim tip in the treble horn. Its proportions were measured off a
+replacement guard of published size (`guardSize`). Adding the S-style one in the Controls stage moves loose parts onto it the same way
+(`withSGuard`). `test/sguard.test.mjs` tries every shape, pot count and switch.
 
 A design is saved as `<name>.bcguitar` (JSON inside); older `.guitar.json` files still open. The claude.ai
 viewer refuses the ending, so there the file is `<name>.bcguitar.json`. The lights of the 3D picture are in
