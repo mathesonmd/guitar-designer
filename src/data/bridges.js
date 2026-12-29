@@ -3,6 +3,8 @@
 import { roundRect, translate, circlePoly } from '../core/poly.js';
 import { union, largestOuter } from '../core/clip.js';
 import { SHOP } from './shop.js';
+import { GUITAR_SPACING } from './necks.js';
+import { FINGER_ROOM } from './headless.js';
 
 const IN = 25.4;
 const row = (n, spacing) => Array.from({ length: n }, (_, i) => (i - (n - 1) / 2) * spacing);
@@ -130,7 +132,43 @@ const ON_TOP = { family: 'Bigsby vibratos', tall: 9, stringSpacing: 10.4, params
   holeNote: 'Bridge anchors are 11.3 mm (Gotoh). The vibrato’s four screw holes are 11/64 in (4.37 mm), the size of the holes in the casting: drill the pilot holes smaller, to suit your screws.',
   placementNote: 'It screws to a flat top with four screws. The 2-1/2 in (63.5 mm) from the bridge to its front is one builder’s figure. Lay it on the body with the strings on to find its place before you drill.' };
 
+// A headless bridge: the strings are tuned by knobs at its rear. `knobs` says where they are, and the finger rout behind them is cut only
+// where the body runs on far enough to hold it.
+function headless({ wide, long, screws = [], extra = 0 }) {
+  return (b, ctx) => {
+    const p = b.params, F = p.frontAhead, l = p.plateLong || long, w = wide ? wide / 2 : ((ctx.count - 1) * ctx.spacing) / 2 + Math.max(2, p.plateMargin), rear = F - l, end = Number.isFinite(ctx.endY) ? ctx.endY : -190;
+    const cut = p.fingerLong > 0 && p.fingerDeep > 0 && rear - p.fingerLong > end + 8;
+    return {
+      outlines: [box(-w, rear, w, F, 2)], holes: screws.map(([x, dy]) => ({ x, y: F - dy, d: 3.18, kind: 'mount', label: 'Bridge screw', side: 'top' })), knobs: { rear, half: w, rout: cut },
+      routes: cut ? [rout('fingers', 'Finger rout behind the bridge', 'top', box(-w - extra, rear - p.fingerLong, w + extra, rear + 6, 8), Math.min(ctx.thickness - 5, p.fingerDeep))] : [],
+    };
+  };
+}
+const HEADLESS = {
+  family: 'Headless bridges', headless: true, tall: 7,
+  params: { frontAhead: 3.05, fingerLong: FINGER_ROOM.long, fingerDeep: FINGER_ROOM.deep },
+  paramLabels: { frontAhead: 'Plate front edge ahead of the scale line', fingerLong: 'Finger rout, length behind the bridge', fingerDeep: 'Finger rout, depth' },
+  paramBasis: { frontAhead: 'assumed', fingerLong: 'assumed', fingerDeep: 'assumed' },
+  placementNote: 'Hipshot’s saddles travel from 0.02 to 0.42 in behind the plate’s front edge. The scale line starts a quarter of the way into that, leaving the rest for intonation. That is reasoned, not Hipshot’s own instruction.',
+  holeNote: 'Its screw holes are not drawn: mark them from the bridge itself.',
+};
+const FINGER_NOTE = ' The finger rout behind the knobs is a starting size, and is cut only where the body runs on past the bridge.';
+const hipHeadless = (n, wide, long, words, more) => ({ ...HEADLESS, label: `Headless, ${words} strings (Hipshot)`, counts: [n], basis: 'published', stringSpacing: 0.416 * IN, geometry: headless({ wide: wide * IN, long: long * IN }), ...more });
+
 export const BRIDGES = {
+  headless6: hipHeadless(6, 2.753, 3.199, 'six', { src: ['hipshotHeadless6'], note: 'Hipshot drawing 4H600: 2.753 in (69.9 mm) wide, 3.199 in (81.3 mm) long, strings 0.416 in (10.6 mm) apart. Which figure is which is read from the drawing’s text, so hold your bridge against it.' + FINGER_NOTE }),
+  headless7: hipHeadless(7, 3.169, 3.2, 'seven', { src: ['hipshotHeadless7'], note: 'Hipshot drawing 4H700: 3.169 in (80.5 mm) wide, 3.200 in (81.3 mm) long, strings 0.416 in (10.6 mm) apart. Which figure is which is read from the drawing’s text, so hold your bridge against it.' + FINGER_NOTE }),
+  headless8: hipHeadless(8, 3.585, 3.2, 'eight', { basis: 'assumed', src: ['hipshotHeadless7'], note: 'No drawing of the eight-string one was found: this is the seven-string bridge one string (0.416 in) wider.' + FINGER_NOTE }),
+  headlessOwn: { ...HEADLESS, label: 'Headless, your own bridge by its size', basis: 'assumed', src: [], stringSpacing: GUITAR_SPACING, ownSpacing: true, any: true,
+    params: { ...HEADLESS.params, plateMargin: 9, plateLong: 81 }, paramLabels: { ...HEADLESS.paramLabels, plateMargin: 'Plate past the outer strings', plateLong: 'Plate length along the strings' }, paramBasis: { ...HEADLESS.paramBasis, plateMargin: 'assumed', plateLong: 'assumed' },
+    note: 'A plate of the size you type in, or a row of single-string units taken as one. It starts at about the size of a Hipshot.' + FINGER_NOTE, placementNote: 'Where the scale line falls on the plate is assumed.', geometry: headless({}) },
+  guitarOwn: {
+    label: 'Your own bridge by its size', basis: 'assumed', src: [], tall: 6, stringSpacing: GUITAR_SPACING, ownSpacing: true, counts: null,
+    note: 'A plate of the size you type in, with no holes.', placementNote: 'Where the scale line falls on the plate is assumed.',
+    params: { frontAhead: 8, plateMargin: 10, plateLong: 41 }, paramLabels: { frontAhead: 'Plate front edge ahead of the scale line', plateMargin: 'Plate past the outer strings', plateLong: 'Plate length along the strings' }, paramBasis: { frontAhead: 'assumed', plateMargin: 'assumed', plateLong: 'assumed' },
+    geometry: (b, ctx) => { const { frontAhead: F, plateMargin: m, plateLong: l } = b.params, w = ((ctx.count - 1) * ctx.spacing) / 2 + Math.max(2, m); return { outlines: [box(-w, F - Math.max(10, l), w, F, 2.5)], holes: [], routes: [] }; },
+    holeNote: 'Mark its screw holes from the bridge itself.',
+  },
   hipshot: {
     label: 'Hardtail, string-through (Hipshot .430 in)',
     basis: 'published', src: ['hipshot', 'warmothBridgeRouts'],
@@ -437,11 +475,19 @@ export function holeDepthGroup(h) {
 }
 
 // The menu, in groups.
-export const BRIDGE_FAMILIES = ['Fixed bridges', 'Tremolos', 'Locking tremolos', 'Stud-mounted', 'Bigsby vibratos', 'Constant tension', 'Bass bridges'].map((name) => [name, Object.keys(BRIDGES).filter((k) => k !== 'none' && (BRIDGES[k].family || 'Fixed bridges') === name)]);
+export const BRIDGE_FAMILIES = ['Fixed bridges', 'Headless bridges', 'Tremolos', 'Locking tremolos', 'Stud-mounted', 'Bigsby vibratos', 'Constant tension', 'Bass bridges'].map((name) => [name, Object.keys(BRIDGES).filter((k) => k !== 'none' && (BRIDGES[k].family || 'Fixed bridges') === name)]);
 
-// The bridges a guitar or a bass with this many strings can take.
-export const bridgeFits = (key, kind, count) => { const b = BRIDGES[key]; return !!b && (key === 'none' || (kind === 'bass' ? !!b.bass && (!b.counts || b.counts.includes(count)) : !b.bass)); };
-export const bridgeFamilies = (kind, count) => BRIDGE_FAMILIES.map(([name, keys]) => [name, keys.filter((k) => bridgeFits(k, kind, count))]).filter(([, keys]) => keys.length);
+// The bridges a guitar or a bass with this many strings can take, with a headstock or without one (`headless` null: either). A guitar's are for
+// six strings unless they say otherwise.
+export const bridgeFits = (key, kind, count, headless = null) => {
+  const b = BRIDGES[key]; if (!b) return false; if (key === 'none') return true;
+  if (headless !== null && !!b.headless !== headless) return false;
+  if (b.any) return true;
+  const counts = b.counts === undefined && !b.bass ? [6] : b.counts;
+  return !!b.bass === (kind === 'bass') && (!counts || counts.includes(count));
+};
+export const bridgeFamilies = (kind, count, headless = false) => BRIDGE_FAMILIES.map(([name, keys]) => [name, keys.filter((k) => bridgeFits(k, kind, count, headless))]).filter(([, keys]) => keys.length);
 export const bassBridgeFor = (count) => ({ 4: 'bassA4', 5: 'bassA5', 6: 'bassA6' }[count] || 'bassSolo');
+export const bridgeFor = (kind, count, headless = false) => (headless ? (kind !== 'bass' && { 6: 'headless6', 7: 'headless7', 8: 'headless8' }[count]) || 'headlessOwn' : kind === 'bass' ? bassBridgeFor(count) : count === 6 ? 'hipshot' : 'guitarOwn');
 
 export const holePoly = (h, tol = 0.01) => circlePoly(h.x, h.y, h.d / 2, tol);

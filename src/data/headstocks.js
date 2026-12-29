@@ -18,8 +18,30 @@ const nutBass = (hw, dir, len) => at(-hw, 0, dir, 0, len, 'c'), nutTreble = (hw,
 const THREE = { first: 38, pitch: 40, inFirst: 24, inLast: 30 };
 
 export const HEADSTOCK_SHAPES = {
+  sweep: {
+    label: 'Six in a line, swept', layout: '6',
+    // A straight edge beside the tuners, a round end, a shallow dip under it, and one long curve back to the nut.
+    draw: ({ A, B, u, out, tilt }, hw, e) => {
+      const beside = (p, t, o = e) => ({ x: p.x + u.x * t + out.x * o, y: p.y + u.y * t + out.y * o });
+      const p1 = beside(A, -0.85 * e), R = 1.08 * e, C = beside(B, 0.75 * e, e - R), on = (deg) => ({ x: C.x + R * Math.cos(deg * D), y: C.y + R * Math.sin(deg * D) }), k = 0.5523 * R;
+      const left = on(tilt + 90), top = on(tilt), right = on(tilt - 82), L = Math.hypot(left.x - p1.x, left.y - p1.y), y = B.y;
+      const dip = { x: right.x - 0.1 * e, y: right.y - 0.62 * e }, belly = { x: B.x + 2.2 * e, y: y - 2.15 * e };
+      return [
+        nutBass(hw, 101, 0.34 * p1.y),
+        at(p1.x, p1.y, tilt, 0.5 * e, 0.3 * L),
+        at(left.x, left.y, tilt, 0.3 * L, k),
+        at(top.x, top.y, tilt - 90, k, k),
+        at(right.x, right.y, tilt - 172, k, 0.22 * e),
+        at(dip.x, dip.y, -68, 0.25 * e, 0.5 * e),
+        at(belly.x, belly.y, -93, 0.95 * e, 0.17 * y),
+        at(hw + 4.5, 0.27 * y, -108, 0.2 * y, 0.1 * y),
+        nutTreble(hw, -90, 0.09 * y),
+      ];
+    },
+  },
+  // (no longer offered: kept so designs saved with it still open and redraw as they did)
   scroll: {
-    label: 'Six in a line, scroll end', layout: '6',
+    label: 'Six in a line, scroll end', layout: '6', old: true,
     draw: ({ A, B, u, out, tilt }, hw, e) => {
       const beside = (p, t, o = e) => ({ x: p.x + u.x * t + out.x * o, y: p.y + u.y * t + out.y * o });
       const p1 = beside(A, -0.72 * e), R = 1.2 * e, C = beside(B, 1.35 * e, e - R), on = (deg) => ({ x: C.x + R * Math.cos(deg * D), y: C.y + R * Math.sin(deg * D) }), k = 0.5523 * R;

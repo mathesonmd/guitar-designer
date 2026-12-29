@@ -1,3 +1,4 @@
+import { headlessStub } from './headless.js';
 import { filletPoly } from '../core/poly.js';
 import { NUT_THICKNESS_START } from '../data/neckprofiles.js';
 
@@ -190,7 +191,7 @@ export function nutSpace(raw) {
 // and on by as much as the design asks for.
 export function levelPast(nk) {
   const more = nk.head && nk.head.on ? num(nk.head.levelMore) : 0;
-  return Math.min(120, nutSpace(nk.nut).boardPast + Math.min(80, more));
+  return Math.min(120, nutSpace(nk.nut).boardPast + Math.min(80, more) + headlessStub(nk));
 }
 // The nut on the drawing. The nut and the end of the fretboard follow the fretboard's edges carried on past the
 // nut line, as the Fretboard Designer draws them.

@@ -35,7 +35,7 @@ export function pickupSolids(p, def, at, T, covered, towardBridge) {
   const pole = (x, y, d, slot, up = 0.5) => { const q = spot(x, y), r = d / 2; out.push({ k: 'turn', part: 'steel', at: [q.x, q.y, z - 0.5], profile: [[r, 0], [r, up + 0.2], [r - 0.35, up + 0.5], [0, up + 0.5]] }); if (slot) { const e = spot(x + 1, y), a = Math.atan2(e.y - q.y, e.x - q.x) + 0.6; out.push({ k: 'slab', part: 'dark', z0: z - 0.3, z1: z + up + 0.03, poly: roundRect(d * 0.88, 0.7, 0.02).map((c) => ({ x: q.x + c.x * Math.cos(a) - c.y * Math.sin(a), y: q.y + c.x * Math.sin(a) + c.y * Math.cos(a) })) }); } };
   const ends = (s, w) => { if (s) for (const x of [-s / 2, s / 2]) { const q = spot(x, 0); if (w) out.push(...screwHead(q.x, q.y, T + 0.4, P.screw)); else out.push(...screwHead(q.x, q.y, z, P.screw)); } };
   const slab = (poly, top, ease, part = 'pickups') => out.push({ k: 'slab', part, poly: poly.map(at), z0, z1: top, ease });
-  const spread = Math.min(def.poleSpread || P.poleSpread, (body.length || 70) - 10);
+  const six = (w) => Array.from({ length: def.poles || 6 }, (_, i) => (i / ((def.poles || 6) - 1) - 0.5) * w), spread = Math.min(def.poleSpread || P.poleSpread, (body.length || 70) - 10);
   if (p.type === 'humbucker') {
     const side = towardBridge ? -1 : 1, row = P.rows / 2;
     if (covered) { slab(roundRect(body.length, body.width, 3), z, 1.4); for (const x of six(spread)) pole(x, side * row, P.poleScrew, true); }
@@ -89,6 +89,11 @@ export function bridgeSolids(g, type, T, zs, apart = 0) {
     return out;
   }
   const tSide = /^t(Style|ele)/.test(type), barrels = type === 'tStyle' || type === 'teleVintage';
+  const knobs = g.bridge.knobs; if (knobs) { // headless: a plate, a block under each string with its saddle, and a tuning knob at the rear of each
+    const zp = T + B.plate, rear = knobs.rear; slab(outlines[0], T + 0.02, zp, 0.6);
+    for (const s of strings) { const w = pitch / 2 - 0.6, y0 = rear + 13; slab(rect(s.x - w, y0, s.x + w, Math.min(s.y + 6, bbox(outlines[0]).y1 - 0.8), 1.2), zp + 0.2, zs - 1.4, 0.9); out.push({ k: 'bar', part: 'metal', a: [s.x - w + 0.6, s.y, zs - 1.5], b: [s.x + w - 0.6, s.y, zs - 1.5], r: 1.5 }, { k: 'bar', part: 'steel', a: [s.x, y0, T + 5.6], b: [s.x, rear + 9, T + 5.6], r: 1.6 }, { k: 'bar', part: 'metal', a: [s.x, rear + 10, T + 5.6], b: [s.x, rear, T + 5.6], r: Math.min(4.4, w) }); }
+    return out;
+  }
   let plate = outlines[0];
   if (!plate) { if (!tSide) return out; const ys = screws.map((h) => h.y); plate = rect(-43, Math.min(...ys, strings[0].y - 14) - 8, 43, strings[0].y + 14, 2); }
   const b = bbox(plate), z = T + B.plate, back = Math.max(b.y0 + 1.6, strings[0].y - 30);
@@ -106,6 +111,12 @@ export function bridgeSolids(g, type, T, zs, apart = 0) {
   for (const h of studs) post(h, 4.4, z + 2.5);
   if (def.family === 'Tremolos') { const ax = b.x1 - 2.5, ay = strings[0].y - 14; out.push({ k: 'turn', part: 'metal', at: [ax, ay, z], profile: [[4.4, 0], [4.4, 3], [3.8, 3.8], [0, 3.8]] }, ...arm(ax, ay, z)); }
   return out;
+}
+
+// The clamp on the end of a headless neck: a base, a bar across the strings and a screw between them.
+export function clampSolids(g, z) {
+  const c = g.clamp, xs = g.strings.map((s) => s.nut.x * (g.neckHalf(c.y) / g.neckHalf(g.nutY))), flat = (l, z0, z1, ease) => ({ k: 'slab', part: 'metal', poly: roundRect(c.w, l, 1.5).map((q) => ({ x: q.x, y: q.y + c.y })), z0, z1, ease });
+  return [flat(c.l, z, z + c.high * 0.55, 0.8), flat(c.l * 0.62, z + c.high * 0.6, z + c.high * 0.9, 0.8), ...xs.flatMap((x, i) => screwHead(x, c.y, z + c.high * 0.9, Math.min(5, xs.length > 1 ? Math.abs(xs[1] - xs[0]) * 0.85 : 5), { turn: i }))];
 }
 
 // A Bigsby: its casting with the raised panel, the bar the strings wind on (and the one that holds them down), the hinge at the

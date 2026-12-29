@@ -8,7 +8,7 @@ for cutting pockets and holes on a CNC router, and a 3D model of the body (STEP 
 
     npm install
     npm run build          # writes dist/index.html and dist/artifact.html
-    npm test               # 439 geometry and export tests (Node, no browser)
+    npm test               # 450 geometry and export tests (Node, no browser)
     npm run test:browser   # builds, then clicks through the page in headless Chromium
     python3 tools/check_exports.py   # re-reads the files the click-through saved, with its own parsers
 
@@ -80,6 +80,10 @@ keeps the builder's own answers when the body changes. Pickups move only as far 
 controls follow the body's edge; a bridge with no room on that body is grayed out (`NEEDS_ROOM`). `test/quickstart.test.mjs` holds
 every choice to starting with nothing to fix. A neck of another scale (`guitar-<mm>-<frets>` in `necks.js`) keeps its heel where it is
 and moves the nut, as Warmoth's conversion necks do, so one body and pocket serve every scale.
+
+The number of strings is asked first, for a guitar as for a bass, and every later question follows it. "Headless" is one of the headstocks: it
+leaves out the tuners, offers headless bridges only, and ends the body at the bridge (`shortened`) unless told not to. A pickguard routed from
+the front is shaped round its own parts (`snugGuard`), about the size of an S-style one, with clear wood outside it.
 
 A design is saved as `<name>.bcguitar` (JSON inside); older `.guitar.json` files still open. The claude.ai
 viewer refuses the ending, so there the file is `<name>.bcguitar.json`. The lights of the 3D picture are in
@@ -557,6 +561,23 @@ the 3D model. Pickups with only a published housing get 0.4 mm of air (assumed).
 **Hanging from a pickguard**: `hang` on a pickup type is its height screws' spacing; a plate that opens for such a pickup gets both
 holes (`HANG_HOLE`), unless the pickup's own `hang` is off. The opening is the cover's size, not the base plate's.
 
+## Guitars with five to nine strings
+
+Six is the usual guitar and its saved names are unchanged. Another count is part of the neck's name (`guitar-<mm>-<frets>-<strings>`, `necks.js`).
+Seven and eight take Ibanez's published widths at the nut and the 24th fret; five and nine go on from those (assumed). The heel's other
+numbers are the six-string neck's. Bridges are for six strings unless `counts` says otherwise, so the others start with `guitarOwn`, a plate by
+its size with no holes. `hum7` and `hum8` are offered at their own counts only, and any count can have a rectangle by its size. Changing the strings in the
+Neck stage carries the nut, neck, tuners, bridge, fretboard and the body's corners along (`setStrings`, `changeStrings`).
+
+## Headless guitars and basses
+
+`neck.headless` (`src/model/headless.js`, `src/data/headless.js`). While it is on, the headstock is off, and the neck runs on level past the end of the
+fretboard by `stub` (`levelPast`) and is cut square; that is in the neck's 3D model and its vector file. `g.clamp` is the string clamp on that wood, at
+Guyker's published sizes. A headless bridge has `knobs`: the checks ask that a finger can reach them, either because the body ends there or through
+the finger rout, which is cut only where the body runs on far enough to hold it. Switching between the two swaps the bridge (`setHeadless`).
+Hipshot's drawings could only be read as text (its site turns away downloads: do not work around that), so its bridges have a size and a string
+spacing but no screw holes, and which figure is the length is a reading. The eight-string one is the seven-string one a string wider (assumed).
+
 ## Bass guitars
 
 `design.kind` is `'guitar'` or `'bass'`; the rest of the document is the same (`src/model/bass.js`, `src/data/bass.js`). A new design asks which
@@ -817,12 +838,11 @@ to open the measurements, which hold the rest: heel width, nut to heel, pocket d
 
 ## Not built yet
 
-The Neck Angle Calculator's own page and its printed templates, other numbers of strings on a guitar (they are under
-"Fretboard only"), side dots on the guitar's drawing, the fretboard's radius in the 3D picture, cutting an angled
+The Neck Angle Calculator's own page and its printed templates, side dots on the guitar's drawing, the fretboard's radius in the 3D picture, cutting an angled
 pocket (the angle is worked out and reported only), a carved top's rise in the bridge height check,
 a neck plate in any file, wood grain, bursts and aged finishes, exact models of real hardware (and loading a maker's own model), the T-style bridge pickup in the 3D picture, fine tuners, engraving on a plate,
 neck screws or washers tilted to follow the heel's slope, a contoured heel on the neck itself, a heel carved into a neck-through or set neck, a purfling channel on the back, rounding a drawn corner to a radius,
-guitars with other than six strings, EverTune's T and G models,
+guitars with fewer than five or more than nine strings, and twelve in pairs, tremolos for more than six strings, a headless tremolo, the screw holes of headless bridges, string clamps and the plain bridge for other string counts, EverTune's T and G models,
 a drilling guide for the end of the body under a Bigsby's hinge plate, the Bigsby B11, B12 and B16, the bridges of the Mustang and Toronado (no hole drawing found that could be read), a tremolo's claw
 screws and its arm, a locking nut, set necks and angled pockets, fanned frets, left-handed bodies,
 a chamber whose ceiling follows a carved top, a back carved like the top, kerfed linings and braces, a slope in a cavity's floor to follow the carve, binding round an F-hole, a floating pickguard bent to follow the carve,

@@ -1,6 +1,8 @@
 // Buildability checks. Everything here is geometry: what the chosen router bit can and cannot cut,
 // how much wood is left between features, and whether parts land on the body.
 // Each finding: { level: 'warn' | 'note' | 'ok', title, detail, at?: {x, y}, ref? }
+import { isHeadless, fingerRoom } from './headless.js';
+import { FINGER_ROOM } from '../data/headless.js';
 import { fholeRoom } from './hollow.js';
 import { bevelPlane, bellyDish } from './solid.js';
 import { partFits, clashes, uncovered, wiring, partType, footprint } from './controls.js';
@@ -315,6 +317,20 @@ export function runChecks(design, g, solid) {
   /* ---- bridge ---- */
   const bh = g.bridge.holes.filter((h) => !pointInPoly(h, g.outline));
   if (bh.length) out.push({ level: 'warn', ref: 'bridge', at: { x: bh[0].x, y: bh[0].y }, title: 'Part of the bridge lands off the body', detail: 'Extend the lower bout or check the scale and neck settings.' });
+  const bare = isHeadless(design), tuning = g.bridge.knobs;
+  if (bare && !tuning && design.bridge.type !== 'none') out.push({ level: 'warn', ref: 'bridge', title: 'This bridge cannot tune the strings', detail: 'With no headstock there are no tuners on the neck. Pick one of the headless bridges, which have a tuning knob for each string.' });
+  if (!bare && tuning) out.push({ level: 'note', ref: 'bridge', title: 'This bridge tunes the strings itself', detail: 'It is made for a neck with no headstock. Choose Headless in the Headstock stage, or pick another bridge.' });
+  if (tuning) {
+    const room = fingerRoom(g);
+    if (room.over > 12) out.push({ level: 'warn', ref: 'bridge', at: { x: 0, y: tuning.rear }, title: `The bridge hangs ${L(room.over)} past the end of the body`, detail: 'Make the lower bout longer, so there is wood under its screws.' });
+    else if (room.behind > FINGER_ROOM.most && !room.rout) out.push({ level: 'warn', ref: 'bridge', at: { x: 0, y: tuning.rear }, title: 'No room for fingers behind the tuning knobs', detail: `The body runs on ${L(room.behind)} behind the bridge. End the body at the bridge, or make it longer and enter a finger rout in the Bridge stage.` });
+    else out.push({ level: 'ok', ref: 'bridge', title: room.rout ? 'A finger rout opens behind the tuning knobs' : 'Fingers can reach the tuning knobs', detail: 'Try it with the real bridge laid on the body.' });
+  }
+  if (g.clamp) {
+    const c = g.clamp;
+    if (c.longer) out.push({ level: 'warn', ref: 'neck', title: 'The string clamp is longer than the wood past the fretboard', detail: `There is ${L(c.to - c.from)} past the fretboard. Leave more, or use a shorter clamp.` });
+    else if (c.w > c.wide + 3) out.push({ level: 'note', ref: 'neck', title: `The string clamp is ${L(c.w - c.wide)} wider than the neck`, detail: 'It hangs over at the sides. Compare it with your clamp.' });
+  }
   const vib = g.bridge.vibrato;
   if (vib) {
     const room = Math.min(...g.bridge.outlines[0].map((q) => q.y)) - vib.front, end = !Number.isFinite(vib.rear) ? 0 : regionArea(difference(vib.frame, g.outline));

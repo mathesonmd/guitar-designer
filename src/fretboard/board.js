@@ -86,8 +86,8 @@ export const GUITAR_PRESETS = PRESET_NAMES.filter((k) => PRESETS[k].numStrings =
 export const buildFile = (p) => endBuildFile(p);
 // Why this fretboard cannot go on the guitar or bass being designed, or null when it can.
 export function whyNotOnGuitar(p, d = null) {
-  const bass = !!d && d.kind === 'bass', count = bass ? d.strings.count : 6;
-  if (p.numStrings !== count) return bass ? `It has ${p.numStrings} strings, and this bass has ${count}.` : `It has ${p.numStrings} strings, and the guitars here have six.`;
+  const bass = !!d && d.kind === 'bass', count = d ? d.strings.count : 6;
+  if (p.numStrings !== count) return bass ? `It has ${p.numStrings} strings, and this bass has ${count}.` : d ? `It has ${p.numStrings} strings, and this guitar has ${count}.` : `It has ${p.numStrings} strings, and a new guitar has six.`;
   return fretboardFromFile({ units: p.units, params: p, geometry: JSON.parse(buildFile(p)).geometry }).why || null;
 }
 
@@ -145,6 +145,10 @@ export function boardForNeck(d, saddleSpread) {
     Object.assign(p, { numStrings: d.strings.count, tangWidth: q.tangWidth, radiusNut: q.radiusNut, radiusTail: q.radiusTail }, d.strings.count === 4 ? {} : { stringSet: 'none' });
     if (!(STRING_SETS[p.numStrings] || []).some((e) => e[0] === p.stringSet)) p.stringSet = 'none';
   }
+  else if (d.strings.count !== 6) {
+    p.numStrings = d.strings.count;
+    if (!(STRING_SETS[p.numStrings] || []).some((e) => e[0] === p.stringSet)) p.stringSet = 'none';
+  }
   return endAt(fitWidths(p, nk.nutWidth, nk.heelWidth, nk.nutToHeel), nk.nutToHeel + nk.boardPastHeel);
 }
 const endAt = (p, distance) => ({ ...p, spaceAfterLast: r6(Math.max(0, distance - widthsAt(p, 0).lastFret) / mmPer(p.units)) });
@@ -170,7 +174,7 @@ export function pickNeckStandard(d, key) {
   const p = patchBoard(d.board, { scaleTreble: mm(neck.scale), numFrets: neck.frets });
   return applyBoard(next, endAt(fitWidths(p, neck.nutWidth, neck.heelWidth, neck.nutToHeel), neck.nutToHeel + neck.boardPastHeel));
 }
-// Another number of strings on a bass, its fretboard along with the rest.
+// Another number of strings, the fretboard along with the rest.
 export function changeStrings(d, count) {
   const next = setStrings(d, count), nk = next.neck;
   if (next === d || !boardLive(d)) return next;

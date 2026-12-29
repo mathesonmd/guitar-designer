@@ -26,7 +26,7 @@ test('every bridge is in one group of the menu, names its sources, and says how 
   assert.deepEqual([...listed, 'none'].sort(), Object.keys(BRIDGES).sort()); assert.equal(new Set(listed).size, listed.length);
   for (const k of listed) {
     const b = BRIDGES[k];
-    assert.ok((b.src.length || k === 'bassOwn') && b.src.every((s) => SOURCES[s]), `${k}: ${b.src}`); assert.ok(b.note && b.placementNote && b.stringSpacing > (b.bass ? 15 : 9) && b.stringSpacing < (b.bass ? 21 : 12), `${k}: ${b.stringSpacing}`);
+    assert.ok((b.src.length || /Own$/.test(k)) && b.src.every((s) => SOURCES[s]), `${k}: ${b.src}`); assert.ok(b.note && b.placementNote && b.stringSpacing > (b.bass ? 15 : 9) && b.stringSpacing < (b.bass ? 21 : 12), `${k}: ${b.stringSpacing}`);
     for (const p of Object.keys(b.params)) assert.ok(b.paramLabels[p] && ['published', 'assumed', 'scaled', 'shop'].includes(b.paramBasis[p]), `${k}.${p}`);
   }
   for (const k of Object.keys(SADDLE_HEIGHTS)) assert.ok(BRIDGES[k], k);

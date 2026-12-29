@@ -7,7 +7,8 @@ import { cleanCurves } from './curves.js';
 import { cleanRest } from './push.js';
 import { makePart, makePlate, makeChannel } from './controls.js';
 import { PART_TYPES, TYPE_FOR_KIND, UNDER_START } from '../data/controls.js';
-import { neckStandard } from '../data/necks.js';
+import { neckStandard, guitarNeckKey, GUITAR_STRINGS_MIN, GUITAR_STRINGS_MAX } from '../data/necks.js';
+import { cleanHeadless } from './headless.js';
 import { cleanSections } from './bevelsections.js';
 import { cleanCarve } from './carve.js';
 import { cleanHollow, cleanChambers, cleanFholes } from './hollow.js';
@@ -281,7 +282,7 @@ export function defaultDesign() {
     units: 'in',
     outline: seatOnPocket(JSON.parse(JSON.stringify(STARTERS.doublecut.outline)), applyNeckPreset({}, 'fender22')),
     body: { thickness, roundTop: IN / 8, roundTopOn: true, roundBack: IN / 8, roundBackOn: true, binding: { on: false, ...BINDING_START }, edgeBevel: { on: false, ...EDGE_BEVEL_START, roll: 0, purfling: false, purflingWidth: PURFLING_START.width, purflingDepth: PURFLING_START.depth }, backBevel: { on: false, ...EDGE_BEVEL_START, roll: 0, line: null }, bevelSections: [], wood: 'alder', customDensity: 500, heel: null, hollow: cleanHollow(null, thickness), carve: cleanCarve(null, thickness) },
-    neck: { ...applyNeckPreset({}, 'fender22'), back: makeNeckBack('standardThin'), head: makeHeadstock(), washers: JSON.parse(JSON.stringify(WASHERS_START)), plate: { ...NECK_PLATE_START }, truss: { ...TRUSS_START }, nut: { ...NUT_START } },
+    neck: { ...applyNeckPreset({}, 'fender22'), back: makeNeckBack('standardThin'), head: makeHeadstock(), washers: JSON.parse(JSON.stringify(WASHERS_START)), plate: { ...NECK_PLATE_START }, truss: { ...TRUSS_START }, headless: cleanHeadless(), nut: { ...NUT_START } },
     strings: { count: 6, nutSpread: 1.375 * IN, spacing: null }, // spacing: at the bridge, for a bridge that takes any (null: the usual)
     compensation: { treble: 0.03 * IN, bass: 0.09 * IN },
     setup: { ...SETUP_START }, // string height: see data/setup.js
@@ -357,11 +358,12 @@ export function normalizeDesign(raw) {
   out.looks = cleanLooks(raw.looks);
   out.neck.washers = cleanWashers((raw.neck || {}).washers);
   out.neck.plate = cleanNeckPlate((raw.neck || {}).plate); if (out.neck.washers.on) out.neck.plate.on = false; // (one or the other)
+  out.neck.headless = cleanHeadless((raw.neck || {}).headless); if (out.neck.headless.on) out.neck.head.on = false;
   out.neck.truss = cleanTruss((raw.neck || {}).truss);
   out.neck.nut = cleanNut((raw.neck || {}).nut);
   out.kind = raw.kind === 'bass' ? 'bass' : 'guitar';
   out.strings = { ...d.strings, ...(raw.strings || {}) };
-  out.strings.count = out.kind === 'bass' ? Math.max(STRINGS_MIN, Math.min(STRINGS_MAX, Math.round(out.strings.count) || 4)) : 6;
+  out.strings.count = out.kind === 'bass' ? Math.max(STRINGS_MIN, Math.min(STRINGS_MAX, Math.round(out.strings.count) || 4)) : Math.max(GUITAR_STRINGS_MIN, Math.min(GUITAR_STRINGS_MAX, Math.round(out.strings.count) || 6));
   out.compensation = { ...d.compensation, ...(raw.compensation || {}) };
   out.setup = cleanSetup(raw.setup);
   out.fretboard = cleanFretboard(raw.fretboard);
@@ -407,7 +409,7 @@ export function normalizeDesign(raw) {
   out.tooling.regHoles = Array.isArray(spots) && (spots.length || rawTool.layout) ? out.tooling.regHoles.filter((r) => r && Number.isFinite(r.x) && Number.isFinite(r.y)) : null;
   if (!neckStandard(out.neck.preset)) out.neck.preset = 'custom';
   const rawBase = raw.neck && raw.neck.base;
-  out.neck.base = rawBase && rawBase !== 'custom' && neckStandard(rawBase) ? rawBase : out.neck.preset !== 'custom' ? out.neck.preset : out.kind === 'bass' ? bassNeckKey(out.strings.count, out.neck.scale, out.neck.frets) : 'fender21';
+  out.neck.base = rawBase && rawBase !== 'custom' && neckStandard(rawBase) ? rawBase : out.neck.preset !== 'custom' ? out.neck.preset : out.kind === 'bass' ? bassNeckKey(out.strings.count, out.neck.scale, out.neck.frets) : out.strings.count !== 6 ? guitarNeckKey(out.neck.scale, out.neck.frets, out.strings.count) : 'fender21';
   out.verified = raw.verified && typeof raw.verified === 'object' ? Object.fromEntries(Object.entries(raw.verified).filter(([, v]) => typeof v === 'number')) : {};
   if (!raw.outline || !Array.isArray(raw.outline.nodes) || raw.outline.nodes.length < 2) out.outline = d.outline;
   out.ghosts = Array.isArray(raw.ghosts) ? raw.ghosts : [];

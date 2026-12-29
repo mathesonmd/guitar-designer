@@ -15,6 +15,7 @@ import { buildCarve } from './carve.js';
 import { buildHollow, fholeCuts } from './hollow.js';
 import { buildNeck } from './neck.js';
 import { buildTruss, buildNut } from './truss.js';
+import { buildClamp } from './headless.js';
 import { buildFretboard } from './fretboard.js';
 import { buildFit } from './fit.js';
 import { PICKUPS, routOf } from '../data/pickups.js';
@@ -216,6 +217,7 @@ export function derive(design, { tol = 0.02 } = {}) {
   out.neck = buildNeck(design, out);
   out.truss = buildTruss(design, out);
   out.nut = buildNut(design, out);
+  out.clamp = buildClamp(design, out);
   out.fit = buildFit(design, out);
   return out;
 }

@@ -60,8 +60,8 @@ test('changing the number of strings carries the neck, nut, bridge, tuners and f
   near(g.board.widthHeel, e.neck.heelWidth, 0.05); near(g.board.stored.saddleSpread, g.saddleSpread, 0.01); assert.equal(g.board.usable, true);
   assert.ok(!runChecks(e, g).some((f) => /fretboard file is for|not as wide/.test(f.title)));
   const s = changeNeck(e, 'scale', 889); near(s.fretboard.scale, 889, 0.01); assert.equal(s.strings.count, 6);
-  assert.match(whyNotOnGuitar(d.board, e), /4 strings, and this bass has 6/); assert.equal(whyNotOnGuitar(d.board, d), null); assert.match(whyNotOnGuitar(d.board), /guitars here have six/);
-  assert.equal(setStrings(defaultDesign(), 5).strings.count, 6, 'a guitar keeps its six');
+  assert.match(whyNotOnGuitar(d.board, e), /4 strings, and this bass has 6/); assert.equal(whyNotOnGuitar(d.board, d), null); assert.match(whyNotOnGuitar(d.board), /new guitar has six/);
+  assert.equal(setStrings(defaultDesign(), 6).neck.preset, 'fender22', 'the same number changes nothing');
 });
 
 test('tuners: all in a line, or shared between the sides any way', () => {

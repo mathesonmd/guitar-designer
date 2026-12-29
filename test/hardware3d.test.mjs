@@ -36,10 +36,10 @@ test('every bridge has its saddles under the strings, stands on the body, and fa
   }
 });
 
-test('pickups: six poles where they show, a plain cover on a T-style neck pickup, and nothing made up for the rest', () => {
+test('pickups: a pole for each string where they show, a plain cover on a T-style neck pickup, and nothing made up for the rest', () => {
   for (const [type, def] of Object.entries(PICKUPS)) for (const covered of [false, true]) {
     const solids = pickupSolids({ type }, def, (q) => q, 44, covered, true); if (!solids) { assert.ok(!def.poles || !def.outline({}) || type === 'slot', type); continue; }
-    sound(solids, type); const poles = solids.filter((s) => s.part === 'steel').length; assert.equal(poles, type === 'humbucker' && !covered ? 12 : (type === 'teleNeck' && covered) || def.tube ? 0 : 6, type);
+    sound(solids, type); const poles = solids.filter((s) => s.part === 'steel').length; assert.equal(poles, type === 'humbucker' && !covered ? 12 : (type === 'teleNeck' && covered) || def.tube ? 0 : def.poles, type);
   }
 });
 

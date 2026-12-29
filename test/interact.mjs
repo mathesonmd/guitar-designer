@@ -969,7 +969,7 @@ await step('six tuners in a line: the posts line up with the strings on either s
   const sec = page.locator('section[data-sec="head"]'), before = (await state()).neck.head;
   await sec.locator('button:has-text("6 in a line")').click(); await settle(300);
   assert(await page.locator('#tu-align').isChecked() && await page.locator('#tu-in1').count() === 0, 'lined up with the strings from the start, so there are no distances from the centerline to type');
-  assert(await page.locator('#hs-shape').inputValue() === 'scroll', 'choosing six in a line brings a six-in-a-line headstock with it');
+  assert(await page.locator('#hs-shape').inputValue() === 'sweep', 'choosing six in a line brings a six-in-a-line headstock with it');
   await sec.locator('button:has-text("Reshape the headstock outline")').click(); await settle(500);
   const drawn = () => page.evaluate(() => ({ posts: [...document.querySelectorAll('.stage [data-k="post"]')].map((c) => ({ x: +c.getAttribute('cx'), y: +c.getAttribute('cy'), r: +c.getAttribute('r') })), lines: document.querySelector('.stage [data-k="string-to-post"]').getAttribute('d').split('M').slice(1).map((q) => q.split(/[ L]/).map(Number)) }));
   const check = async (s, what) => { const { posts, lines } = await drawn(); assert(posts.length === 6 && lines.length === 6, 'six posts, six strings'); posts.forEach((p, i) => near(lines[i][2], p.x + s * p.r, 1e-3, `${what}: string ${i + 1} meets its post at the side`)); return posts; };
@@ -2017,9 +2017,22 @@ await step('quick start: a body fills in the usual parts, an answer of one’s o
   assert(await page.locator('#qs-bridge option:disabled').count() > 0, 'bridges with no room are grayed out');
   await page.click('[data-k="quick-start"]'); await page.waitForSelector('.dialog', { state: 'detached' }); const d = await state(), kinds = d.controls.map((c) => c.type).join();
   assert(d.neck.scale === 628.65 && d.neck.frets === 21 && d.neck.head.kind === 'angled' && d.neck.head.tuners.layout === '3+3', 'the neck as asked'); assert(kinds === 'toggle,pot,pot,pot' && d.cavities.length === 1 && d.cavities[0].side === 'back', kinds);
-  assert(d.bridge.type === 'trem2' && d.pickups[0].type === 'p90' && d.contours.belly.on && !d.contours.arm.on, 'bridge, pickup and belly cut'); const bad = (await findings()).filter((f) => f.level === 'warn' || f.level === 'error'); assert(!bad.length, bad.map((f) => f.title).join('; '));
+  assert(d.bridge.type === 'trem2' && d.pickups[0].type === 'p90' && d.contours.belly.on && !d.contours.arm.on, 'bridge, pickup and belly cut'); if (!(await page.locator('.rail').count())) await page.click('[data-k="fit-status"]'); await settle(300); const all = await findings(), bad = all.filter((f) => f.level === 'warn' || f.level === 'error'); assert(all.length && !bad.length, bad.map((f) => f.title).join('; '));
   await openSec('neck'); assert(/24\.75 in, 21 frets/.test(await page.locator('#neck-preset option:checked').innerText()), 'the neck is named in its menu');
   await page.click('button[aria-label="Undo"]'); assert(JSON.stringify(await state()) === JSON.stringify(before), 'one undo brings the old design back');
+});
+
+await step('quick start: an eight-string guitar, then a headless one that goes back to a headstock', async () => {
+  const before = await state(), open = async () => { await page.locator('.topbar button:has-text("File"), header button:has-text("File")').first().click(); await page.locator('[role="menuitem"]:has-text("New guitar or bass")').click(); }, pick = (label, text) => page.locator(`.dialog .seg[aria-label="${label}"] button:text-is("${text}")`).click();
+  await open(); await pick('Strings', '8'); assert(await page.locator('#qs-pickups option').first().innerText() === 'Two humbuckers', 'pickups for eight strings'); assert(await page.locator('input[value="plate"]').isDisabled(), 'no room for a control plate'); await page.click('[data-k="quick-start"]'); await settle(700);
+  let d = await state(); assert(d.strings.count === 8 && d.neck.nutWidth === 55 && d.pickups[0].type === 'hum8' && await page.locator('[data-k="post"]').count() === 8, 'eight of everything');
+  await openSec('neck'); await setField('#neck-strings', '7'); await settle(500); d = await state(); assert(d.strings.count === 7 && d.neck.nutWidth === 48, `${d.strings.count} strings`);
+  await open(); await pick('Headstock', 'Headless'); assert(await page.locator('.dialog .seg[aria-label="Tuners"]').count() === 0 && await page.isChecked('#qs-short'), 'no tuners to ask about'); assert(await page.inputValue('#qs-bridge') === 'headless6', 'a headless bridge'); await page.screenshot({ path: path.join(out, 'quick-headless.png') });
+  await page.click('[data-k="quick-start"]'); await settle(700); assert(await page.locator('[data-k="clamp"]').count() === 1 && await page.locator('[data-k="post"]').count() === 0, 'the clamp is drawn');
+  if (!(await page.locator('.rail').count())) await page.click('[data-k="fit-status"]'); await settle(300); const all = await findings(), bad = all.filter((f) => f.level === 'warn' || f.level === 'error'); assert(all.length && !bad.length, all.length ? bad.map((f) => f.title).join('; ') : 'the checks are open');
+  await openSec('head'); await setField('#hl-stub', before.units === 'mm' ? '10' : '0.4'); await settle(500); assert((await findings()).some((f) => /clamp is longer/.test(f.title)), `a short end is found: ${(await findings()).map((f) => f.title).join('; ')}`); await page.locator('.seg[aria-label="End of the neck"] button:text-is("Headstock")').click(); await settle(300);
+  d = await state(); assert(d.neck.head.on && !d.neck.headless.on && d.bridge.type === 'hipshot', 'the headstock and a plain bridge are back'); await page.evaluate((s) => localStorage.setItem('bcs.gd.design', s), JSON.stringify(before)); await page.reload(); await page.waitForSelector('svg.draw'); await settle(600);
+  if (!(await page.locator('.rail').count())) await page.click('[data-k="fit-status"]');
 });
 
 await step('a new design asks for a guitar or a bass, and a bass is offered bass parts', async () => {
