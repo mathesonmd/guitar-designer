@@ -36,7 +36,9 @@ test('every bridge draws, stays on the starting body, raises no error, and is in
   for (const k of Object.keys(BRIDGES)) {
     const d = normalizeDesign(JSON.parse(JSON.stringify(withBridge(k)))), g = derive(d), T = d.body.thickness;
     assert.equal(d.bridge.type, k);
-    for (const h of g.bridge.holes) assert.ok(pointInPoly(h, g.outline), `${k}: a hole is off the body`);
+    // (a Bigsby screwed to the top is longer than this body has room for behind the bridge: there the checks must say so)
+    if (k === 'bigsbyB5' || k === 'bigsbyB50') assert.ok(runChecks(d, g).some((f) => f.level === 'warn' && /Part of the bridge lands off the body/.test(f.title)), k);
+    else for (const h of g.bridge.holes) assert.ok(pointInPoly(h, g.outline), `${k}: a hole is off the body`);
     for (const c of g.cuts.filter((q) => q.ref === 'bridge')) { assert.ok(c.poly.every((q) => pointInPoly(q, g.outline)), `${k}: ${c.label} is off the body`); assert.ok(c.depth > 0 && c.depth <= T, `${k}: ${c.label}`); }
     assert.ok(!runChecks(d, g).some((f) => f.level === 'error'), k);
     const names = buildCncVectors(d, g).files.flatMap((f) => f.layers.map((l) => l.name));

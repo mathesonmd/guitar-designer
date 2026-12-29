@@ -8,7 +8,7 @@ for cutting pockets and holes on a CNC router, and a 3D model of the body (STEP 
 
     npm install
     npm run build          # writes dist/index.html and dist/artifact.html
-    npm test               # 426 geometry and export tests (Node, no browser)
+    npm test               # 427 geometry and export tests (Node, no browser)
     npm run test:browser   # builds, then clicks through the page in headless Chromium
     python3 tools/check_exports.py   # re-reads the files the click-through saved, with its own parsers
 
@@ -526,11 +526,12 @@ sources; `placementNote` says how its place from the scale line was found. Boxes
   swings. The openings are measured from Warmoth's diagrams, the depths are StewMac's. No published length or width for the
   spring cavity was found: assumed, in boxes, and named among the checks. The claw's screw holes are not drawn.
 - **EverTune F** is from EverTune's own drawing. Its small ramp ahead of the pocket and its back-plate holes are not drawn.
-- **Bigsby** (`bigsby` in `bridges.js`, `g.bridge.vibrato`): the Gotoh tune-o-matic without its tailpiece, and a B7, B3 or B6 hinged on the end of
-  the body (placed from there, `reach`), or a B5 or B50 screwed to a flat top (placed from the bridge, `frontBehind`). The overall sizes are
-  published. The casting's outline and the B7's reach were measured on a 3D model the owner sent; B3 and B6 are worked out from their lengths
-  (assumed). No drawing of the screw holes could be read, so none are drawn and the screen says so. The checks say when one runs into the
-  bridge, hangs off the body, or needs a flat top. B11, B12 and B16 are not in the list.
+- **Bigsby** (`bigsby` and the `BIGSBY` table in `bridges.js`, `g.bridge.vibrato`): the Gotoh tune-o-matic without its tailpiece, and a B7, B3
+  or B6 hinged on the end of the body, or a B5 or B50 screwed to a flat top. Lengths and widths are printed on the maker's drawings; the
+  bars and holes were measured on them. Two of those drawings do not agree with themselves: the B5's stated length is 11% more than its
+  width and height allow, so it takes the B50's sizes, and the B6's hinge plate is up to 6% off. The casting's screw holes (two on a B7,
+  four on a B5 or B50) are real holes, the size of the holes in the part. The hinge plate's holes are in the end of the body, where no
+  sheet or file reaches: a note in the checks gives their places. The outline is our own drawing at those sizes.
 - **Lipstick tube**: the original Danelectro rout only, his choice. 83.3 x 17.8 mm off a true-size drawing of the guitar he sent, the pickup from a
   dimensioned drawing. Its depth is assumed. Its two holes go right through, for the screws that set its height from the back.
 - **Hardtails**: hole patterns from Warmoth's diagrams. No published distance from the scale line to the string holes was
@@ -811,7 +812,7 @@ pocket (the angle is worked out and reported only), a carved top's rise in the b
 a neck plate in any file, wood grain, bursts and aged finishes, exact models of real hardware (and loading a maker's own model), the T-style bridge pickup in the 3D picture, fine tuners, engraving on a plate,
 neck screws or washers tilted to follow the heel's slope, a contoured heel on the neck itself, a heel carved into a neck-through or set neck, a purfling channel on the back, rounding a drawn corner to a radius,
 guitars with other than six strings, EverTune's T and G models,
-a Bigsby's screw holes, the Bigsby B11, B12 and B16, the bridges of the Mustang and Toronado (no hole drawing found that could be read), a tremolo's claw
+a drilling guide for the end of the body under a Bigsby's hinge plate, the Bigsby B11, B12 and B16, the bridges of the Mustang and Toronado (no hole drawing found that could be read), a tremolo's claw
 screws and its arm, a locking nut, set necks and angled pockets, fanned frets, left-handed bodies,
 a chamber whose ceiling follows a carved top, a back carved like the top, kerfed linings and braces, a slope in a cavity's floor to follow the carve, binding round an F-hole, a floating pickguard bent to follow the carve,
 3D models of the neck, roundovers larger than the outline's tightest curve in the STEP file,

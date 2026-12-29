@@ -2044,7 +2044,7 @@ await step('a semi-hollow body: chambers, an F-hole that drags, its points, and 
 
 await step('a Bigsby, lipstick pickups and a floating pickguard on its clip, on the drawing and in 3D; more F-hole shapes', async () => {
   const before = await state(); await openSec('bridge'); await page.selectOption('#bridge-type', 'bigsbyB7'); await settle(700);
-  assert(await page.locator('[data-k="vibrato"]').count() === 1, 'its bars and hinge on the drawing'); await setField('#br-reach', '110 mm'); let d = await state(); near(d.bridge.params.reach, 110, 0.01, 'its reach can be measured and typed');
+  assert(await page.locator('[data-k="vibrato"]').count() === 1, 'its bars and hinge on the drawing'); await setField('#br-tip', '170 mm'); let d = await state(); near(d.bridge.params.tip, 170, 0.01, 'its reach can be measured and typed');
   await openSec('pickups'); await addFrom('pickups-list', '[data-add="lipstick"]'); await settle(500); d = await state(); assert(d.pickups.some((p) => p.type === 'lipstick'), 'a lipstick pickup');
   await openSec('controls'); await addFrom('ctl-plates', '[data-guard="floating"]'); await settle(700); d = await state(); const own = d.plates[d.plates.length - 1];
   assert(own.float && own.float.lift === 4 && d.controls.every((c) => c.mount !== own.id), 'it floats, and takes no parts out of the wood'); assert(await page.locator('[data-k="clip"]').count() === 1, 'its clip');

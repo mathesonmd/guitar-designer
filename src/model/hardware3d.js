@@ -116,18 +116,20 @@ function bigsbySolids(out, g, v, T, strings) {
   const slab = (poly, z0, z1, ease, part = 'metal') => out.push({ k: 'slab', part, poly, z0, z1, ease });
   slab(v.frame, z + K.lift, z + K.lift + K.plate, 1.2);
   // the panel: the casting's own taper, moved in, short of the opening
-  const reach = v.front - (v.tensionY === null ? 27 : 46) - 7, y0 = v.rear + 14, half = (y) => 22 + ((wide - 22) * (y - v.rear)) / Math.max(1, v.front - 15 - v.rear) - 8;
+  const reach = v.rear + v.open - 7, y0 = v.rear + 14, half = (y) => 22 + ((wide - 22) * (y - v.rear)) / (v.open + 12) - 8;
   if (reach - y0 > 15) { const round = Array.from({ length: 13 }, (_, k) => { const a = Math.PI + (k / 12) * Math.PI, r = half(y0); return { x: r * Math.cos(a), y: y0 + 8 + 8 * Math.sin(a) }; }); slab([...round, { x: half(reach), y: reach }, { x: -half(reach), y: reach }], z + K.lift + K.plate - 0.5, z + K.lift + K.plate + 1.2, 1); }
-  const len = v.tensionY === null ? 17 : 40;
-  for (const s of [-1, 1]) slab(box(Math.min(s * v.half, s * wide), v.front - len, Math.max(s * v.half, s * wide), v.front, 3), z + 0.2, z + K.arms, 2);
-  out.push({ k: 'bar', part: 'metal', a: [-wide + 2, v.barY, z + K.barUp], b: [wide + 5, v.barY, z + K.barUp], r: K.bar });
-  if (v.tensionY !== null) out.push({ k: 'bar', part: 'metal', a: [-wide + 2, v.tensionY, z + K.barUp - 1], b: [wide - 2, v.tensionY, z + K.barUp - 1], r: 3.6 });
+  const arms = v.treble[1], from = v.barY - 10; slab(box(-v.bass[1], from, -v.bass[0], v.rear + v.bassFront, 3), z + 0.2, z + K.arms, 2); slab(box(v.treble[0], from, arms, v.tensionY === null ? v.barY + 9 : v.tensionY + 9, 3), z + 0.2, z + K.arms, 2);
+  for (const [px, u] of v.holes) out.push(...screwHead(px, v.rear + u, z + (u > v.open + 24 && Math.abs(v.rear + u - v.barY) > 10 && px < 0 ? K.arms : K.lift + K.plate), 7));
+  out.push({ k: 'bar', part: 'metal', a: [-arms + 2, v.barY, z + K.barUp], b: [arms + 5, v.barY, z + K.barUp], r: K.bar });
+  if (v.tensionY !== null) out.push({ k: 'bar', part: 'metal', a: [-arms + 2, v.tensionY, z + K.barUp - 1], b: [arms - 2, v.tensionY, z + K.barUp - 1], r: 3.6 });
   for (const s of strings) out.push({ k: 'bar', part: 'metal', a: [s.x, v.barY, z + K.barUp], b: [s.x, v.barY, z + K.barUp + K.bar + 1.6], r: 0.9 });
-  if (v.hinge) { const b = bbox(v.hinge); slab(v.hinge, z - 28, z + 2, 1); out.push({ k: 'bar', part: 'metal', a: [b.x0, v.rear - 4, z + 4], b: [b.x1, v.rear - 4, z + 4], r: 4 }); }
+  if (v.hinge) { // the plate down the end of the body, its screws, and the pin it swings on
+    const e = v.rear - 3; slab(box(-v.plate.half, e, v.plate.half, v.rear - 0.05, 1), z - v.plate.h, z + 2, 0.8); out.push({ k: 'bar', part: 'metal', a: [-22, v.rear - 1, z + 4], b: [22, v.rear - 1, z + 4], r: 3.5 });
+    for (const [px, d] of v.plate.holes) out.push({ k: 'bar', part: 'steel', a: [px, e + 0.5, z - d], b: [px, e - 1.2, z - d], r: 3 });
+  }
   // the arm's bracket on the treble side, its spring, and the arm
-  const x = wide + 2, sy = v.front + 14, turns = 5; slab(box(x - 1, v.barY - 7, x + 11, sy + 9, 5), z + K.arms - 4, z + K.arms, 1);
-  out.push({ k: 'turn', part: 'metal', at: [x - 6, v.front - 9, z + 1], profile: [[8, 0], [8, 1], [0, 1]] });
-  for (let i = 0; i < turns; i++) out.push({ k: 'turn', part: 'steel', at: [x + 4, sy, z + 0.6 + i * 1.7], profile: [[7, 0], [8.2, 0.8], [7, 1.6], [0, 1.6]] });
+  const x = arms + 2, sy = v.rear + v.boss, turns = 3; slab(box(x - 1, v.barY - 7, x + 11, sy + 9, 5), z + K.arms - 4, z + K.arms, 1);
+    for (let i = 0; i < turns; i++) out.push({ k: 'turn', part: 'steel', at: [x + 4, sy, z + K.lift + K.plate + i * 1.7], profile: [[7, 0], [8.2, 0.8], [7, 1.6], [0, 1.6]] });
   const reach5 = [[x + 4, sy, 5.5], [x + 22, sy + 14, 5], [x + 46, sy + 27, 5], [x + 70, sy + 34, 6], [x + 88, sy + 36, 7]], line = [], L = [], R = []; // (a smooth line through these, with half its width)
   for (let i = 0; i < 4; i++) { const p = reach5[i - 1] || reach5[i], q = reach5[i], r = reach5[i + 1], u = reach5[i + 2] || r; for (let k = 0; k < 8; k++) { const t = k / 8; line.push([0, 1, 2].map((e) => 0.5 * (2 * q[e] + (r[e] - p[e]) * t + (2 * p[e] - 5 * q[e] + 4 * r[e] - u[e]) * t * t + (3 * q[e] - p[e] - 3 * r[e] + u[e]) * t ** 3))); } }
   line.push(reach5[4]); const w = line.map((q) => q[2]), last = line.length - 1;

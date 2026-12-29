@@ -10,7 +10,8 @@ import { pickupSolids, bridgeSolids, floatSolids, hardwareTriangles } from '../s
 import { buildTemplates } from '../src/model/templates.js';
 import { FLOAT_BRACKET as B } from '../src/data/controls.js';
 import { PICKUPS } from '../src/data/pickups.js';
-import { bbox, distToPoly } from '../src/core/poly.js';
+import { buildCncVectors } from '../src/export/cnc.js';
+import { bbox, distToPoly, pointInPoly } from '../src/core/poly.js';
 import { intersect, regionArea } from '../src/core/clip.js';
 
 // a single-cutaway with a lower bout as long as the guitars these are made for
@@ -20,14 +21,25 @@ const titles = (q) => runChecks(q.d, q.g).map((c) => `${c.level}: ${c.title}`);
 
 test('a hinged Bigsby is placed from the end of the body, a top-mounted one from the bridge', () => {
   const { g } = make('bigsbyB7'), v = g.bridge.vibrato, end = Math.min(...g.outline.filter((q) => Math.abs(q.x) < 3).map((q) => q.y));
-  assert.ok(Math.abs(v.rear - end) < 0.3); assert.ok(Math.abs(v.front - v.rear - 123.6) < 1e-6);
-  const b = make('bigsbyB5'), w = b.g.bridge.vibrato, mid = (b.d.compensation.treble + b.d.compensation.bass) / 2; assert.ok(Math.abs(w.front + mid + 63.5) < 1e-6 && Math.abs(w.front - w.rear - 120.65) < 1e-6);
-  for (const k of ['bigsbyB7', 'bigsbyB3', 'bigsbyB6', 'bigsbyB5', 'bigsbyB50']) { const q = make(k); assert.equal(q.g.bridge.holes.length, 2, `${k}: only the bridge posts are holes`); assert.ok(!q.g.cuts.some((c) => c.ref === 'bridge')); assert.ok(q.g.fit.range, `${k}: saddle height`); }
+  assert.ok(Math.abs(v.rear - end) < 0.3); assert.ok(Math.abs(v.front - v.rear - 177.8) < 1e-6);
+  const b = make('bigsbyB5'), w = b.g.bridge.vibrato, mid = (b.d.compensation.treble + b.d.compensation.bass) / 2; assert.ok(Math.abs(w.front + mid + 63.5) < 1e-6 && Math.abs(w.front - w.rear - 109.5) < 1e-6);
+for (const [k, n] of [['bigsbyB7', 2], ['bigsbyB3', 0], ['bigsbyB6', 0], ['bigsbyB5', 4], ['bigsbyB50', 4]]) {
+    const q = make(k), screws = q.g.bridge.holes.filter((h) => h.kind === 'mount'), u = q.g.bridge.vibrato; assert.equal(q.g.bridge.holes.length, 2 + n, `${k}: the bridge posts and the casting's screws`); assert.ok(!q.g.cuts.some((c) => c.ref === 'bridge')); assert.ok(q.g.fit.range, `${k}: saddle height`);
+    for (const h of screws) assert.ok(pointInPoly(h, u.frame) && distToPoly(h, u.frame).d > h.d / 2 + 1, `${k}: each screw goes through the casting`);
+    assert.ok(Math.abs(bbox(u.frame).w - (k === 'bigsbyB5' || k === 'bigsbyB50' ? 93.8 : 92.1)) < 0.4, `${k}: as wide as its maker says`); assert.ok(Math.abs(bbox(u.frame).y1 - u.front) < 0.5, `${k}: as long`);
+    for (const [x, z] of u.plate ? u.plate.holes : []) assert.ok(Math.abs(x) < u.plate.half && z < u.plate.h);
+  }
+});
+
+test('a Bigsby’s screw holes are on the template and in the vector file, and its hinge plate’s are spelled out', () => {
+  const q = make('bigsbyB50'), t = buildTemplates(q.d, q.g), at = q.g.bridge.holes.filter((h) => h.kind === 'mount'); assert.equal(at.length, 4); assert.ok(t.sheets.length > 0);
+  const top = JSON.stringify(buildCncVectors(q.d, q.g)); for (const h of at) assert.ok(top.includes('"r":' + h.d / 2) || top.includes('"d":' + h.d), 'its circle: ' + top.slice(0, 0)); assert.ok(/4\.37/.test(top), 'on a layer of its size');
+  const b7 = make('bigsbyB7'), say = runChecks(b7.d, b7.g).find((c) => /Drill the end of the body/.test(c.title)); assert.ok(/33\.1 mm|1\.303 in/.test(say.detail) && /not in any file/.test(say.detail), say.detail);
 });
 
 test('the checks say when a Bigsby does not fit the body', () => {
   assert.ok(titles(make('bigsbyB7')).some((t) => /^ok: The Bigsby’s casting ends/.test(t)));
-  assert.ok(titles(make('bigsbyB7', (d) => ({ ...d, bridge: { ...d.bridge, params: { reach: 185 } } }))).some((t) => /^warn: The Bigsby runs into the bridge/.test(t)));
+  assert.ok(titles(make('bigsbyB7', (d) => ({ ...d, bridge: { ...d.bridge, params: { tip: 230 } } }))).some((t) => /^warn: The Bigsby runs into the bridge/.test(t)));
   assert.ok(titles(make('bigsbyB5', (d) => ({ ...d, bridge: { ...d.bridge, params: { frontBehind: 110 } } }))).some((t) => /^warn: The Bigsby hangs over the end/.test(t)));
   const carved = (k) => titles(make(k, (d) => ({ ...d, body: { ...d.body, thickness: 50, carve: { ...d.body.carve, on: true } } })));
   assert.ok(carved('bigsbyB5').some((t) => /needs a flat top/.test(t))); assert.ok(!carved('bigsbyB7').some((t) => /needs a flat top/.test(t)));

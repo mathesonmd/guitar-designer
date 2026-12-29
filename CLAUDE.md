@@ -25,7 +25,7 @@ from what this app produces, so these rules carry more weight than speed.
 
 ## Before saying a change is done
 
-    npm test                  # 426 geometry and export tests (many of them build a CAD solid)
+    npm test                  # 427 geometry and export tests (many of them build a CAD solid)
     npm run build
     node test/interact.mjs    # 79 click-through steps in headless Chromium
     node test/viewer.mjs      # 25 checks of the claude.ai artifact build
@@ -455,7 +455,7 @@ pickup routs, and a pickguard's holes for the pickups that hang from it; basses;
 **Also built, 28 December 2026 (fifth round):** the original lipstick pickup rout; `.bcguitar` files; a floating pickguard on its clip; Bigsby B7, B3,
 B6, B5 and B50; lights that never burn out; nine more F-hole shapes.
 
-**Not built:** a Bigsby's screw holes, the Bigsby B11, B12 and B16, a floating pickguard bent to the carve, loading a maker's STEP or STL for the picture, a neck plate in any file, a gap between the two pieces of a cut pickguard, correcting a photo for a camera tipped sideways, an add-on template for another neck pocket, router-base insert plugs like the one in the StewMac set, a neck template in the set, neck screws tilted to the heel's slope, a contoured heel on the neck itself, a purfling channel on the back, rounding a corner to a radius, tracing anything but the body from a photo, correcting a lens's bending; drafting curves in the 3D volute view and the truss rod view, a side view drawn over a U ridge; the Neck Angle Calculator's own page
+**Not built:** a drilling guide for the end of the body under a Bigsby's hinge plate, the Bigsby B11, B12 and B16, a floating pickguard bent to the carve, loading a maker's STEP or STL for the picture, a neck plate in any file, a gap between the two pieces of a cut pickguard, correcting a photo for a camera tipped sideways, an add-on template for another neck pocket, router-base insert plugs like the one in the StewMac set, a neck template in the set, neck screws tilted to the heel's slope, a contoured heel on the neck itself, a purfling channel on the back, rounding a corner to a radius, tracing anything but the body from a photo, correcting a lens's bending; drafting curves in the 3D volute view and the truss rod view, a side view drawn over a U ridge; the Neck Angle Calculator's own page
 and templates, other numbers of strings on a guitar, side dots on the guitar's drawing, the fretboard's radius in the 3D picture, a carved top's
 rise in the bridge height check, a chamber that follows a carved top, linings and braces, EverTune T and G,
 Mustang and Toronado bridges, a tremolo's claw screws, set necks and angled pockets, fanned frets, left-handed bodies,
@@ -485,7 +485,7 @@ cloud session, not by the owner), but no toolpath or G-code has been made from o
 
 **Waiting on the owner:**
 - His six points (28 December 2026, fifth round): how deep he routs for a lipstick pickup (27.9 mm assumed); how high his floating pickguards stand (4 mm,
-  assumed); a real Bigsby's screw holes and how far its casting reaches; whether the F-hole shapes are the ones he wanted.
+  assumed); a real Bigsby held against the drawing (its maker's drawing of the B5 disagrees with itself); whether the F-hole shapes are the ones he wanted.
 - His five points (28 December 2026): whether the topographic lines feel right; his usual rise, rim and dip for a carved top; whether stepped carving
   templates are how he roughs one out; his center block, rim, top and back thickness for a semi-hollow, and his F-hole's length; whether he makes the core
   and top as two pieces, as assumed; a real bass neck and bridge measured; the new layer names (`TOP_CARVE_...`, `CORE_CHAMBER_...`, `TOP_F_HOLE_...`).

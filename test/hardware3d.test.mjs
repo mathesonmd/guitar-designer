@@ -31,7 +31,7 @@ test('every bridge has its saddles under the strings, stands on the body, and fa
   for (const type of Object.keys(BRIDGES)) {
     const d = defaultDesign(); d.bridge = { ...d.bridge, type, params: { ...(BRIDGES[type].params || {}) } }; const g = derive(d), T = d.body.thickness, tall = BRIDGES[type].tall, zs = T + (tall ? tall + 2 : 8), solids = bridgeSolids(g, type, T, zs);
     if (type === 'none') { assert.equal(solids.length, 0); continue; }
-    sound(solids, type); const { metal } = hardwareTriangles(solids); assert.ok(span(metal, 2)[0] >= T - (g.bridge.vibrato && g.bridge.vibrato.hinge ? 28 : 1.01), type); // (a hinged Bigsby's plate hangs down the end of the body)
+    sound(solids, type); const { metal } = hardwareTriangles(solids); assert.ok(span(metal, 2)[0] >= T - (g.bridge.vibrato && g.bridge.vibrato.plate ? g.bridge.vibrato.plate.h : 1.01), type); // (a hinged Bigsby's plate hangs down the end of the body)
     for (const s of g.strings) { let top = 0; for (let i = 0; i < metal.positions.length; i += 9) { const p = metal.positions.slice(i, i + 9), xs = [p[0], p[3], p[6]], ys = [p[1], p[4], p[7]]; if (Math.min(...xs) <= s.saddle.x + 0.01 && Math.max(...xs) >= s.saddle.x - 0.01 && Math.min(...ys) <= s.saddle.y + 0.5 && Math.max(...ys) >= s.saddle.y - 0.5) top = Math.max(top, p[2], p[5], p[8]); } assert.ok(Math.abs(top - zs) < 0.35, `${type}: ${top - T} under a string at ${zs - T}`); }
   }
 });

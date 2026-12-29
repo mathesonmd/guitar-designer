@@ -46,6 +46,7 @@ export const SOURCES = {
   gotoh510: { title: 'Amplified Parts: Gotoh 510TS-FE1 tremolo', url: 'https://www.amplifiedparts.com/products/bridge-gotoh-510ts-fe1-tremolo-chrome' },
   vs100: { title: 'StewMac: Wilkinson/Gotoh VS-100N tremolo', url: 'https://www.stewmac.com/parts-and-hardware/bridges-and-tailpieces/bridges-and-tailpieces-for-electric-guitar/wilkinson-gotoh-vs-100n-tremolo' },
   evertune: { title: 'EverTune: ET001 F body rout dimensions (2017)', url: 'https://www.evertune.com/resources/bridge_tech_specs.php' },
+  bigsbyDrawings: { title: 'Bigsby: dimensioned drawings of the B7, B3, B6, B5 and B50 (2023)', url: 'https://www.bigsby.com/wp-content/uploads/2023/08/Bigsby_B7.jpg' },
   bigsbyB7: { title: 'Bigsby: B7 vibrato', url: 'https://www.bigsby.com/vibrato/products/bigsby-b7/' },
   bigsbyB3: { title: 'Bigsby: B3 vibrato', url: 'https://www.bigsby.com/vibrato/products/bigsby-b3/' },
   bigsbyB6: { title: 'Bigsby: B6 vibrato', url: 'https://www.bigsby.com/vibrato/products/bigsby-b6/' },

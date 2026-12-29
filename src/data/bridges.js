@@ -93,29 +93,42 @@ function aStyle(n, spacing, wide, across, back, travel, src, drawing, { label, e
   };
 }
 
-// A Bigsby behind a tune-o-matic. The bridge is the Gotoh one below without its tailpiece. Nothing is routed for the vibrato, and its
-// screw holes are not drawn: no drawing of them could be read, so they are marked through the part itself.
-//   end   it hinges on a plate screwed to the end of the body, so its place comes from the body's end (`reach`: from there to its front)
+// A Bigsby behind a tune-o-matic. The bridge is the Gotoh one below without its tailpiece. Nothing is routed for the vibrato.
+//   end   it hinges on a plate screwed to the end of the body, so its place comes from the body's end (`tip`: from the hinge to its front)
 //   top   it screws to a flat top, so its place comes from the bridge (`frontBehind`: from the middle of the bridge back to its front)
-// `long` is the casting without its arm; `tension` for one with a second bar that holds the strings down in front of the first.
-function bigsby({ end = false, long, tension }) {
+// The sizes are off the maker's own drawings (bigsbyDrawings): overall lengths and widths are printed there, the rest was measured on
+// them and scaled by those. Along the part, places are millimeters from its rear (the hinge line, or the rear edge of a B5); across it,
+// from the centerline. `bass` and `treble` are the inner and outer edge of each side arm, `boss` the seat of the spring, `bossOut` how far
+// it reaches, `holes` the screw holes through the casting, and `plate` the hinge plate: its half width, its height down the end of the
+// body, and its holes as [from the centerline, below the hinge line].
+// The B5's drawing says 4-3/4 in long, but its width and its height give one scale and that length another, 11% off; at the first
+// scale it is as long as the B50, whose drawing is the same and agrees with itself. So the B5 takes the B50's sizes.
+const BIGSBY = {
+  B7: { end: true, tip: 177.8, bassFront: 164.7, bar: 108.7, tension: 155.9, open: 83.7, bass: [27.1, 41.4], treble: [26.9, 41.5], boss: 135.3, bossOut: 50.6, d: 3.6, holes: [[-34.4, 140.3], [34.8, 170]], plate: { half: 25, h: 44.45, d: 3.2, holes: [[-16.55, 21.3], [16.55, 21.3], [-11.9, 35.6], [11.9, 35.6]] } },
+  B3: { end: true, tip: 149.2, bassFront: 118, bar: 110, tension: null, open: 84.5, bass: [28.2, 41.4], treble: [28.2, 41.3], boss: 136.5, bossOut: 50.7, d: 0, holes: [], plate: { half: 25, h: 44.45, d: 3.2, holes: [[-17, 21.5], [17, 21.5], [-12.5, 36.8], [12.5, 36.8]] } },
+  B6: { end: true, tip: 177.8, bassFront: 146.7, bar: 138.9, tension: null, open: 113.4, bass: [28.2, 41.4], treble: [28.2, 41.3], boss: 165.4, bossOut: 50.7, d: 0, holes: [], plate: { half: 25, h: 57.15, d: 2.4, holes: [[-16.8, 21], [16.8, 21], [0, 48.7]] } },
+  B50: { end: false, tip: 109.5, bassFront: 97.2, bar: 40.3, tension: 87.8, open: 21.3, bass: [27.8, 42.8], treble: [27.5, 42.6], boss: 66.7, bossOut: 51, d: 4.37, holes: [[-25.9, 15.3], [25.9, 15.3], [-35.6, 71.6], [34.9, 101.9]], plate: null },
+};
+function bigsby(model) {
+  const V = BIGSBY[model];
   return (b, ctx) => {
     const p = b.params, tom = BRIDGES.tom.geometry({ params: { tailDistance: 0 } }, ctx), yc = -(ctx.compTreble + ctx.compBass) / 2, butt = Number.isFinite(ctx.endY) ? ctx.endY : -190;
-    const front = end ? butt + p.reach : yc - p.frontBehind, rear = end ? butt : front - long, wide = 37.5, back = 22, arm = 10, block = 15;
-    const deep = Math.min(tension ? 46 : 27, (front - rear) * 0.5), hw = wide - arm, bow = Array.from({ length: 25 }, (_, k) => { const a = (k / 24) * Math.PI; return { x: hw * Math.cos(a), y: front - 2 - (deep - 2) * Math.sin(a) }; });
-    const heel = end ? [{ x: -back, y: rear }, { x: back, y: rear }] : Array.from({ length: 17 }, (_, k) => { const a = Math.PI + (k / 16) * Math.PI; return { x: (back + 4) * Math.cos(a), y: rear + 16 + 16 * Math.sin(a) }; });
-    const frame = [...heel, { x: wide, y: front - block }, { x: wide, y: front }, { x: hw, y: front }, ...bow, { x: -hw, y: front }, { x: -wide, y: front }, { x: -wide, y: front - block }];
-    const barY = front - (tension ? 30 : 8);
-    return { outlines: [tom.outlines[0], frame], holes: tom.holes.slice(0, 2), routes: [], vibrato: { end, frame, front, rear, barY, tensionY: tension ? front - 8 : null, hinge: end ? box(-19.5, rear - 9.3, 19.5, rear, 2) : null, half: hw } };
+    const front = V.end ? butt + (Number.isFinite(p.tip) ? p.tip : V.tip) : yc - p.frontBehind, rear = front - V.tip, at = (x, u) => ({ x, y: rear + u }), [bi, bo] = V.bass, [ti, to] = V.treble, r = V.bossOut - to, round = V.tension === null;
+    const curve = (n, f) => Array.from({ length: n + 1 }, (_, k) => f(k / n)), hip = V.open + 12, heel = V.end ? [at(-22.3, 0), at(22.3, 0)] : curve(16, (t) => at(-29.5 * Math.cos(t * Math.PI), 7 - 7 * Math.sin(t * Math.PI)));
+    const hump = curve(12, (t) => at(to + r * (0.5 - 0.5 * Math.cos(t * 2 * Math.PI)), V.boss - 17 + 34 * t)), knob = curve(16, (t) => { const a = (-0.4 + t * 1.42) * Math.PI, q = 12.4; return at(V.bossOut - q + q * Math.cos(a), V.boss + q * Math.sin(a)); });
+    const treble = round ? [at(to, V.boss - 14), ...knob, at(ti, V.boss - 10)] : [...hump, ...curve(8, (t) => at((ti + to) / 2 + ((to - ti) / 2) * Math.cos(t * Math.PI), V.tip - (to - ti) / 2 + ((to - ti) / 2) * Math.sin(t * Math.PI)))];
+    const bow = curve(24, (t) => at((ti - bi) / 2 + ((ti + bi) / 2) * Math.cos(t * Math.PI), V.open + 24 - 24 * Math.sin(t * Math.PI)));
+    const frame = [...heel, at(to, hip), ...treble, ...bow, at(-bi, V.bassFront), at(-bo + 2, V.bassFront), at(-bo, V.bassFront - 2), at(-bo, hip)];
+    return { outlines: [tom.outlines[0], frame], routes: [], holes: [...tom.holes.slice(0, 2), ...V.holes.map(([x, u]) => ({ ...at(x, u), d: V.d, kind: 'mount', label: 'Vibrato screw', side: 'top' }))],
+      vibrato: { ...V, frame, front, rear, barY: rear + V.bar, tensionY: V.tension === null ? null : rear + V.tension, hinge: V.end ? box(-V.plate.half, rear - 4, V.plate.half, rear, 1) : null, half: Math.min(bi, ti) } };
   };
 }
-const HINGED = { family: 'Bigsby vibratos', tall: 9, stringSpacing: 10.4, paramLabels: { reach: 'Front of the casting, from the end of the body' },
-  holeNote: 'Bridge anchors are 11.3 mm (Gotoh). The vibrato’s own screw holes are not drawn: mark them through its hinge plate and casting.' };
-const HINGED_PLACE = 'It hinges on a plate screwed to the end of the body, on the centerline, so its place depends on where the body ends. Lay the real one on the body with the strings on, and mark its holes through the part: they are in no file.';
+const HINGED = { family: 'Bigsby vibratos', tall: 9, stringSpacing: 10.4, paramLabels: { tip: 'Front of the casting, from the end of the body' }, paramBasis: { tip: 'published' },
+  holeNote: 'Bridge anchors are 11.3 mm (Gotoh). Screw holes are the size of the holes in the part: drill the pilot holes smaller, to suit your screws. The hinge plate’s holes go in the end of the body, so they are in no file; the checks give their places.' };
+const HINGED_PLACE = 'It hinges on a plate screwed to the end of the body, on the centerline, so its place depends on where the body ends. The drawing takes the hinge to sit right at the edge of a flat top. Lay the real one on the body with the strings on before you drill.';
 const ON_TOP = { family: 'Bigsby vibratos', tall: 9, stringSpacing: 10.4, params: { frontBehind: 63.5 }, paramLabels: { frontBehind: 'Front of the casting, behind the bridge' }, paramBasis: { frontBehind: 'assumed' },
-  holeNote: 'Bridge anchors are 11.3 mm (Gotoh). The vibrato’s four screw holes (0.172 in in the casting, says its maker) are not drawn: mark them through the part.',
-  placementNote: 'It screws to a flat top with four screws. The 2-1/2 in (63.5 mm) from the bridge to its front is one builder’s figure. Lay it on the body with the strings on to find its place, and mark its holes through the part: they are in no file.' };
-const SHAPE = ' The outline on the drawing is measured from the 3D model of a guitar with a B7 that the owner sent.';
+  holeNote: 'Bridge anchors are 11.3 mm (Gotoh). The vibrato’s four screw holes are 11/64 in (4.37 mm), the size of the holes in the casting: drill the pilot holes smaller, to suit your screws.',
+  placementNote: 'It screws to a flat top with four screws. The 2-1/2 in (63.5 mm) from the bridge to its front is one builder’s figure. Lay it on the body with the strings on to find its place before you drill.' };
 
 export const BRIDGES = {
   hipshot: {
@@ -171,16 +184,16 @@ export const BRIDGES = {
     },
     holeNote: 'Bridge anchors are 11.3 mm (Gotoh). Tailpiece stud holes are drawn the same size as a marker only: drill to fit the bushings you have.',
   },
-  bigsbyB7: { ...HINGED, label: 'Tune-o-matic and Bigsby B7 or B70', basis: 'scaled', src: ['bigsbyB7', 'bigsbyModel', 'gotohTom'], params: { reach: 123.6 }, paramBasis: { reach: 'scaled' }, geometry: bigsby({ end: true, tension: true }), placementNote: HINGED_PLACE,
-    note: `For solid bodies, carved or flat. Its seller: 8-3/4 in (222.3 mm) long and 3-5/8 in (92.1 mm) wide over all, arm included; the B70 is 8-11/16 in (220.7 mm) long. A second bar holds the strings down.${SHAPE}` },
-  bigsbyB3: { ...HINGED, label: 'Tune-o-matic and Bigsby B3', basis: 'assumed', src: ['bigsbyB3', 'bigsbyModel', 'gotohTom'], params: { reach: 95 }, paramBasis: { reach: 'assumed' }, geometry: bigsby({ end: true }), placementNote: HINGED_PLACE,
-    note: 'For thin hollow and semi-hollow bodies. Its maker: 7-5/8 in (193.7 mm) long and 3-5/8 in (92.1 mm) wide over all. How far its casting reaches is worked out by taking the same difference in length off the B7’s: a starting value.' },
-  bigsbyB6: { ...HINGED, label: 'Tune-o-matic and Bigsby B6', basis: 'assumed', src: ['bigsbyB6', 'bigsbyModel', 'gotohTom'], params: { reach: 136.3 }, paramBasis: { reach: 'assumed' }, geometry: bigsby({ end: true }), placementNote: HINGED_PLACE,
-    note: 'For large hollow bodies. Its maker: 9-1/4 in (235 mm) long and 3-5/8 in (92.1 mm) wide over all. How far its casting reaches is worked out by adding the same difference in length to the B7’s: a starting value.' },
-  bigsbyB5: { ...ON_TOP, label: 'Tune-o-matic and Bigsby B5', basis: 'scaled', src: ['bigsbyB5', 'bigsbyModel', 'gotohTom'], geometry: bigsby({ long: 4.75 * IN, tension: true }),
-    note: 'For flat tops. Its maker: 4-3/4 in (120.7 mm) long, 3-3/4 in (95.3 mm) wide and 1 in tall. The outline on the drawing is a starting shape of that length: hold the real one against it.' },
-  bigsbyB50: { ...ON_TOP, label: 'Tune-o-matic and Bigsby B50', basis: 'scaled', src: ['bigsbyB50', 'bigsbyModel', 'gotohTom'], geometry: bigsby({ long: (4 + 5 / 16) * IN, tension: true }),
-    note: 'For flat tops. Its seller: 4-5/16 in (109.5 mm) long and 94.5 mm wide. The outline on the drawing is a starting shape of that length: hold the real one against it.' },
+  bigsbyB7: { ...HINGED, label: 'Tune-o-matic and Bigsby B7 or B70', basis: 'scaled', src: ['bigsbyDrawings', 'bigsbyB7', 'gotohTom'], params: { tip: 177.8 }, geometry: bigsby('B7'), placementNote: HINGED_PLACE,
+    note: 'For solid bodies, carved or flat. Its maker: 8-3/4 in (222.3 mm) long, of which 1-3/4 in is the hinge plate, and 3-5/8 in (92.1 mm) wide; the B70 is 8-11/16 in (220.7 mm) long. The places of its bars and holes were measured on the maker’s drawing. A second bar holds the strings down.' },
+  bigsbyB3: { ...HINGED, label: 'Tune-o-matic and Bigsby B3', basis: 'scaled', src: ['bigsbyDrawings', 'bigsbyB3', 'gotohTom'], params: { tip: 149.2 }, geometry: bigsby('B3'), placementNote: HINGED_PLACE,
+    note: 'For thin hollow and semi-hollow bodies, or carved solid ones. Its maker: 7-5/8 in (193.7 mm) long, of which 1-3/4 in is the hinge plate, and 3-5/8 in (92.1 mm) wide. The places of its bar and holes were measured on the maker’s drawing.' },
+  bigsbyB6: { ...HINGED, label: 'Tune-o-matic and Bigsby B6', basis: 'scaled', src: ['bigsbyDrawings', 'bigsbyB6', 'gotohTom'], params: { tip: 177.8 }, geometry: bigsby('B6'), placementNote: HINGED_PLACE,
+    note: 'For large hollow bodies. Its maker: 9-1/4 in (235 mm) long, of which 2-1/4 in is the hinge plate, and 3-5/8 in (92.1 mm) wide. The places of its bar and holes were measured on the maker’s drawing, whose scale is up to 6% apart between the plate and the rest.' },
+  bigsbyB5: { ...ON_TOP, label: 'Tune-o-matic and Bigsby B5', basis: 'scaled', src: ['bigsbyDrawings', 'bigsbyB5', 'bigsbyB50', 'gotohTom'], geometry: bigsby('B50'),
+    note: 'For flat tops. Its maker says 4-3/4 in (120.7 mm) long, but the maker’s own drawing, scaled by its width or its height, comes out at the B50’s 4-5/16 in (109.5 mm). The B50’s sizes are used here: measure yours.' },
+  bigsbyB50: { ...ON_TOP, label: 'Tune-o-matic and Bigsby B50', basis: 'scaled', src: ['bigsbyDrawings', 'bigsbyB50', 'gotohTom'], geometry: bigsby('B50'),
+    note: 'For flat tops. Its maker: 4-5/16 in (109.5 mm) long and 3-11/16 in wide. The places of its bars and holes were measured on the maker’s drawing.' },
   tStyle: {
     label: 'T-style bridge, string-through',
     basis: 'shop', src: ['shop', 'warmothBridgeRouts'],
