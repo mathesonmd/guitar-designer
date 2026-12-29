@@ -73,7 +73,7 @@ export function readme(design, templates, prep) {
     '  *.dxf   for CAM and laser software (R12; arcs are arcs and round holes are circles)',
     '  *.svg   for laser software and vector editors',
     '  *.pdf   tiled pages to print at 100% and tape together',
-    '  *.guitar.json   the design itself: open it in the Guitar Designer to keep working',
+    '  *.bcguitar   the design itself: open it in the Guitar Designer to keep working',
     '',
     'LAYERS (same names and colors in the DXF and SVG)',
     ...LAYERS.map((l) => `  ${l.name.padEnd(12)} ${l.color}  ${l.note}`),
@@ -150,7 +150,7 @@ export default function TemplatesView({ design, toast, change, edit, begin, comm
       { name: `${base}-templates.svg`, data: toSVG(prep, meta) },
       { name: `${base}-templates-letter.pdf`, data: toPDF(prep, { paper: 'letter', title: design.name }).data },
       { name: `${base}-templates-a4.pdf`, data: toPDF(prep, { paper: 'a4', title: design.name }).data },
-      { name: `${base}.guitar.json`, data: JSON.stringify(design, null, 1) },
+      { name: `${base}.bcguitar`, data: JSON.stringify(design, null, 1) },
     ];
     return saveFile(`${base}-template-pack.zip`, new Blob([makeZip(files)], { type: 'application/zip' }));
   });

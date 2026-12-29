@@ -550,6 +550,7 @@ await step('template files download: pack, SVG, PDF (Letter and A4) and DXF', as
   assert(await names() === 'Cavity template|Body outline template|Back template', 'sheets: ' + await names());
   await page.screenshot({ path: path.join(out, 'templates-set.png') });
   const set = await saveDownload(() => page.click('.tbar button:has-text("Save template pack")'));
+  const packed = fs.readFileSync(set).toString('latin1'); assert(/\.bcguitar/.test(packed) && !/\.guitar\.json/.test(packed), 'the design in the pack is a .bcguitar file');
   fs.renameSync(set, set.replace('.zip', '-set.zip'));
   // and everything on one template, the pocket a notch in its edge: the rest of the files are of that one
   await openSec('routing'); await page.click('.seg[aria-label="Templates to make"] button:has-text("All in one")'); await tab('Templates'); await settle(1500);
