@@ -70,8 +70,31 @@ export const NECK_PRESETS = {
   },
 };
 
-// A neck standard by its name: one of those above, or a bass neck, whose name says its strings, scale and frets.
-export const neckStandard = (key) => NECK_PRESETS[key] || bassNeckFrom(key);
+// A bolt-on guitar neck of another scale or number of frets, for the same body and pocket: 'guitar-<scale in mm>-<frets>'.
+// Its heel stays where it is and the nut moves, which is how Warmoth's 24-3/4 in conversion necks fit a 25-1/2 in body with
+// the bridge left alone. The end of the fretboard is worked out from the last fret.
+export const GUITAR_SCALES = [
+  { mm: 609.6, label: '24 in, short' }, { mm: 628.65, label: '24-3/4 in, Gibson style' }, { mm: 635, label: '25 in' }, { mm: 647.7, label: '25-1/2 in, Fender style' }, { mm: 673.1, label: '26-1/2 in, long' }, { mm: 685.8, label: '27 in, baritone' },
+];
+export const GUITAR_FRETS = [21, 22, 24];
+const PAST_LAST_FRET = 11.8; // fretboard left past the last fret (the 21-fret neck above has this much)
+export const guitarNeckKey = (scale, frets) => (Math.abs(scale - FENDER_BASE.scale) < 0.01 && (frets === 21 || frets === 22) ? `fender${frets}` : `guitar-${Math.round(scale * 1000) / 1000}-${frets}`);
+export function guitarNeckFrom(key) {
+  const m = /^guitar-([\d.]+)-(\d+)$/.exec(key || ''); if (!m) return null;
+  const scale = +m[1], frets = +m[2]; if (!(scale >= 500 && scale <= 800 && frets >= 12 && frets <= 27)) return null;
+  const heelY = FENDER_BASE.scale - FENDER_BASE.nutToHeel, end = scale * 2 ** (-frets / 12) - PAST_LAST_FRET, listed = GUITAR_SCALES.some((s) => Math.abs(s.mm - scale) < 0.01);
+  const values = { ...FENDER_BASE, scale, frets, nutToHeel: Math.round((scale - heelY) * 1000) / 1000, heelCornerR: SHOP.heelCornerR, boardPastHeel: Math.max(0, Math.round((heelY - end) * 10) / 10) };
+  const basis = {
+    ...FENDER_BASIS,
+    scale: Math.abs(scale - 628.65) < 0.01 ? ['published', 'warmothConversion', 'Warmoth sells 24-3/4 in necks that bolt to a 25-1/2 in body, with the bridge where it was.'] : listed ? ['published', 'guitarScales', 'One of the scale lengths in Stringjoy’s guide.'] : null,
+    nutToHeel: ['assumed', 'warmothConversion', 'The heel stays where a 25-1/2 in neck has it and the nut moves, as on Warmoth’s conversion necks. Measure your neck.'],
+    boardPastHeel: ['assumed', null, 'Leaves 11.8 mm of fretboard past the last fret, as a 21-fret neck does. Measure your neck.'],
+  };
+  return { label: `Bolt-on, ${+(scale / IN).toFixed(2)} in, ${frets} frets`, values, basis };
+}
+
+// A neck standard by its name: one of those above, or one whose name says its scale and frets (and, for a bass, its strings).
+export const neckStandard = (key) => NECK_PRESETS[key] || guitarNeckFrom(key) || bassNeckFrom(key);
 
 export const NECK_FIELDS = [
   ['scale', 'Scale length'],

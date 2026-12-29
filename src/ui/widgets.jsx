@@ -144,7 +144,7 @@ export function Basis({ kind, text }) {
   );
 }
 
-export function Dialog({ title, onClose, children, wide }) {
+export function Dialog({ title, onClose, children, wide, foot }) {
   const ref = useRef(null);
   useEffect(() => {
     const onKey = (e) => { if (e.key === 'Escape') onClose(); };
@@ -157,6 +157,7 @@ export function Dialog({ title, onClose, children, wide }) {
       <div className="dialog" role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} ref={ref} style={wide ? { maxWidth: 980 } : null}>
         <header><h2>{title}</h2><button className="btn small" onClick={onClose}>Close</button></header>
         <div className="content">{children}</div>
+        {foot && <footer>{foot}</footer>}
       </div>
     </div>
   );

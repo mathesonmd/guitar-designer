@@ -80,6 +80,8 @@ export const SOURCES = {
   toggleRight: { title: 'StewMac: Switchcraft right-angle toggle switch', url: 'https://www.stewmac.com/electronics/components-and-parts/switches/switchcraft-right-angle-toggle-switch/' },
   miniToggle: { title: 'StewMac: mini toggle switch, item 7466', url: 'https://www.stewmac.com/item/7466' },
   jack: { title: 'StewMac: Switchcraft output jacks', url: 'https://www.stewmac.com/electronics/components-and-parts/jacks/switchcraft-output-jack/' },
+  warmothConversion: { title: 'Warmoth: guitar neck scale conversion', url: 'https://warmoth.com/guitar-neck-scale-conversion' },
+  guitarScales: { title: 'Stringjoy: guitar scale length explained', url: 'https://stringjoy.com/guitar-scale-length-explained/' },
   bassScales: { title: 'Stringjoy: bass guitar scale lengths', url: 'https://stringjoy.com/bass-guitar-scale-lengths/' },
   warmothBassPocket: { title: 'Warmoth: bass body neck pockets', url: 'https://warmoth.com/bass-body-neck-pockets' },
   warmothBassNut: { title: 'Warmoth: bass nut widths', url: 'https://warmoth.com/bass-neck-nut-width' },

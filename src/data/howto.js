@@ -16,6 +16,7 @@ export const PRESET_HOW = {
   fender21: FITS,
   fender22: FITS,
   tele21: `${FITS} This heel is square, so square up the pocket’s corners with a chisel after routing.`,
+  guitar: 'Measure your neck from the nut to the end of the heel, and how far the fretboard runs past the heel, then type both below.',
   bass: 'Pick the scale you want, then measure your neck and correct the numbers here and under Heel and pocket before you cut. Bass necks vary more than guitar necks.',
   custom: 'Measure your neck and fill in every number here and under Heel and pocket.',
 };
