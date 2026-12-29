@@ -82,7 +82,8 @@ export function derive(design, { tol = 0.02 } = {}) {
     return s.nut.x + ((s.saddle.x - s.nut.x) * (s.nut.y - y)) / (s.nut.y - s.saddle.y);
   };
 
-  const bridge = bdef.geometry(design.bridge, { compTreble: comp.treble, compBass: comp.bass, thickness: design.body.thickness, count, spacing });
+  const endY = outline.reduce((low, a, i) => { const q = outline[(i + 1) % outline.length]; return a.x * q.x > 0 || a.x === q.x ? low : Math.min(low, a.y - (a.x * (q.y - a.y)) / (q.x - a.x)); }, Infinity); // the end of the body, on the centerline
+  const bridge = bdef.geometry(design.bridge, { endY, compTreble: comp.treble, compBass: comp.bass, thickness: design.body.thickness, count, spacing });
 
   const cuts = [];
   const holes = [];

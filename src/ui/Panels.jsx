@@ -521,7 +521,7 @@ export default function Panels({ step, tab, go, onSaveCnc, design, g, sel, setSe
                     <Row label="Cavity width"><Len units={u} value={p.wid} min={5} max={120} onChange={(v) => setItem('pickups', p.id, { wid: v })} /></Row>
                     <Row label="Corner radius"><Len units={u} value={p.rad} min={0} max={60} onChange={(v) => setItem('pickups', p.id, { rad: v })} /></Row>
                   </>}
-                  <Row label="Cavity depth" htmlFor={`pu-d-${p.id}`} basis={<Basis kind={def.isCustom ? 'assumed' : 'published'} text={PICKUP_HOW.depth} />}><Len id={`pu-d-${p.id}`} units={u} value={p.depth} min={1} max={60} onChange={(v) => setItem('pickups', p.id, { depth: v })} /></Row>
+                  <Row label="Cavity depth" htmlFor={`pu-d-${p.id}`} basis={<Basis kind={def.isCustom ? 'assumed' : def.depthBasis || 'published'} text={def.tube ? PICKUP_HOW.tube : PICKUP_HOW.depth} />}><Len id={`pu-d-${p.id}`} units={u} value={p.depth} min={1} max={60} onChange={(v) => setItem('pickups', p.id, { depth: v })} /></Row>
                   {def.hang && g.plates.some((q) => q.open.some((o) => o.pickup === p.id)) && <Row label=""><Check checked={p.hang !== false} onChange={(v) => setItem('pickups', p.id, { hang: v })}>Hangs from the pickguard, with screw holes in it</Check></Row>}
                   {def.pieces && <Row label="Leg pockets, extra depth" basis={<Basis kind="assumed" text={PICKUP_HOW.legs} />}><Len units={u} value={p.legExtra} min={0} max={30} onChange={(v) => setItem('pickups', p.id, { legExtra: v })} /></Row>}
                 </TipArea>

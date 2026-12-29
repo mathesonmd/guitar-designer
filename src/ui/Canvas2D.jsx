@@ -1,3 +1,4 @@
+import { FLOAT_BRACKET } from '../data/controls.js';
 import { changeTuners } from '../model/tuners.js';
 import { besideBody, dowelsOf, onTabs, withTabs } from '../model/dowels.js';
 import { bindingColor } from '../data/binding.js';
@@ -671,6 +672,7 @@ export default function Canvas2D({ design, settled, g, sel, setSel, edit, begin,
 
           {show.hardware && !back && g.pickups.map((p) => p.body && <path key={p.id} d={polyD(p.body)} stroke="var(--steel)" strokeWidth="1" opacity=".7" {...NS} style={{ pointerEvents: 'none' }} />)}
           {show.hardware && !back && g.bridge.outlines.map((o, i) => <path key={i} d={polyD(o)} stroke="var(--steel)" strokeWidth="1.2" fill="rgba(154,160,166,.10)" {...NS} style={{ pointerEvents: 'none' }} />)}
+          {show.hardware && !back && g.bridge.vibrato && <path data-k="vibrato" d={`${g.bridge.vibrato.hinge ? polyD(g.bridge.vibrato.hinge) : ''}${[g.bridge.vibrato.barY, g.bridge.vibrato.tensionY].filter((y) => y !== null).map((y) => `M${-g.bridge.vibrato.half} ${y - 4}H${g.bridge.vibrato.half}V${y + 4}H${-g.bridge.vibrato.half}Z`).join('')}${g.strings.map((s) => `M${s.saddle.x} ${s.saddle.y}V${g.bridge.vibrato.barY}`).join('')}`} stroke="var(--steel)" strokeWidth="1" fill="rgba(154,160,166,.14)" {...NS} style={{ pointerEvents: 'none' }} />}
           {show.hardware && !back && g.bridge.saddleBand && (
             <rect x={-g.bridge.saddleBand.halfWidth + 3} y={g.bridge.saddleBand.y0} width={g.bridge.saddleBand.halfWidth * 2 - 6} height={g.bridge.saddleBand.y1 - g.bridge.saddleBand.y0}
               fill="rgba(216,57,43,.16)" stroke="none" style={{ pointerEvents: 'none' }} />
@@ -681,6 +683,7 @@ export default function Canvas2D({ design, settled, g, sel, setSel, edit, begin,
             const on = sel && sel.id === p.id, reshaping = on && of === 'plate';
             return <g key={p.id}>
               <path data-k="plate" data-id={p.id} fillRule="evenodd" d={p.region.map((e) => polyD(e.outer) + e.holes.map(polyD).join('')).join('')} fill={p.chrome ? 'var(--chrome)' : 'var(--plate)'} data-chrome={p.chrome ? '1' : undefined} stroke={on ? 'var(--torch)' : 'var(--bone)'} strokeWidth={on ? 1.8 : 1.2} {...NS} style={{ cursor: 'move' }} />
+              {p.float && p.float.bracket && (() => { const b = p.float.bracket, B = FLOAT_BRACKET, at = (u, v) => `${b.edge.x + b.dir.x * u - b.dir.y * v} ${b.edge.y + b.dir.y * u + b.dir.x * v}`, bar = (u0, u1, w) => `M${at(u0, -w)}L${at(u1, -w)}L${at(u1, w)}L${at(u0, w)}Z`; return <path data-k="clip" d={bar(-B.thick, B.long, B.width / 2) + bar(B.long - B.slotIn - B.slotL, B.long - B.slotIn, B.slotW / 2)} fill="rgba(154,160,166,.25)" fillRule="evenodd" stroke={b.ok ? 'var(--steel)' : 'var(--torch)'} strokeWidth="1.1" strokeDasharray="4 3" {...NS} style={{ pointerEvents: 'none' }} />; })()}
               {on && p.cropped && <path d={polyD(p.outline)} fill="none" stroke="var(--bone-dim)" strokeWidth="1" strokeDasharray="3 5" {...NS} style={{ pointerEvents: 'none' }} />}
               {reshaping && <path data-k="outline" data-of="plate" data-id={p.id} d={polyD(p.outline)} fill="none" stroke="transparent" strokeWidth="14" {...NS} style={{ cursor: 'pointer' }} />}
               {((on && sel.kind === 'pscrew') || (lay && lay.what === 'screw' && lay.id === p.id)) && (() => { const line = screwLine(p, (design.plates.find((q) => q.id === p.id) || { screws: {} }).screws.inset || 0); return line && <path data-k="screw-line" d={polyD(line)} fill="none" stroke="var(--torch)" strokeWidth="1.2" strokeDasharray="5 4" {...NS} style={{ pointerEvents: 'none' }} />; })()}

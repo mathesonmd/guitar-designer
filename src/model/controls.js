@@ -7,7 +7,7 @@ import { place, roundRect, circlePoly, bbox, signedArea, pointInPoly, distToPoly
 import { offset, union, difference, intersect, regionArea, toRegion, largestOuter, opening } from '../core/clip.js';
 import { flattenNodes, transformNodes } from '../core/path.js';
 import { fitClosed } from '../core/fit.js';
-import { PART_TYPES, FOLLOW_START, UNDER_START, PLATE_START, T_PLATE, CHANNEL_START } from '../data/controls.js';
+import { FLOAT_BRACKET, FLOAT_START, PART_TYPES, FOLLOW_START, UNDER_START, PLATE_START, T_PLATE, CHANNEL_START } from '../data/controls.js';
 import { PICKUPS, HANG_HOLE } from '../data/pickups.js';
 import { PICKGUARDS } from '../data/pickguards.js';
 import { edgeRounds } from './design.js';
@@ -81,12 +81,12 @@ export function buildPlates(design, g, tol = 0.02) {
     // the neck stands through the plate: whatever of its pocket lies under the plate is cut away, with a little air
     // and the same around the bridge, when asked
     const hits = (polys) => { const big = polys.length ? offset(polys, p.gap, tol / 2) : []; return big.length && regionArea(intersect(outline, big)) > 0.02 ? big : []; };
-    const neck = hits([g.pocket]), bridge = p.bridge ? hits(union(g.bridge.outlines)) : [];
+    const neck = hits(p.float ? [g.pocket, g.fretboard] : [g.pocket]), notch = p.float ? hits(design.pickups.map((q) => { const b = PICKUPS[q.type].outline(q); return b ? place(b, q.x, q.y, q.angle) : null; }).filter(Boolean)) : [], bridge = p.bridge ? hits(union(g.bridge.outlines)) : [];
     // and it follows the body: whatever would hang over the edge, or sit on its roundover, is cut off
     const kept = p.body ? intersect(outline, keepIn(p.edge)) : null, over = !!kept && Math.abs(signedArea(outline)) - regionArea(kept) > 0.05;
     // (a line that has been trimmed to that edge weaves along it by a few tenths of a millimeter: still cut off, but not called an overhang)
     const cropped = over && regionArea(difference(outline, alongside(p.edge))) > 0.05;
-    const shape = difference(difference(over ? kept.map((e) => e.outer) : outline, neck), bridge), outer = largestOuter(shape) || outline;
+    const shape = difference(difference(difference(over ? kept.map((e) => e.outer) : outline, neck), bridge), notch), outer = largestOuter(shape) || outline;
     const lost = regionArea(shape) - Math.abs(signedArea(outer)); // pieces cut right off the plate
     // its screws keep clear of everything under the plate and everything in it
     const wells = [...(g.cuts || []).filter((c) => c.side === 'top').map((c) => c.poly), ...parts.map((c) => footprint(c)), ...open.map((o) => o.poly)], bored = [...holes, ...(g.holes || []).filter((h) => h.side !== 'back')];
@@ -99,10 +99,25 @@ export function buildPlates(design, g, tol = 0.02) {
       return m;
     };
     const byHand = p.screws && Array.isArray(p.screws.at); // (placed by hand, they stay where they were put)
-    (byHand ? p.screws.at.filter(() => p.screws.d > 0).map((q) => ({ ...spot(q), d: p.screws.d })) : edgeScrews(outer, p.screws, wood)).forEach((s, i) => holes.push({ ...s, what: 'Screw', screw: i }));
+    (byHand ? p.screws.at.filter(() => p.screws.d > 0).map((q) => ({ ...spot(q), d: p.screws.d })) : p.float ? floatScrews(outer, p.screws, g.outline) : edgeScrews(outer, p.screws, wood)).forEach((s, i) => holes.push({ ...s, what: 'Screw', screw: i }));
     const region = difference(outer, open.map((o) => o.poly));
-    return { id: p.id, name: p.name, thickness: p.thickness, chrome: p.finish === 'chrome', byHand, outline, outer, region, holes, open, parts, clearsNeck: neck.length > 0, clearsBridge: bridge.length > 0, cropped, edge: flat ? flat.edge : null, lost };
+    const float = p.float ? { lift: p.float.lift, ...floatHolds(holes, g) } : null;
+    return { id: p.id, float, name: p.name, thickness: p.thickness, chrome: p.finish === 'chrome', byHand, outline, outer, region, holes, open, parts, clearsNeck: neck.length > 0, clearsBridge: bridge.length > 0, cropped, edge: flat ? flat.edge : null, lost };
   });
+}
+// A floating pickguard is held at two places: a screw near the neck, and one in the slot of a clip bent over the edge of the body.
+// Left to themselves they sit on the line `inset` in from its edge: one as near the neck as it goes, one where the body's edge is nearest.
+export function floatScrews(outer, s, body) {
+  const line = s && s.d > 0 ? largestOuter(offset(outer, -Math.max(0.01, s.inset), 0.02)) : null; if (!line) return [];
+  const b = bbox(line), low = line.filter((q) => q.y < b.y0 + b.h * 0.6), edge = low.map((q) => ({ q, d: distToPoly(q, body).d })).reduce((m, e) => (e.d < m.d ? e : m)).q, top = line.reduce((m, q) => (q.y - Math.abs(q.x) * 0.2 > m.y - Math.abs(m.x) * 0.2 ? q : m));
+  return [top, edge].map((q) => ({ x: q.x, y: q.y, d: s.d }));
+}
+// The clip goes on the screw nearest the body's edge, square to that edge (never the one nearest the neck); the others stand on posts. `reach` is from the edge to
+// the screw, `ok` whether the clip's slot takes it.
+export function floatHolds(holes, g) {
+  const screws = holes.filter((h) => h.what === 'Screw' && h.d > 0); if (!screws.length) return { bracket: null, posts: [] };
+  const neckmost = screws.length > 1 ? screws.reduce((m, h) => (h.y > m.y ? h : m)) : null, all = screws.filter((h) => h !== neckmost).map((h) => ({ h, e: distToPoly(h, g.outline) })), { h, e } = all.reduce((m, q) => (q.e.d < m.e.d ? q : m)), l = e.d || 1, B = FLOAT_BRACKET, r = B.slotW / 2, from = B.long - B.slotIn - B.slotL + r, to = B.long - B.slotIn - r;
+  return { bracket: { x: h.x, y: h.y, screw: h.screw, edge: { x: e.x, y: e.y }, dir: { x: (h.x - e.x) / l, y: (h.y - e.y) / l }, reach: e.d, from, to, ok: e.d >= from - 1e-6 && e.d <= to + 1e-6 }, posts: screws.filter((q) => q !== h).map((q) => ({ x: q.x, y: q.y })) };
 }
 // Screw holes around a plate, `inset` in from its edge: spaced evenly, starting at the end of its longest reach. Each
 // one that would come down in a rout or a part, or too near one, moves along that line to the nearest place with wood
@@ -182,7 +197,7 @@ export function hull(polys) {
 // One of the starting pickguards (data/pickguards.js) in its place on this guitar. Smooth points get handles along the
 // line between their neighbors, a third as long as the way to each; corners get none.
 export function startingGuard(design, key, id) {
-  const { label, n, ring } = PICKGUARDS[key], N = ring.length, xs = ring.map((q) => q[0]), ys = ring.map((q) => q[1]);
+  const { label, n, ring, float } = PICKGUARDS[key], N = ring.length, xs = ring.map((q) => q[0]), ys = ring.map((q) => q[1]);
   const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
   let nodes = ring.map(([x, y, corner], i) => {
     const a = ring[(i + N - 1) % N], b = ring[(i + 1) % N], la = Math.hypot(x - a[0], y - a[1]), lb = Math.hypot(b[0] - x, b[1] - y);
@@ -191,12 +206,13 @@ export function startingGuard(design, key, id) {
     return corner ? { x: x - cx, y: y - cy, ix: 0, iy: 0, ox: 0, oy: 0, k: 'c' } : { x: x - cx, y: y - cy, ix: (-tx / t) * la * 0.33, iy: (-ty / t) * la * 0.33, ox: (tx / t) * lb * 0.33, oy: (ty / t) * lb * 0.33, k: 's' };
   });
   if (signedArea(flattenNodes(nodes, true, 0.05)) < 0) nodes = nodes.reverse().map((q) => ({ ...q, ix: q.ox, iy: q.oy, ox: q.ix, oy: q.iy }));
-  return makePlate(id, { name: `Pickguard, ${label.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())}`, from: key, shape: 'free', x: cx, y: cy, outline: { symmetric: false, nodes }, screws: { n, inset: PLATE_START.inset, d: PLATE_START.screwD } });
+  return makePlate(id, { ...(float ? { float: { lift: FLOAT_START.lift }, gap: FLOAT_START.gap, pickups: false } : {}), name: float ? 'Floating pickguard' : `Pickguard, ${label.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())}`, from: key, shape: 'free', x: cx, y: cy, outline: { symmetric: false, nodes }, screws: { n, inset: PLATE_START.inset, d: PLATE_START.screwD } });
 }
 // The parts in the body's wood that a new plate would cover: they move onto it, and a rout that follows them takes the
 // place of the back cavity they were in, when none is left there.
 export function withGuard(design, plate, newId) {
-  const next = { ...design, plates: [...design.plates, plate] }, over = place(localPlate(plate, 0.05), plate.x, plate.y, plate.angle || 0), take = design.controls.filter((c) => !c.mount && pointInPoly(c, over));
+  const next = { ...design, plates: [...design.plates, plate] }; if (plate.float) return next; // (the parts under it stay in the wood)
+  const over = place(localPlate(plate, 0.05), plate.x, plate.y, plate.angle || 0), take = design.controls.filter((c) => !c.mount && pointInPoly(c, over));
   if (!take.length) return next;
   const all = design.controls.every((c) => c.mount || take.includes(c));
   return { ...next, controls: design.controls.map((c) => (take.includes(c) ? { ...c, mount: plate.id } : c)), cavities: [...design.cavities.filter((c) => !all || c.side !== 'back' || c.shape === 'free'), defaultFollow(plate.id, newId('cv'), 'Control cavity', design.body.thickness)] };
@@ -359,12 +375,12 @@ export function wiring(design, g, fits = partFits(design, g)) {
 export function uncovered(design, g) {
   const out = [];
   if (!g.plates.length) return out;
-  const cover = union(g.plates.map((p) => p.outer));
+  const flat = g.plates.filter((p) => !p.float), cover = union(flat.map((p) => p.outer)); if (!flat.length) return out; // (a floating one covers nothing)
   for (const c of g.cuts) {
     if (c.side !== 'top' || !(c.kind === 'cavity' || c.kind === 'channel')) continue;
     const under = regionArea(intersect(c.poly, cover)); if (under < 1) continue;
     const seen = difference(c.poly, cover), area = regionArea(seen);
-    const plate = g.plates.find((p) => regionArea(intersect(c.poly, p.outer)) > 1);
+    const plate = flat.find((p) => regionArea(intersect(c.poly, p.outer)) > 1);
     if (area > 0.05) out.push({ cut: c, plate, area, at: seen[0].outer[0] }); else out.push({ cut: c, plate, area: 0, lip: Math.min(...cover.map((e) => minDistPolys(c.poly, e.outer).d)) });
   }
   return out;

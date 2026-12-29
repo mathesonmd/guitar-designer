@@ -3,7 +3,7 @@ import React, { useRef } from 'react';
 import { Group, Tip, AddMenu, Facts } from './panelkit.jsx';
 import { Len, Num, Row, Basis, Check } from './widgets.jsx';
 import { setHollow, chambersToPoints, fholeToPoints, startFhole, scaleFhole, fholeShape } from '../model/hollow.js';
-import { HOLLOW_BASIS, FHOLE_SHAPES, FHOLE_START } from '../data/hollow.js';
+import { HOLLOW_BASIS, FHOLE_SHAPES, FHOLE_KINDS, FHOLE_LEAN, FHOLE_START } from '../data/hollow.js';
 import { bbox } from '../core/poly.js';
 import { newId } from '../model/design.js';
 import { fmtWithUnit, fmtLen } from '../core/units.js';
@@ -19,7 +19,7 @@ const HOW = {
 export default function HollowPanel({ design, g, sel, setSel, change, onImport }) {
   const file = useRef(null), u = design.units, T = design.body.thickness, h = design.body.hollow, made = g.hollow, set = (patch) => change((d) => setHollow(d, patch));
   const badge = (k) => <Basis kind={HOLLOW_BASIS[k].basis} text={HOW[k]} />, setHole = (id, fn) => change((d) => ({ ...d, fholes: d.fholes.map((f) => (f.id === id ? fn(f) : f)) }));
-  const add = (shape) => { const id = newId('fh'), f = startFhole(design, g, id, shape) || { id, name: 'F-hole', shape, x: -85, y: 0, length: FHOLE_START.length, angle: shape === 'f' ? FHOLE_START.angle : 0, twin: false }; change((d) => ({ ...d, fholes: [...d.fholes, f] })); setSel({ kind: 'fhole', id }); };
+  const add = (shape) => { const id = newId('fh'), f = startFhole(design, g, id, shape) || { id, name: 'F-hole', shape, x: -85, y: 0, length: FHOLE_START.length, angle: FHOLE_LEAN[shape] || 0, twin: false }; change((d) => ({ ...d, fholes: [...d.fholes, f] })); setSel({ kind: 'fhole', id }); };
   const shaping = sel && sel.of === 'chamber' ? sel.id : null, chamber = sel && (sel.kind === 'chamber' || sel.of === 'chamber') ? design.chambers.find((c) => c.id === sel.id) : null;
   return (
     <>
@@ -48,7 +48,7 @@ export default function HollowPanel({ design, g, sel, setSel, change, onImport }
         </>}
       </Group>
       {h.on && <Group id="shape-fholes" title="F-holes" fixed action={<><input ref={file} data-k="fhole-input" type="file" accept=".svg,.dxf" hidden onChange={(e) => { if (e.target.files[0]) onImport(e.target.files[0], { x: -85, y: 0 }); e.target.value = ''; }} /><AddMenu>
-        {['f', 'cat', 'slot'].map((k) => <button key={k} role="menuitem" data-fhole={k} onClick={() => add(k)}>{FHOLE_SHAPES[k]}</button>)}
+        {FHOLE_KINDS.map((k) => <button key={k} role="menuitem" data-fhole={k} onClick={() => add(k)}>{FHOLE_SHAPES[k]}</button>)}
         <button role="menuitem" onClick={() => file.current.click()}>Your own shape…<small>SVG or DXF, a closed line for each hole</small></button>
       </AddMenu></>}>
         {design.fholes.map((f) => {
@@ -56,7 +56,7 @@ export default function HollowPanel({ design, g, sel, setSel, change, onImport }
           return <div key={f.id} className={'card' + (on ? ' sel' : '')} data-card="fhole">
             <div className="head" onClick={() => setSel(on ? null : { kind: 'fhole', id: f.id })}><span className="t">{free ? f.name : FHOLE_SHAPES[f.shape]}{f.twin ? ', a pair' : ''}</span><span className="s">{fmtLen(b.h, u)} long</span><button className="x" aria-label="Remove this hole" onClick={(e) => { e.stopPropagation(); change((d) => ({ ...d, fholes: d.fholes.filter((q) => q.id !== f.id) })); setSel(null); }}>×</button></div>
             {on && <div className="body">
-              {!free && <Row label="Shape" wide><select aria-label="Shape of the hole" value={f.shape} onChange={(e) => setHole(f.id, (q) => ({ ...q, shape: e.target.value }))}>{['f', 'cat', 'slot'].map((k) => <option key={k} value={k}>{FHOLE_SHAPES[k]}</option>)}</select></Row>}
+              {!free && <Row label="Shape" wide><select aria-label="Shape of the hole" value={f.shape} onChange={(e) => setHole(f.id, (q) => ({ ...q, shape: e.target.value }))}>{FHOLE_KINDS.map((k) => <option key={k} value={k}>{FHOLE_SHAPES[k]}</option>)}</select></Row>}
               <Row label="Length" htmlFor="fh-len"><Len id="fh-len" units={u} value={free ? b.h : f.length} min={20} max={300} onChange={(v) => setHole(f.id, (q) => scaleFhole(q, v / (free ? b.h : f.length)))} /></Row>
               {!free && <Row label="Lean" htmlFor="fh-angle"><Num id="fh-angle" value={f.angle} min={-90} max={90} step={1} digits={1} suffix="°" onChange={(v) => setHole(f.id, (q) => ({ ...q, angle: v }))} /></Row>}
               <Row label="Across, from the centerline" htmlFor="fh-x"><Len id="fh-x" units={u} value={f.x} onChange={(v) => setHole(f.id, (q) => ({ ...q, x: v }))} /></Row>

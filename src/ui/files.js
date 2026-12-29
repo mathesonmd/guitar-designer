@@ -48,3 +48,9 @@ export const readText = (file) => new Promise((res, rej) => { const r = new File
 export const readDataURL = (file) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = () => rej(r.error); r.readAsDataURL(file); });
 
 export const slug = (name) => (String(name || 'guitar').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'guitar');
+
+// A design is saved as .bcguitar. The claude.ai viewer refuses endings it does not know, so there it goes out as .bcguitar.json, which opens the same.
+export async function saveDesign(name, text) {
+  const file = `${slug(name)}.bcguitar`, cap = await downloadsCap();
+  return saveFile(cap ? `${file}.json` : file, text);
+}

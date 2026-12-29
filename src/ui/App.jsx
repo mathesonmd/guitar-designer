@@ -28,7 +28,7 @@ import { POCKET_SHEET, SCRIBE, ADDON_SHEET, DOWEL, TAB, LETTER, DEEPEST } from '
 import { SOURCES, BASIS_LABEL } from '../data/sources.js';
 import { SETUP_START, SADDLE_HEIGHTS } from '../data/setup.js';
 import { NUT_THICKNESS_START, TUNER_START, NECK_PROFILES, NECK_PROFILE_BASIS } from '../data/neckprofiles.js';
-import { PART_TYPES, PLATE_START, UNDER_START } from '../data/controls.js';
+import { FLOAT_BASIS, PART_TYPES, PLATE_START, UNDER_START } from '../data/controls.js';
 import { expandOutline, nodesToSvgPath, flattenNodes } from '../core/path.js';
 import { fitClosed } from '../core/fit.js';
 import { signedArea, bbox } from '../core/poly.js';
@@ -52,7 +52,7 @@ import TrussView from './TrussView.jsx';
 import Model3DDialog from './Model3DDialog.jsx';
 import TemplatesView from './TemplatesView.jsx';
 import { Seg, Check, Dialog, Fade, Menu, memory } from './widgets.jsx';
-import { saveFile, readText, slug } from './files.js';
+import { saveFile, saveDesign, readText, slug } from './files.js';
 import { parseDXF, parseSVG, recenter } from './ghostImport.js';
 import { openGuitarPhoto, openPhoto, plainPhoto, reopenPhoto, tracePhoto } from './sheetPhoto.js';
 import { PhotoScaleDialog } from './PhotoScaleDialog.jsx';
@@ -412,7 +412,7 @@ export default function App({ keep, setMode, onAlone }) {
         <Menu label="File">
           <button role="menuitem" onClick={() => setDialog('new')}>New guitar or bass…</button>
           <button role="menuitem" onClick={() => openRef.current.click()}>Open a design…</button>
-          <button role="menuitem" onClick={async () => toast((await saveFile(`${slug(design.name)}.guitar.json`, JSON.stringify(design, null, 1))).message)}>Save this design<small>To open again later</small></button>
+          <button role="menuitem" onClick={async () => toast((await saveDesign(design.name, JSON.stringify(design, null, 1))).message)}>Save this design<small>To open again later</small></button>
           <div className="sep" />
           <button role="menuitem" onClick={() => setDialog('sources')}>Where the numbers come from</button>
         </Menu>
@@ -439,7 +439,7 @@ export default function App({ keep, setMode, onAlone }) {
         </Menu>
         <Seg label="Units" value={design.units} onChange={(v) => edit((d) => ({ ...d, units: v }))} options={[{ value: 'in', label: 'in' }, { value: 'mm', label: 'mm' }]} />
         <button className="btn primary cta" data-k="export" onClick={() => setStage('routing')}>Export</button>
-        <input ref={openRef} type="file" accept=".json,application/json" hidden onChange={(e) => { if (e.target.files[0]) openDesign(e.target.files[0]); e.target.value = ''; }} />
+        <input ref={openRef} type="file" accept=".bcguitar,.json,application/json" hidden onChange={(e) => { if (e.target.files[0]) openDesign(e.target.files[0]); e.target.value = ''; }} />
       </header>
 
       <div className={'main' + (side ? ' withrail' : '')}>
@@ -534,6 +534,7 @@ function SourcesDialog({ design, onClose }) {
         ))}
       </tbody></table></div>
       <p>{key('assumed')} Knob sizes, pickguard thickness ({fmtWithUnit(PLATE_START.thickness, u)}), plate screws, the air around parts, the wood left under a plate’s edge ({fmtWithUnit(UNDER_START.rim, u)}) and around its screws ({fmtWithUnit(UNDER_START.post, u)}), and the size of a wiring channel are starting values. {key('published')} The T-style control plate’s length, width, thickness and screw spacing. {src(['fenderTPlate', 'tPlate'])}</p>
+      <p>A floating pickguard: {Object.values(FLOAT_BASIS).map(([b, k, words], i) => <React.Fragment key={i}>{key(b)} {words} {src(k)}</React.Fragment>)}</p>
       <h4>Tuners</h4>
       <p>{key('assumed')} The post each string winds on starts at {fmtWithUnit(TUNER_START.post, u)} across, the size in shops’ listings for one Gotoh tuner; other tuners are sold with 6 mm posts. The hole size, the spacing and the distance to the headstock’s edge are starting values. Measure your tuners.</p>
       <h4>Neck thickness</h4>

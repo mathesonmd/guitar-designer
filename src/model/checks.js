@@ -11,7 +11,8 @@ import { WASHER_PLACES } from '../data/washers.js';
 import { plateSits } from './neckplate.js';
 import { dowelsOf, onTabs } from './dowels.js';
 import { TAB } from '../data/templates.js';
-import { unverifiedNeckKeys, neckBasis, neckHalfAt, POCKET_SNAP, isVerified } from './design.js';
+import { FLOAT_BRACKET } from '../data/controls.js';
+import { edgeRounds, unverifiedNeckKeys, neckBasis, neckHalfAt, POCKET_SNAP, isVerified } from './design.js';
 import { methodWords } from './fretboard.js';
 import { fmtWithUnit } from '../core/units.js';
 
@@ -188,14 +189,22 @@ export function runChecks(design, g, solid) {
     if (regionArea(past) > 0.05) out.push({ level: 'warn', ref: p.id, at: past[0].outer[0], title: `${p.name} hangs over the edge of the body`, detail: 'Move it in or reshape it, or switch on “Follow the edge of the body” for it.' });
     const torn = p.holes.filter((h) => !pointInPoly(h, p.outer) || distToPoly(h, p.outer).d < h.d / 2 + 0.5);
     if (p.cropped && torn.length) out.push({ level: 'warn', ref: p.id, at: torn[0], title: `${torn.length === 1 ? 'A hole' : `${torn.length} holes`} of the ${low(p.name)} ${torn.length === 1 ? 'is' : 'are'} off its edge`, detail: 'The plate is cut back to follow the body, and that is where the hole was. Move the plate or the part.' });
-    if (!p.cropped && g.flat && regionArea(difference(p.outer, g.flat.polys)) > 0.05 && !(regionArea(past) > 0.05)) out.push({ level: 'warn', ref: p.id, title: `${p.name} sits over ${g.flat.edge}`, detail: 'It would stand off the wood there. Move it in, or switch on “Follow the edge of the body” for it.' });
-    const loose = p.holes.filter((h) => h.what === 'Screw' && topCuts.some((c) => pointInPoly(h, c.poly)));
+    if (!p.cropped && !p.float && g.flat && regionArea(difference(p.outer, g.flat.polys)) > 0.05 && !(regionArea(past) > 0.05)) out.push({ level: 'warn', ref: p.id, title: `${p.name} sits over ${g.flat.edge}`, detail: 'It would stand off the wood there. Move it in, or switch on “Follow the edge of the body” for it.' });
+    const loose = p.holes.filter((h) => h.what === 'Screw' && !(p.float && p.float.bracket && p.float.bracket.screw === h.screw) && topCuts.some((c) => pointInPoly(h, c.poly)));
     if (loose.length) out.push({ level: 'warn', ref: p.id, at: loose[0], title: `${loose.length === 1 ? 'A screw of' : `${loose.length} screws of`} the ${low(p.name)} ${loose.length === 1 ? 'lands' : 'land'} over a rout`, detail: 'There is no wood under it to hold, and no clear place left along the edge for it to move to. Change the number of screws or how far in they sit, or move the rout. (A hole that came in with a loaded file stays where the file has it.)' });
     if (p.lost > 20) out.push({ level: 'warn', ref: p.id, title: `${p.name} is cut in two`, detail: 'The neck, the bridge or the edge of the body cuts a piece right off it. Only the larger piece is drawn and saved. Reshape its outline.' });
     if (!p.clearsBridge && g.bridge.outlines.some((o) => regionArea(intersect(o, p.outer)) > 1)) out.push({ level: 'note', ref: p.id, title: `${p.name} runs under the bridge`, detail: `The bridge would sit ${L(p.thickness)} higher there. Reshape the plate, or switch on “Cut it away around the bridge”.` });
-    if (nk.heelStandProud < p.thickness && regionArea(intersect(g.fretboard, p.outer)) > 1) out.push({ level: 'warn', ref: p.id, title: `The end of the fretboard hits the ${low(p.name)}`, detail: `It hangs ${L(nk.heelStandProud)} above the body and the plate is ${L(p.thickness)} thick. Reshape the plate, or set the neck higher.` });
+    if (nk.heelStandProud < p.thickness + (p.float ? p.float.lift : 0) && regionArea(intersect(g.fretboard, p.outer)) > 1) out.push({ level: 'warn', ref: p.id, title: `The end of the fretboard hits the ${low(p.name)}`, detail: `It hangs ${L(nk.heelStandProud)} above the body and the plate is ${L(p.thickness)} thick. Reshape the plate, or set the neck higher.` });
     const under = p.holes.filter((h) => h.what === 'Screw').find((h) => p.parts.some((c) => distToPoly(h, footprint(c)).d < h.d / 2 || pointInPoly(h, footprint(c))));
     if (under) out.push({ level: 'warn', ref: p.id, at: under, title: `A screw of the ${low(p.name)} runs into a part`, detail: 'Move the part or change the screws.' });
+  }
+  // a floating pickguard: does its clip reach, and does the clip's side screw find the side of the body
+  for (const p of g.plates) if (p.float) {
+    const f = p.float, b = f.bracket, B = FLOAT_BRACKET; if (!b) { out.push({ level: 'warn', ref: p.id, title: `Nothing holds the ${low(p.name)} up`, detail: 'Give it two screws: one for the clip and one near the neck.' }); continue; }
+    const drop = g.topAt(b.edge.x, b.edge.y), below = B.hole - f.lift - drop, need = Math.max(edgeRounds(design).top, g.binding ? g.binding.depth : 0);
+    if (!b.ok) out.push({ level: 'warn', ref: p.id, at: b, title: `The clip of the ${low(p.name)} does not reach`, detail: `Its screw is ${L(b.reach)} from the edge of the body; the slot takes ${L(b.from)} to ${L(b.to)}. Drag that screw, or reshape the pickguard.` });
+    if (below - 2 < need) out.push({ level: 'warn', ref: p.id, at: b.edge, title: `The clip’s side screw sits too near the top edge`, detail: `It would go in ${below > 0 ? `only ${L(below)} below` : 'above'} the edge, into the roundover or binding. Lower the pickguard.` });
+    else if (b.ok) out.push({ level: 'ok', ref: p.id, title: `The ${low(p.name)} floats ${L(f.lift)} above the top, and its clip reaches`, detail: `The clip’s screw is ${L(b.reach)} from the edge, and its side screw goes in ${L(below)} below the top edge. Drill that hole by hand: it is in no file.` });
   }
   for (const v of g.cavities) if (v.tight) out.push({ level: 'warn', ref: v.id, title: `No room for the ${low((design.cavities.find((c) => c.id === v.id) || {}).name || 'cavity')} under its plate`, detail: 'Nothing is left between the plate’s edge and its screws. Leave less wood there, move the cavity under the plate, or make the plate bigger. Until then it is in no file.' });
     else if (v.lost > 20) out.push({ level: 'note', ref: v.id, title: `Part of the ${low((design.cavities.find((c) => c.id === v.id) || {}).name || 'cavity')} is cut off`, detail: 'The wood left for the plate’s edge and screws cuts it into pieces. Only the piece with the parts, or the largest, is drawn and saved.' });
@@ -261,7 +270,7 @@ export function runChecks(design, g, solid) {
     // what sits on the top has to sit on its flat middle
     for (const c of topCuts.filter((q) => q.kind === 'pickup')) { const m = most(c.poly); if (m.d > 0.3) out.push({ level: 'warn', ref: c.ref || c.id, at: m.at, title: `${c.label} runs onto the carved slope`, detail: `The top is ${L(m.d)} lower there, so a ring or cover will not sit flat. Reshape the flat middle to take it in.` }); }
     { let d = 0, at = null; for (const h of g.bridge.holes) { const v = g.topAt(h.x, h.y); if (v > d) { d = v; at = h; } } if (d > 0.3) out.push({ level: 'warn', ref: 'bridge', at, title: 'The bridge sits on the carved slope', detail: `The top is ${L(d)} lower there than at the flat middle. Reshape the flat middle to take the bridge in.` }); }
-    for (const p of g.plates) { const m = most(p.outer); if (m.d > 0.3) out.push({ level: 'note', ref: p.id, at: m.at, title: `${p.name} hangs over the carved slope`, detail: `A flat plate stands ${L(m.d)} off the top there. Reshape the flat middle, make the plate smaller, or hold it up on a bracket.` }); }
+    for (const p of g.plates.filter((q) => !q.float)) { const m = most(p.outer); if (m.d > 0.3) out.push({ level: 'note', ref: p.id, at: m.at, title: `${p.name} hangs over the carved slope`, detail: `A flat plate stands ${L(m.d)} off the top there. Reshape the flat middle, make the plate smaller, or hold it up on a bracket.` }); }
     { const pocket = g.cuts.find((c) => c.kind === 'pocket'), m = most(pocket ? pocket.poly : []); if (m.d > design.neck.pocketDepth - 4) out.push({ level: 'warn', ref: 'carve', at: m.at, title: `The carve leaves only ${L(Math.max(0, design.neck.pocketDepth - m.d))} of wall beside the neck pocket`, detail: 'Drag the lines there toward the edge, or make the rim higher.' }); }
   }
   if (hollows) for (const c of topCuts.filter((q) => q.depth < T - 1e-6)) {
@@ -306,6 +315,14 @@ export function runChecks(design, g, solid) {
   /* ---- bridge ---- */
   const bh = g.bridge.holes.filter((h) => !pointInPoly(h, g.outline));
   if (bh.length) out.push({ level: 'warn', ref: 'bridge', at: { x: bh[0].x, y: bh[0].y }, title: 'Part of the bridge lands off the body', detail: 'Extend the lower bout or check the scale and neck settings.' });
+  const vib = g.bridge.vibrato;
+  if (vib) {
+    const room = Math.min(...g.bridge.outlines[0].map((q) => q.y)) - vib.front, end = !Number.isFinite(vib.rear) ? 0 : regionArea(difference(vib.frame, g.outline));
+    if (room < 3) out.push({ level: 'warn', ref: 'bridge', at: { x: 0, y: vib.front }, title: room < 0 ? 'The Bigsby runs into the bridge' : 'The Bigsby almost touches the bridge', detail: vib.end ? 'The body is too short behind the bridge for this one. Make the lower bout longer, or pick a shorter model.' : 'Set its front farther behind the bridge.' });
+    else out.push({ level: 'ok', ref: 'bridge', title: `The Bigsby’s casting ends ${L(room)} behind the bridge`, detail: `Its strings run ${L(g.bridge.outlines[0].reduce((s, q) => s + q.y, 0) / g.bridge.outlines[0].length - vib.barY)} from the bridge to the bar.` });
+    if (!vib.end && end > 1) { const rear = g.bbox.y0, over = Math.max(0, rear - vib.rear); out.push({ level: 'warn', ref: 'bridge', at: { x: 0, y: vib.rear }, title: 'The Bigsby hangs over the end of the body', detail: `It passes the end by about ${L(over)}. Set its front nearer the bridge, or make the lower bout longer.` }); }
+    if (!vib.end) { const m = Math.max(...vib.frame.map((q) => (pointInPoly(q, g.outline) ? g.topAt(q.x, q.y) : 0))); if (m > 0.3) out.push({ level: 'warn', ref: 'bridge', at: { x: 0, y: vib.rear }, title: 'This Bigsby needs a flat top', detail: `The carved top falls away ${L(m)} under it. Pick a B7, which hinges on the end of the body, or widen the flat middle.` }); }
+  }
   const band = g.bridge.saddleBand;
   if (band) {
     const c = design.compensation;

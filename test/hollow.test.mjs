@@ -9,8 +9,9 @@ import { buildCncVectors } from '../src/export/cnc.js';
 import { runChecks } from '../src/model/checks.js';
 import { partFits, wiring } from '../src/model/controls.js';
 import { setHollow, startFhole, chambersToPoints, fholeToPoints, fholePolys, fholesFromLines, fholeRoom } from '../src/model/hollow.js';
-import { regionArea, intersect, difference } from '../src/core/clip.js';
-import { minDistPolys, bbox, roundRect } from '../src/core/poly.js';
+import { regionArea, intersect, difference, union } from '../src/core/clip.js';
+import { minDistPolys, bbox, roundRect, signedArea } from '../src/core/poly.js';
+import { FHOLE_KINDS } from '../src/data/hollow.js';
 
 let n = 0; const id = (p) => p + ++n;
 const make = (key, patch = (d) => d) => { let d = defaultDesign(); if (key) d.outline = STARTERS[key].outline; d = normalizeDesign(patch(setHollow(d, { on: true }))); return { d, g: derive(d, { tol: 0.01 }) }; };
@@ -83,5 +84,16 @@ test('a bevel round the front or back edge keeps chambers clear of its thin wood
     const plain = derive(made(false), { tol: 0.05 }).hollow.chambers, d = made(true), g = derive(d, { tol: 0.05 }), got = g.hollow.chambers, area = (l) => l.reduce((a, c) => a + regionArea([{ outer: c.poly, holes: [] }]), 0);
     assert.ok(got.length >= 2, `${key}, ${name}: ${got.length} chambers`); assert.ok(area(got) > 0.6 * area(plain) && area(got) <= area(plain) + 1, `${key}, ${name}: ${area(got)} of ${area(plain)}`);
     for (const c of got) assert.ok(minDistPolys(c.poly, g.outline).d >= d.body.hollow.rim - 0.1, `${key}, ${name}: the rim`);
+  }
+});
+
+test('every F-hole shape is one clean line of its length, finds a place over a chamber, and becomes points that keep its shape', () => {
+  const base = make('tstyle');
+  for (const k of FHOLE_KINDS) {
+    const f = startFhole(base.d, base.g, id('fh'), k); assert.ok(f && f.length >= 70, `${k}: no place`);
+    const [p] = fholePolys(f), upright = bbox(fholePolys({ ...f, angle: 0 })[0]); assert.ok(Math.abs(upright.h - f.length) < 0.01, k);
+    assert.equal(union([p]).length, 1, k); assert.ok(Math.abs(regionArea(union([p])) - Math.abs(signedArea(p))) < 0.01, `${k} crosses itself`);
+    const q = fholeToPoints({ ...base.d, fholes: [f] }, f.id).fholes[0], a = { outer: p, holes: [] }, b = fholePolys(q)[0];
+    assert.ok(q.outline.nodes.length < 60, `${k}: ${q.outline.nodes.length} points`); assert.ok(regionArea(difference([p], [b])) + regionArea(difference([b], [p])) < regionArea([a]) * 0.02, `${k}: points`);
   }
 });

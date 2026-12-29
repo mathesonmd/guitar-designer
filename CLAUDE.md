@@ -25,9 +25,9 @@ from what this app produces, so these rules carry more weight than speed.
 
 ## Before saying a change is done
 
-    npm test                  # 418 geometry and export tests (many of them build a CAD solid)
+    npm test                  # 426 geometry and export tests (many of them build a CAD solid)
     npm run build
-    node test/interact.mjs    # 76 click-through steps in headless Chromium
+    node test/interact.mjs    # 79 click-through steps in headless Chromium
     node test/viewer.mjs      # 25 checks of the claude.ai artifact build
 
 All must pass. Add a test for every new behavior and for every bug fixed. The two browser scripts need
@@ -304,6 +304,9 @@ confirmed. If the `gmsh` Python package is installed it also opens the STEP file
   holes in the pickguard for single coils that are mounted to pickguard"; "carved tops ... I can see topo lines that can be easily adjusted"; "semi-hollow
   builds with flat or carved tops and F-holes, both traditional shaped and custom"; "bass guitars in the most common scale lengths, whatever number of
   strings users want. When starting a new guitar/bass, it will ask which they want and tailor the UI to only offer appropriate hardware options".
+- 28 December 2026, six points, with drawings, a 3D model and pictures: lipstick pickups, "I just want the original routing option"; "save files as
+  .bcguitar files"; "a floating pickguard option like on a Les Paul with the little clip over the edge to hold it"; "We need Bigsby trems"; "The 3D
+  lighting is a bit blown out"; "More F-hole options". README has each. Copy no shape from the model or the pictures he sent: measure, then draw our own.
 - Look at the neck before sending him any change: the "Back of headstock" view in the app, and a shaded
   rendering of the saved STL itself (he judges the STL in a shiny viewer, where seams show that the app's
   picture hides). The first headstock was sent checked by numbers only.
@@ -449,10 +452,13 @@ cut back to it, with wood left at its screws, as points to refine.
 **Also built, 28 December 2026 (fourth round):** one outline template for both faces with words that can be changed (the logo cannot be taken off); more
 pickup routs, and a pickguard's holes for the pickups that hang from it; basses; carved tops shaped by topographic lines; semi-hollow bodies with F-holes.
 
-**Not built:** loading a maker's STEP or STL for the picture, a neck plate in any file, a gap between the two pieces of a cut pickguard, correcting a photo for a camera tipped sideways, an add-on template for another neck pocket, router-base insert plugs like the one in the StewMac set, a neck template in the set, neck screws tilted to the heel's slope, a contoured heel on the neck itself, a purfling channel on the back, rounding a corner to a radius, tracing anything but the body from a photo, correcting a lens's bending; drafting curves in the 3D volute view and the truss rod view, a side view drawn over a U ridge; the Neck Angle Calculator's own page
+**Also built, 28 December 2026 (fifth round):** the original lipstick pickup rout; `.bcguitar` files; a floating pickguard on its clip; Bigsby B7, B3,
+B6, B5 and B50; lights that never burn out; nine more F-hole shapes.
+
+**Not built:** a Bigsby's screw holes, the Bigsby B11, B12 and B16, a floating pickguard bent to the carve, loading a maker's STEP or STL for the picture, a neck plate in any file, a gap between the two pieces of a cut pickguard, correcting a photo for a camera tipped sideways, an add-on template for another neck pocket, router-base insert plugs like the one in the StewMac set, a neck template in the set, neck screws tilted to the heel's slope, a contoured heel on the neck itself, a purfling channel on the back, rounding a corner to a radius, tracing anything but the body from a photo, correcting a lens's bending; drafting curves in the 3D volute view and the truss rod view, a side view drawn over a U ridge; the Neck Angle Calculator's own page
 and templates, other numbers of strings on a guitar, side dots on the guitar's drawing, the fretboard's radius in the 3D picture, a carved top's
 rise in the bridge height check, a chamber that follows a carved top, linings and braces, EverTune T and G,
-Bigsby, Mustang and Toronado bridges, a tremolo's claw screws, set necks and angled pockets, fanned frets, left-handed bodies,
+Mustang and Toronado bridges, a tremolo's claw screws, set necks and angled pockets, fanned frets, left-handed bodies,
 dragging tuner holes on the drawing, string paths to the tuners, a truss rod channel with a curved
 bottom for a one-way rod, the truss rod channel in the neck's 3D model (STEP and STL), solder lugs and wires as
 shapes, drilled wiring holes and jack bores in any file, a pickguard's beveled edge, the neck's
@@ -478,6 +484,8 @@ the saddle heights; LuthierXpert itself was never run (its website was read); th
 cloud session, not by the owner), but no toolpath or G-code has been made from one.
 
 **Waiting on the owner:**
+- His six points (28 December 2026, fifth round): how deep he routs for a lipstick pickup (27.9 mm assumed); how high his floating pickguards stand (4 mm,
+  assumed); a real Bigsby's screw holes and how far its casting reaches; whether the F-hole shapes are the ones he wanted.
 - His five points (28 December 2026): whether the topographic lines feel right; his usual rise, rim and dip for a carved top; whether stepped carving
   templates are how he roughs one out; his center block, rim, top and back thickness for a semi-hollow, and his F-hole's length; whether he makes the core
   and top as two pieces, as assumed; a real bass neck and bridge measured; the new layer names (`TOP_CARVE_...`, `CORE_CHAMBER_...`, `TOP_F_HOLE_...`).

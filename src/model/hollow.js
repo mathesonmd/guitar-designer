@@ -11,7 +11,8 @@ import { bevelPlane, bellyDish } from './solid.js';
 import { bevelDepthAt } from './backside.js';
 import { levels } from './heelfield.js';
 import { fewPoints } from './platecut.js';
-import { HOLLOW_START, HOLLOW_LEAST, FHOLE_START, FHOLE_SHAPES } from '../data/hollow.js';
+import { HOLLOW_START, HOLLOW_LEAST, FHOLE_START, FHOLE_SHAPES, FHOLE_LEAN } from '../data/hollow.js';
+import { soundHole } from './fholeshapes.js';
 
 const num = (v, d) => (Number.isFinite(v) ? v : d), hold = (v, a, b) => Math.max(a, Math.min(b, v));
 const drawnList = (raw) => (Array.isArray(raw) ? raw : []).filter((c) => c && c.id && Number.isFinite(c.x) && Number.isFinite(c.y) && c.outline && Array.isArray(c.outline.nodes) && c.outline.nodes.length > 2);
@@ -48,7 +49,7 @@ function cat() { const n = 40, w = 0.115, p = []; for (let i = 0; i < n; i++) { 
 // A hole's edge about its own middle. `side` is -1 on the bass side and 1 on the treble side, where the shape is turned over.
 export function fholeShape(f) {
   if (f.shape === 'free') { const p = flattenNodes(f.outline.nodes, true, 0.02); return signedArea(p) < 0 ? p.reverse() : p; }
-  const L = f.length, s = f.x > 0 ? -1 : 1, p = f.shape === 'f' ? letterF().map((q) => ({ x: q.x * L * s, y: q.y * L })) : f.shape === 'cat' ? cat().map((q) => ({ x: q.x * L, y: q.y * L })) : roundRect(L * 0.1, L, L * 0.05, 0.01);
+  const L = f.length, s = f.x > 0 ? -1 : 1, p = f.shape === 'f' ? letterF().map((q) => ({ x: q.x * L * s, y: q.y * L })) : f.shape === 'cat' ? cat().map((q) => ({ x: q.x * L, y: q.y * L })) : f.shape === 'slot' ? roundRect(L * 0.1, L, L * 0.05, 0.01) : soundHole(f.shape).map((q) => ({ x: q.x * L * s, y: q.y * L }));
   return place(signedArea(p) < 0 ? p.reverse() : p, 0, 0, (s * -(f.angle || 0) * Math.PI) / 180);
 }
 const turned = (p) => p.map((q) => ({ x: -q.x, y: q.y })).reverse();
@@ -122,7 +123,7 @@ export const fholeRoom = (poly, chambers) => chambers.reduce((most, c) => { cons
 export function startFhole(design, g, id, shape = 'f') {
   const list = g.hollow ? g.hollow.chambers : []; let best = null;
   for (const side of [-1, 1]) for (const length of [130, 115, 100, 85, 70, 55]) for (let y = 0; y <= 75 && !(best && best.length >= length); y += 15) for (const up of y ? [y, -y] : [0]) for (let x = 25; x < 190; x += 4) {
-    const f = { id, name: 'F-hole', shape, x: side * x, y: up, length, angle: shape === 'f' ? FHOLE_START.angle : 0, twin: false }, [p] = fholePolys(f), room = fholeRoom(p, list); if (room < 5) continue;
+    const f = { id, name: 'F-hole', shape, x: side * x, y: up, length, angle: FHOLE_LEAN[shape] || 0, twin: false }, [p] = fholePolys(f), room = fholeRoom(p, list); if (room < 5) continue;
     const twin = fholeRoom(turned(p), list) >= 5, score = length + (twin ? 30 : 0) - Math.abs(up) * 0.2 + Math.min(room, 15) * 0.5;
     if (!best || score > best.score) best = { ...f, twin, score };
   }

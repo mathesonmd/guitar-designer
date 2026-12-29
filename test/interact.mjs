@@ -1202,7 +1202,7 @@ await step('a design saves to a file and opens again exactly; a wrong file is re
   const before = await state();
   await page.click('.menuwrap > button');
   files.design = await saveDownload(() => page.click('.menu button:has-text("Save this design")'));
-  assert(path.basename(files.design) === 'test-guitar-one.guitar.json', 'file name from the design name: ' + path.basename(files.design));
+  assert(path.basename(files.design) === 'test-guitar-one.bcguitar', 'file name from the design name: ' + path.basename(files.design));
   // change things, then open the saved file
   await openSec('neck');
   await page.selectOption('#neck-preset', 'tele21');
@@ -1464,7 +1464,7 @@ await step('a volute can be shaped by dragging its U ridge in 3D', async () => {
 // His fourteen points of 24 December 2026, as a builder meets them on the screen
 await step('tremolos and other bridges bring their routs, and the 3D view stays where it was turned while the volute changes', async () => {
   const before = await state(); await openSec('bridge');
-  assert(await page.locator('#bridge-type optgroup').count() === 5, 'the bridges are in five groups');
+  assert(await page.locator('#bridge-type optgroup').count() === 6, 'the bridges are in six groups');
   for (const [k, n] of [['trem6', 3], ['floydRecessed', 5], ['evertune', 5], ['hipshot', 0]]) {
     await page.selectOption('#bridge-type', k); await settle(500);
     const got = await page.evaluate(() => document.querySelectorAll('.stage path[data-id="bridge"]').length); assert(got === n, `${k}: ${got} routs drawn, expected ${n}`);
@@ -2039,6 +2039,24 @@ await step('a semi-hollow body: chambers, an F-hole that drags, its points, and 
   d = await state(); assert(d.fholes.length === 2 && d.fholes[1].shape === 'free' && d.fholes[1].twin, 'a loaded shape comes as a pair'); near(Math.max(...d.fholes[1].outline.nodes.map((n) => n.y)), 40, 0.2, 'at its true size');
   await page.click('[data-k="chambers-points"]'); await settle(600); d = await state(); assert(d.body.hollow.drawn && d.chambers.length >= 2, 'chambers as points');
   for (let i = 0; i < 12 && JSON.stringify(await state()) !== JSON.stringify(before); i++) { await page.click('button[aria-label="Undo"]'); await settle(150); }
+  assert(JSON.stringify(await state()) === JSON.stringify(before), 'undo walks it back');
+});
+
+await step('a Bigsby, lipstick pickups and a floating pickguard on its clip, on the drawing and in 3D; more F-hole shapes', async () => {
+  const before = await state(); await openSec('bridge'); await page.selectOption('#bridge-type', 'bigsbyB7'); await settle(700);
+  assert(await page.locator('[data-k="vibrato"]').count() === 1, 'its bars and hinge on the drawing'); await setField('#br-reach', '110 mm'); let d = await state(); near(d.bridge.params.reach, 110, 0.01, 'its reach can be measured and typed');
+  await openSec('pickups'); await addFrom('pickups-list', '[data-add="lipstick"]'); await settle(500); d = await state(); assert(d.pickups.some((p) => p.type === 'lipstick'), 'a lipstick pickup');
+  await openSec('controls'); await addFrom('ctl-plates', '[data-guard="floating"]'); await settle(700); d = await state(); const own = d.plates[d.plates.length - 1];
+  assert(own.float && own.float.lift === 4 && d.controls.every((c) => c.mount !== own.id), 'it floats, and takes no parts out of the wood'); assert(await page.locator('[data-k="clip"]').count() === 1, 'its clip');
+  const clip = () => page.locator('[data-k="clip"]').getAttribute('d'), was = await clip(), n = await page.locator(`[data-k="pscrew"][data-id="${own.id}"]`).last().evaluate((e) => { const b = e.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; });
+  await page.mouse.move(...n); await page.mouse.down(); await page.mouse.move(n[0] - 2, n[1] - 14, { steps: 4 }); await page.mouse.up(); await settle(600); assert(await clip() !== was, 'the clip goes with its screw');
+  await page.screenshot({ path: path.join(out, 'floating.png') });
+  await page.locator(`[data-k="plate"][data-id="${own.id}"]`).first().click({ position: { x: 25, y: 40 } }); if (!(await page.locator('#pl-float').count())) await page.locator('[data-card="plate"] .head, .card .head').last().click();
+  await setField('#pl-lift', '6 mm'); d = await state(); near(d.plates.find((p) => p.id === own.id).float.lift, 6, 0.01, 'its height');
+  await page.click('.tabs button:text-is("3D"), button:text-is("3D")'); await settle(2500); await page.screenshot({ path: path.join(out, 'bigsby3d.png') }); await page.click('button:text-is("Drawing")');
+  await openSec('shape'); await page.locator('[data-grp="shape-hollow"] .gh input').click(); await settle(700); await addFrom('shape-fholes', '[data-fhole="violin"]'); await settle(1200);
+  d = await state(); assert(d.fholes[0].shape === 'violin', 'a violin F'); await page.selectOption('select[aria-label="Shape of the hole"]', 'sweep'); await settle(500); d = await state(); assert(d.fholes[0].shape === 'sweep', 'changed to another'); assert(await page.locator('select[aria-label="Shape of the hole"] option').count() === 12, 'twelve shapes');
+  for (let i = 0; i < 25 && JSON.stringify(await state()) !== JSON.stringify(before); i++) { await page.click('button[aria-label="Undo"]'); await settle(120); }
   assert(JSON.stringify(await state()) === JSON.stringify(before), 'undo walks it back');
 });
 

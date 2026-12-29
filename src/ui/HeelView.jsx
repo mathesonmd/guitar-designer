@@ -43,8 +43,8 @@ export default function HeelView({ design, g, slow, sel, setSel, edit, begin, co
     try { renderer = new THREE.WebGLRenderer({ canvas: canvas.current, antialias: true, alpha: true }); } catch (e) { setFailed(true); return undefined; }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     const scene = new THREE.Scene(), camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 6000);
-    scene.add(new THREE.AmbientLight(0xffffff, 0.42));
-    const light = new THREE.DirectionalLight(0xffffff, 0.62), front = new THREE.DirectionalLight(0xffffff, 0.24); scene.add(light, light.target, front, front.target);
+    scene.add(new THREE.AmbientLight(0xffffff, 0.4));
+    const light = new THREE.DirectionalLight(0xffffff, 0.52), front = new THREE.DirectionalLight(0xffffff, 0.16); scene.add(light, light.target, front, front.target);
     const body = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshPhongMaterial({ color: 0xc2976a, shininess: 38, specular: 0x222222 })), neck = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshPhongMaterial({ color: 0xe3cfa6, shininess: 25, specular: 0x1c1c1c }));
     scene.add(body, neck); three.current = { renderer, scene, camera, light, front, body, neck };
     return () => { for (const m of [body, neck]) { m.geometry.dispose(); m.material.dispose(); } renderer.dispose(); three.current = null; };

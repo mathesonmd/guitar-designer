@@ -80,6 +80,17 @@ export const PICKUPS = {
     },
     depth: ROUTE_DEPTH, poles: 6, defaultPos: 'middle', hasFlip: true,
   },
+  lipstick: {
+    label: 'Lipstick tube (Danelectro)', poles: 0, tube: true,
+    body: { length: 81.95, width: 15.9, mountSpacing: 71, height: 35.8 },
+    bodyNote: 'The drawing of the part: a tube 81.95 mm long and 15.9 mm across with full round ends, 35.8 mm tall with its bracket, its two screws 71 mm apart. It hangs on those screws from the back of the body and is set for height there.',
+    routeNote: 'The slot on the true-size drawing of the guitar: 83.3 x 17.8 mm (3.28 x 0.70 in) with full round ends, and two 1/8 in holes. That drawing has the holes 69.85 mm (2-3/4 in) apart, the part’s own drawing 71 mm: the part’s is used here. On that guitar the neck pickup is turned about 9 degrees, its treble end toward the bridge.',
+    depthNote: 'No depth was found. 27.9 mm (1.1 in) lets the pickup’s 35.8 mm sink until half its tube stands above the top: a starting value.',
+    basis: 'scaled', src: ['danoPickup', 'danoPlan'],
+    outline: () => stadium(81.95, 15.9), route: () => stadium(83.3, 17.8),
+    holes: () => [-1, 1].map((s) => ({ x: (s * 71) / 2, y: 0, d: 3.18, depth: null, label: 'Pickup screw, right through', short: 'Right through' })),
+    depth: 27.9, depthBasis: 'assumed', defaultPos: 'neck',
+  },
   slot: {
     label: 'Single coil, plain slot',
     body: { length: 83.7, width: 17.6 },

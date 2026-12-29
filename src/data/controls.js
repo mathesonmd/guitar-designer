@@ -167,6 +167,16 @@ export const PLATE_BASIS = {
   edge: ['assumed', null, 'How far the plate stops short of the body’s edge, or of its roundover, bevel or binding. A starting value with no source.'],
   gap: ['assumed', null, 'Air between the plate and the neck, and around each pickup.'],
 };
+// A pickguard that floats above a carved top on a clip. The clip is a strip bent over the edge of the body: StewMac's is 2-1/4 in
+// along the top and 1 in down the side, its side hole 3/4 in down and its slot 1/8 in wide. The width, thickness and the slot's length
+// (1-19/64 in) are the Kluson contemporary bracket's. Where the slot sits along the strip is not given: `slotIn` is assumed.
+export const FLOAT_BRACKET = { long: 2.25 * IN, side: 1 * IN, hole: 0.75 * IN, slotW: 0.125 * IN, slotL: 32.85, slotIn: 5, width: 11.4, thick: 1.38 };
+export const FLOAT_START = { lift: 4, gap: 1.5 };
+export const FLOAT_BASIS = {
+  lift: ['assumed', null, 'How high a floating pickguard stands above the flat middle of the top. No published figure was found.'],
+  bracket: ['published', 'stewmacBracket', '2-1/4 in along the top, 1 in down the side, its side hole 3/4 in down, its slot 1/8 in wide. That the slot stops 5 mm short of the inner end is assumed.'],
+  strip: ['published', 'klusonBracket', '11.4 mm wide, 1.38 mm thick, its slot 32.85 mm long.'],
+};
 // The T-style control plate: Fender publishes 6.27 x 1.26 x 0.05 in; StewMac's drawing gives screws 5-7/8 in apart and
 // pots about 2-11/32 in apart. Where the three parts sit along the plate, and its rounded ends, are not published: assumed.
 export const T_PLATE = { w: 1.26 * IN, h: 6.27 * IN, thickness: 0.05 * IN, screwsApart: 5.875 * IN, potsApart: (75 / 32) * IN, blade: 43, pot: 2.5 };

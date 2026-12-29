@@ -8,7 +8,7 @@ for cutting pockets and holes on a CNC router, and a 3D model of the body (STEP 
 
     npm install
     npm run build          # writes dist/index.html and dist/artifact.html
-    npm test               # 418 geometry and export tests (Node, no browser)
+    npm test               # 426 geometry and export tests (Node, no browser)
     npm run test:browser   # builds, then clicks through the page in headless Chromium
     python3 tools/check_exports.py   # re-reads the files the click-through saved, with its own parsers
 
@@ -69,6 +69,10 @@ problem also pops up beside it by name for a few seconds. Open or shrunk is reme
 (or Shift) slides, the wheel comes closer to what is under the pointer. A view keeps where it was looked at from when a
 setting changes and after a look at another view. The headstock stage holds the shape, tuners and drafting curves together;
 `src/data/headstocks.js` has the starting shapes, original outlines drawn around their tuners until a point is moved.
+
+A design is saved as `<name>.bcguitar` (JSON inside); older `.guitar.json` files still open. The claude.ai
+viewer refuses the ending, so there the file is `<name>.bcguitar.json`. The lights of the 3D picture are in
+`src/data/lights.js`: together they never pass full brightness on any face, or light wood burns out (`test/lights.test.mjs`).
 
 ## Where the numbers come from
 
@@ -502,6 +506,13 @@ source); `src/model/controls.js` does the geometry; `src/ui/ControlsPanel.jsx` i
   body it is usually seen on. They run past the body's edge and are cropped to it, so they follow any outline. They are
   not copies, will not fit a factory body, and the panel says so. The parts one covers move onto it (`withGuard`).
 
+- **A floating pickguard** (`plate.float`; the owner, 28 December 2026: "a floating pickguard option like on a Les Paul with the little clip over
+  the edge to hold it"): the plate stands `lift` above the flat middle of the top (4 mm, assumed), goes round the pickups instead of opening
+  for them, and is held by two screws, placed by `floatScrews` or by hand. The screw nearest the body's edge (never the one nearest the neck)
+  holds the clip, square to the edge (`floatHolds`); the others stand on posts. The clip is `FLOAT_BRACKET`: StewMac's and Kluson's published
+  sizes, where its slot sits assumed. The checks say when the slot does not take the screw, or its side screw comes too near the top edge.
+  The guard has its pattern and vector file like any plate; the hole in the body's side is in no file.
+
 ## Bridges and pickups
 
 `src/data/bridges.js` holds the bridges in groups, a guitar's and a bass's apart (`bass`, `counts`). Each has its holes, its routs if any, its string spacing and its
@@ -515,6 +526,13 @@ sources; `placementNote` says how its place from the scale line was found. Boxes
   swings. The openings are measured from Warmoth's diagrams, the depths are StewMac's. No published length or width for the
   spring cavity was found: assumed, in boxes, and named among the checks. The claw's screw holes are not drawn.
 - **EverTune F** is from EverTune's own drawing. Its small ramp ahead of the pocket and its back-plate holes are not drawn.
+- **Bigsby** (`bigsby` in `bridges.js`, `g.bridge.vibrato`): the Gotoh tune-o-matic without its tailpiece, and a B7, B3 or B6 hinged on the end of
+  the body (placed from there, `reach`), or a B5 or B50 screwed to a flat top (placed from the bridge, `frontBehind`). The overall sizes are
+  published. The casting's outline and the B7's reach were measured on a 3D model the owner sent; B3 and B6 are worked out from their lengths
+  (assumed). No drawing of the screw holes could be read, so none are drawn and the screen says so. The checks say when one runs into the
+  bridge, hangs off the body, or needs a flat top. B11, B12 and B16 are not in the list.
+- **Lipstick tube**: the original Danelectro rout only, his choice. 83.3 x 17.8 mm off a true-size drawing of the guitar he sent, the pickup from a
+  dimensioned drawing. Its depth is assumed. Its two holes go right through, for the screws that set its height from the back.
 - **Hardtails**: hole patterns from Warmoth's diagrams. No published distance from the scale line to the string holes was
   found (assumed, 12 mm).
 - **Bass pickups** (`src/data/pickups.js`): fifteen routs from Warmoth's bass diagrams, ears and corners scaled from them; two
@@ -562,7 +580,8 @@ holes (`HANG_HOLE`), unless the pickup's own `hang` is off. The opening is the c
 
 - **Chambers** (`g.chamberCuts`) fill each side between the rim and the center block, clear of every rout, screw and contour, until they are drawn
   by hand (`hollow.drawn`). Then they are kept as drawn and the checks speak up. Under a carved top the ceiling is level, so the middle is thicker.
-- **F-holes** are cuts of kind `fhole`, as deep as the top. The traditional F, cat's eye and slot are original shapes; any can be turned into
+- **F-holes** are cuts of kind `fhole`, as deep as the top. Twelve original shapes (`src/model/fholeshapes.js` draws the F's as
+  a pen would: a line with a width, round eyes, and what crosses the middle), in the manner of two pictures the owner sent; any can be turned into
   points, or an SVG or DXF loaded. `twin` repeats it across the centerline.
 - **Files**: `...-cnc-core.dxf` (`CORE_CHAMBER_<d>_DEEP`, measured from the core's face), the F-holes in the top file, a chamber template and a sound
   hole template. The 3D model can be saved whole, or as the core or the top alone (`part`).
@@ -792,9 +811,9 @@ pocket (the angle is worked out and reported only), a carved top's rise in the b
 a neck plate in any file, wood grain, bursts and aged finishes, exact models of real hardware (and loading a maker's own model), the T-style bridge pickup in the 3D picture, fine tuners, engraving on a plate,
 neck screws or washers tilted to follow the heel's slope, a contoured heel on the neck itself, a heel carved into a neck-through or set neck, a purfling channel on the back, rounding a drawn corner to a radius,
 guitars with other than six strings, EverTune's T and G models,
-Bigsby vibratos and the bridges of the Mustang and Toronado (no hole drawing found that could be read), a tremolo's claw
+a Bigsby's screw holes, the Bigsby B11, B12 and B16, the bridges of the Mustang and Toronado (no hole drawing found that could be read), a tremolo's claw
 screws and its arm, a locking nut, set necks and angled pockets, fanned frets, left-handed bodies,
-a chamber whose ceiling follows a carved top, a back carved like the top, kerfed linings and braces, a slope in a cavity's floor to follow the carve, binding round an F-hole, a raised pickguard bracket,
+a chamber whose ceiling follows a carved top, a back carved like the top, kerfed linings and braces, a slope in a cavity's floor to follow the carve, binding round an F-hole, a floating pickguard bent to follow the carve,
 3D models of the neck, roundovers larger than the outline's tightest curve in the STEP file,
 whole-guitar balance (neck and hardware weight), and ordering cut templates. On the grid sheet: correcting a lens's
 bending, tracing anything but the body's outline (pickups, a pickguard, a headstock), and bodies over 542 mm long.

@@ -9,7 +9,7 @@
 // line toward the neck. A point with 'c' is a corner; the others are smooth. Where a guard follows the body, its ring
 // runs well past the body's edge: the app crops every plate to the body, so it follows whatever outline is drawn.
 // `n` is how many screws it starts with; they place themselves around the edge, clear of the routs.
-const G = (label, like, n, ring) => ({ label, like, n, ring });
+const G = (label, like, n, ring, more) => ({ label, like, n, ring, ...more });
 
 export const PICKGUARDS = {
   s: G('S-style', 'Stratocaster-like double-cutaways', 11, [
@@ -27,6 +27,9 @@ export const PICKGUARDS = {
   single: G('Single-cutaway, beside the strings', 'Les Paul-like bodies', 3, [
     [30, 178, 'c'], [52, 176], [84, 140], [92, 88], [80, 44], [58, 26], [42, 30, 'c'], [42, 128, 'c'], [30, 136, 'c'],
   ]),
+  floating: G('Floating, on a clip', 'Les Paul-like bodies with a carved top', 2, [
+    [33, 196, 'c'], [33, 14, 'c'], [84, 14], [103, 24], [106, 44], [92, 100], [78, 158], [66, 186], [48, 204, 'c'],
+  ], { float: true }),
   singleSmall: G('One piece for pickup and controls', 'Melody Maker-like bodies', 8, [
     [-26, 180, 'c'], [-52, 158], [-56, 92], [-50, 38], [-38, 26, 'c'], [40, 26, 'c'], [62, 2], [72, -46], [92, -92], [122, -96], [139, -62], [132, 6], [104, 70], [78, 130], [52, 170], [26, 184, 'c'],
   ]),

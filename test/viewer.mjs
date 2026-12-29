@@ -23,7 +23,7 @@ check(/<meta name="claude:viewport-fit-sides" content="cover">/.test(content), '
 check(!/<!doctype|<html|<head|<body/i.test(content), 'no document tags of its own');
 const srcs = [...content.matchAll(/<script src="([^"]+)"/g)].map((m) => m[1]);
 check(srcs.length === 5 && srcs.every((u) => /^https:\/\/(cdnjs\.cloudflare\.com\/ajax\/libs\/[^/]+\/\d+\.\d+\.\d+\/|cdn\.jsdelivr\.net\/npm\/[^@/]+@\d+\.\d+\.\d+\/)/.test(u)), 'five libraries, each from an allowed CDN at an exact version');
-check(!/https?:\/\/(?!cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net|fonts\.googleapis\.com|fonts\.gstatic\.com|www\.w3\.org|blackchapelstudios\.com|www\.blackchapelstudios\.com|warmoth\.com|www\.ctscorp\.com|www\.amplifiedparts\.com|peachguitars\.com|www\.fender\.com|www\.stewmac\.com|www\.fralinpickups\.com|docs\.hipshotproducts\.com|www\.wood-database\.com|www\.amanatool\.com|www\.evertune\.com|www\.floydrose\.com|www\.emgpickups\.com|musiclily\.com|guitarelectronics\.com|www\.homeoftone\.co\.uk|nextgenguitars\.ca|www\.cedist\.com|www\.philadelphialuthiertools\.com|shoppartsland\.com|hipshotproducts\.com|stringjoy\.com|nordstrandaudio\.com|tvjones\.com|www\.guitarchalk\.com|www\.talkbass\.com|killerrig\.com|luthiersforum\.com|exoticwoodzone\.com|www\.mimf\.com|forum\.seymourduncan\.com)[a-z0-9.-]+/i.test(content.replace(/href="https:[^"]+"/g, '')), 'the only other addresses are the source links');
+check(!/https?:\/\/(?!cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net|fonts\.googleapis\.com|fonts\.gstatic\.com|www\.w3\.org|blackchapelstudios\.com|www\.blackchapelstudios\.com|warmoth\.com|www\.bigsby\.com|www\.wdmusic\.com|www\.ctscorp\.com|www\.amplifiedparts\.com|peachguitars\.com|www\.fender\.com|www\.stewmac\.com|www\.fralinpickups\.com|docs\.hipshotproducts\.com|www\.wood-database\.com|www\.amanatool\.com|www\.evertune\.com|www\.floydrose\.com|www\.emgpickups\.com|musiclily\.com|guitarelectronics\.com|www\.homeoftone\.co\.uk|nextgenguitars\.ca|www\.cedist\.com|www\.philadelphialuthiertools\.com|shoppartsland\.com|hipshotproducts\.com|stringjoy\.com|nordstrandaudio\.com|tvjones\.com|www\.guitarchalk\.com|www\.talkbass\.com|killerrig\.com|luthiersforum\.com|exoticwoodzone\.com|www\.mimf\.com|forum\.seymourduncan\.com)[a-z0-9.-]+/i.test(content.replace(/href="https:[^"]+"/g, '')), 'the only other addresses are the source links');
 check(content.length < 16 * 1024 * 1024, `page is ${(content.length / 1024).toFixed(0)} KB`);
 
 const init = () => {
@@ -66,7 +66,7 @@ check(!!(await toast(/Saved untitled-guitar-templates\.svg/)), 'SVG saved throug
 await page.click('.tbar button:text-is("PDF, Letter")');
 check(!!(await toast(/Saved untitled-guitar-templates-letter\.pdf/)), 'PDF saved through the viewer');
 await page.click('.menuwrap > button'); await page.click('.menu button:has-text("Save this design")');
-check(!!(await toast(/Saved untitled-guitar\.guitar\.json/)), 'design file saved through the viewer');
+check(!!(await toast(/Saved untitled-guitar\.bcguitar\.json/)), 'design file saved through the viewer');
 const saves = await page.evaluate(() => window.__saves);
 check(saves.length === 4 && saves[0].kind === 'blob' && saves[0].head === '504b0304' && saves[0].size > 100000, `pack handed over as a zip blob (${saves[0] ? (saves[0].size / 1024).toFixed(0) : '?'} KB)`);
 check(saves[1] && saves[1].kind === 'string' && saves[2].kind === 'blob' && saves[2].head === '25504446' && saves[3].kind === 'string', 'SVG and design as text, PDF as a blob starting %PDF');

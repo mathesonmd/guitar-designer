@@ -22,5 +22,12 @@ export const HOLLOW_BASIS = {
   fhole: { basis: 'assumed', src: [], note: 'An original shape drawn for this app, 130 mm long to start. No published length was found' },
 };
 export const HOLLOW_LEAST = { top: 2, over: 3, deep: 5, piece: 1500 };
-export const FHOLE_START = { length: 130, angle: 8 };
-export const FHOLE_SHAPES = { f: 'Traditional F', cat: 'Cat’s eye', slot: 'Rounded slot', free: 'Drawn with points' };
+export const FHOLE_START = { length: 130 };
+// Drawn for this app in the manner of the shapes the owner sent on 28 December 2026 (two pictures of F-holes): model/fholeshapes.js.
+export const FHOLE_SHAPES = {
+  f: 'Traditional F', violin: 'Violin F', plain: 'Plain S, no points', cross: 'F with a thin cross stroke', ball: 'F with a cross stroke and round ends', bold: 'Bold F with points',
+  sweep: 'Sweeping F, wide', slim: 'Sweeping F, slim', cat: 'Cat’s eye', crescent: 'Crescent', drop: 'Teardrop', slot: 'Rounded slot', free: 'Drawn with points',
+};
+export const FHOLE_KINDS = Object.keys(FHOLE_SHAPES).filter((k) => k !== 'free');
+// the shapes that lean out at the bottom, as an F does on an archtop
+export const FHOLE_LEAN = { f: 8, violin: 4, sweep: 4, slim: 4 };

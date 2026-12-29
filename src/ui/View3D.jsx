@@ -1,6 +1,7 @@
-import { bridgeSolids, pickupSolids, knobSolids, controlTop, plateScrews, hardwareTriangles } from '../model/hardware3d.js';
+import { bridgeSolids, pickupFrame, pickupSolids, knobSolids, controlTop, plateScrews, floatSolids, hardwareTriangles } from '../model/hardware3d.js';
 import Colors from './Colors.jsx';
 import { METALS, LOOKS_START } from '../data/colors.js';
+import { LIGHTS } from '../data/lights.js';
 import { bindingColor } from '../data/binding.js';
 import { partFits, footprint } from '../model/controls.js';
 import { edgeDrop } from '../model/carve.js';
@@ -15,12 +16,12 @@ import { attachOrbit, clampPole } from './orbit.js';
 
 const WOOD_COLOR = { alder: 0xb68a5c, basswood: 0xd6bf97, poplar: 0xc4b98a, mahogany: 0x7c4a33, walnut: 0x5d4333, ash: 0xd8bd8c, maple: 0xe2c898, custom: 0xb68a5c };
 
-// What a chrome plate has to reflect: a bright room with soft light and gray bands running across it, close enough together
-// that a flat plate shows more than one of them.
+// What a chrome plate has to reflect: a bright room with soft light and gray bands running across it, wide
+// enough apart that a round bar shows a few of them and not a screen of fine stripes.
 function studio(renderer) {
   const w = 512, h = 256, px = new Uint8Array(w * h * 4), soft = (t) => t * t * (3 - 2 * t);
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
-    const a = (i / w - 0.5) * 2 * Math.PI, e = ((j + 0.5) / h - 0.5) * Math.PI, x = Math.cos(e) * Math.cos(a), y = Math.sin(e), t = (y * 0.85 + x * 0.5) / 0.17, f = Math.abs(((t % 1) + 1) % 1 - 0.5) * 2;
+    const a = (i / w - 0.5) * 2 * Math.PI, e = ((j + 0.5) / h - 0.5) * Math.PI, x = Math.cos(e) * Math.cos(a), y = Math.sin(e), t = (y * 0.85 + x * 0.5) / 0.7 + 0.2, f = Math.abs(((t % 1) + 1) % 1 - 0.5) * 2;
     const v = 0.42 + 0.58 * soft(Math.min(1, f * 1.5)), k = 4 * (j * w + i); px[k] = 250 * v; px[k + 1] = 252 * v; px[k + 2] = 255 * v; px[k + 3] = 255;
   }
   const seen = new THREE.DataTexture(px, w, h, THREE.RGBAFormat); seen.mapping = THREE.EquirectangularReflectionMapping; seen.colorSpace = THREE.SRGBColorSpace; seen.magFilter = seen.minFilter = THREE.LinearFilter; seen.needsUpdate = true;
@@ -65,13 +66,10 @@ export default function View3D({ design, g, solid, back: fromBack = false, looks
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(32, 1, 10, 8000);
-    // The key light comes in at a slant so shallow contours (arm bevel, belly cut) shade differently from the flats.
-    scene.add(new THREE.HemisphereLight(0xfff4e6, 0x2a2622, 0.42));
-    const key = new THREE.DirectionalLight(0xffeedd, 0.8); key.position.set(520, 460, 720); scene.add(key);
-    const fill = new THREE.DirectionalLight(0xffeedd, 0.22); fill.position.set(-500, 200, 400); scene.add(fill);
-    const rim = new THREE.DirectionalLight(0xffeedd, 0.3); rim.position.set(-420, 380, -600); scene.add(rim);
-    // The back's own light, low and from one side, so a bevel, a heel's contour or a belly cut there reads against the flat.
-    const back = new THREE.DirectionalLight(0xffeedd, 0.95); back.position.set(700, -260, -240); scene.add(back);
+    // (data/lights.js: bright enough to see every side by, and never past the color itself)
+    const ground = new THREE.Color(0x2a2622); ground.multiplyScalar(LIGHTS.ground / LIGHTS.sky / Math.max(ground.r, ground.g, ground.b));
+    scene.add(new THREE.HemisphereLight(LIGHTS.color, ground, LIGHTS.sky));
+    for (const [bright, ...at] of Object.values(LIGHTS.from)) { const lamp = new THREE.DirectionalLight(LIGHTS.color, bright); lamp.position.set(...at); scene.add(lamp); }
     const body = new THREE.Group(), extras = new THREE.Group();
     scene.add(body, extras);
     // (turned over on the drawing since the last look: this view follows)
@@ -203,14 +201,14 @@ export default function View3D({ design, g, solid, back: fromBack = false, looks
     if (!bare) for (const f of g.frets) { const m = new THREE.Mesh(new THREE.BoxGeometry(f.half * 2, 2.2, 1.1), metal); m.position.set(0, f.y, zBoardTop + 0.5); st.extras.add(m); }
     // bridge, pickups, knobs
     const lowAt = (x, y) => g.topAt(x, y); // (how far a carved top has fallen away there)
-    const solids = [], thick = plateOn ? Math.max(0, ...g.plates.map((p) => p.thickness)) : 0, onTop = T + Math.max(0, thick - 2.5), L = looksNow.current || LOOKS_START;
+    const solids = [], thick = plateOn ? Math.max(0, ...g.plates.filter((p) => !p.float).map((p) => p.thickness)) : 0, onTop = T + Math.max(0, thick - 2.5), L = looksNow.current || LOOKS_START;
     const zSaddle = T + (g.bridgeDef.tall ? g.bridgeDef.tall + 2 : 8), halfway = g.fretboard ? Math.min(...g.fretboard.map((q) => q.y)) / 2 : 100;
     if (hardOn) solids.push(...bridgeSolids(g, design.bridge.type, T - lowAt(0, -4), zSaddle - lowAt(0, -4)));
     if (hardOn) for (const p of g.pickups) {
-      const own = design.pickups.find((q) => q.id === p.id), a = ((own.angle || 0) * Math.PI) / 180, at = (q) => ({ x: own.x + q.x * Math.cos(a) - q.y * Math.sin(a), y: own.y + q.x * Math.sin(a) + q.y * Math.cos(a) });
+      const own = design.pickups.find((q) => q.id === p.id), at = pickupFrame(own);
       const dip = lowAt(own.x, own.y), made = pickupSolids(own, p.def, at, onTop - dip, L.pickups === 'metal', own.y < halfway); if (made) solids.push(...made); else if (p.body) solids.push({ k: 'slab', part: 'pickups', poly: p.body, z0: T - dip - 2, z1: onTop - dip + 4, ease: 1.2 });
     }
-    if (plateOn) for (const p of g.plates) solids.push(...plateScrews(p, T));
+    if (plateOn) for (const p of g.plates) solids.push(...plateScrews(p, T + (p.float ? p.float.lift : 0)), ...(p.float ? floatSolids(p, T, lowAt) : []));
     // the neck screws' washers and heads, in their recesses in the back
     if (hardOn) for (const w of g.washers) for (const [r0, r1, deep, at] of [[w.d / 2 - 0.3, w.d / 2 - 0.3, w.floor - w.head, 0], [design.neck.screwBodyHole * 0.95, design.neck.screwBodyHole * 0.55, 1, -0.6]]) {
       if (!(deep > 0.05)) continue; const k = new THREE.Mesh(new THREE.CylinderGeometry(r1, r0, deep, 32), at ? black : metal); k.rotation.x = Math.PI / 2; k.position.set(w.x, w.y, w.head + at + deep / 2); st.extras.add(k);
@@ -228,11 +226,11 @@ export default function View3D({ design, g, solid, back: fromBack = false, looks
       shape.holes = [...e.holes.map((q) => outlinePath(THREE.Path, q)), ...p.holes.filter((q) => q.d > 0 && pointInPoly(q, e.outer)).map((q) => outlinePath(THREE.Path, circlePoly(q.x, q.y, q.d / 2, 0.1)))];
       const ease = p.chrome ? Math.min(0.5, p.thickness / 3) : 0; // (metal shows its broken edge as a bright line)
       const m = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: p.thickness - 2 * ease, bevelEnabled: ease > 0, bevelThickness: ease, bevelSize: ease, bevelOffset: -ease, bevelSegments: 2, curveSegments: 1 }), p.chrome ? new THREE.MeshStandardMaterial({ color: 0xf2f4f7, roughness: 0.08, metalness: 1, envMap: st.studio(), userData: { part: 'metal' } }) : mat(0xe9e4d8, 0.45, 0, 'guard')); if (p.chrome) m.name = 'chrome';
-      m.position.z = T + 0.02 + ease; st.extras.add(m);
+      m.position.z = T + 0.02 + ease + (p.float ? p.float.lift : 0); st.extras.add(m);
     }
     // each pot, switch and jack at its real size: its body behind the panel, its threads through it, its knob on top
     if (hardOn) for (const f of partFits(design, g)) {
-      const c = f.part, on = f.host === 'plate' ? T + f.panel : T - lowAt(f.part.x, f.part.y), under = f.host === 'plate' ? T : f.cut ? f.cut.depth : null;
+      const c = f.part, on = f.host === 'plate' ? T + f.panel + (f.plate.float ? f.plate.float.lift : 0) : T - lowAt(f.part.x, f.part.y), under = f.host === 'plate' ? T : f.cut ? f.cut.depth : null;
       if (under !== null) {
         ex(footprint(c, 0, 0.1), Math.max(0.2, under - c.depth), under - 0.05, metal);
         const r = (c.d > 0 ? c.d : c.slotW) / 2 - 0.2, z1 = Math.max(on, under + c.bush);
@@ -249,6 +247,9 @@ export default function View3D({ design, g, solid, back: fromBack = false, looks
     // strings
     const sp = [];
     if (!bare) for (const s of g.strings) sp.push(s.nut.x, s.nut.y, zBoardTop + 2.6, s.saddle.x, s.saddle.y, zSaddle);
+    // and back, over the saddles, down to a vibrato's bar
+    const vib = hardOn && g.bridge.vibrato, vz = vib ? T - Math.min(6, lowAt(0, vib.front)) + 7 : 0;
+    if (!bare && vib) for (const { saddle: s } of g.strings) { const pts = [[s.x, s.y, zSaddle], ...(vib.tensionY === null ? [] : [[s.x, vib.tensionY, vz - 4.8]]), [s.x, vib.barY, vz + (vib.tensionY === null ? 4 : -4)]]; for (let i = 0; i + 1 < pts.length; i++) sp.push(...pts[i], ...pts[i + 1]); }
     // and on, past the nut, to the posts
     if (!bare && neck && neck.head) for (const t of neck.head.tuners) if (t.touch) {
       const p = neck.head.spot(t.touch.x, t.touch.v, -3), from = [g.strings[t.string].nut.x, g.nutY, zBoardTop + 2.6], end = g.nut.boardEnd, u = (end - g.nutY) / (p.y - g.nutY);

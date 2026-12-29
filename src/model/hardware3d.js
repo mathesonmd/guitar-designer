@@ -4,8 +4,9 @@
 //   slab   a flat outline `poly` from z0 to z1, its top edge eased by `ease`, with `holes`
 //   bar    a round bar from a to b
 //   tube   a round bar bent smoothly through `pts`
-import { roundRect, bbox, distToPoly, signedArea } from '../core/poly.js';
+import { place, roundRect, bbox, distToPoly, signedArea } from '../core/poly.js';
 import { triangles } from './mesh.js';
+import { FLOAT_BRACKET } from '../data/controls.js';
 import { KNOB_SHAPES, PICKUP_LOOK as P, BRIDGE_LOOK as B, SCREW_HEAD } from '../data/hardware3d.js';
 
 const six = (spread) => Array.from({ length: 6 }, (_, i) => (i / 5 - 0.5) * spread);
@@ -25,6 +26,9 @@ export function knobSolids(shape, x, y, z) {
   return [{ k: 'turn', part: 'knobs', at, profile: [[r - 1, 0], [r - 0.2, 0.4], [r - 0.2, 1.6]] }, { k: 'slab', part: 'knobs', poly: gear, z0: z + 1.6, z1: z + top }, { k: 'turn', part: 'knobs', at: [x, y, z + top], profile: cap }];
 }
 
+// Where a point of a pickup's own frame lies on the body. Its slant is kept in radians, the way its rout is placed.
+export const pickupFrame = (p) => (q) => place([q], p.x, p.y, p.angle || 0)[0];
+
 // A pickup standing in its opening. `at` places a point of the pickup's own frame on the body.
 export function pickupSolids(p, def, at, T, covered, towardBridge) {
   const out = [], z = T + P.above, spot = (x, y) => at({ x, y }), z0 = T - 3, body = def.body || {};
@@ -41,6 +45,10 @@ export function pickupSolids(p, def, at, T, covered, towardBridge) {
     }
     ends(body.mountSpacing, true);
   } else if (p.type === 'p90') { slab(def.outline(p), z, 1.2); for (const x of six(spread)) pole(x, 0, P.poleScrew, true); for (const i of [1, 3]) { const x = (six(spread)[i] + six(spread)[i + 1]) / 2, q = spot(x, 0); out.push(...screwHead(q.x, q.y, z, 4)); }
+  } else if (p.type === 'lipstick') { // a plain tube with round ends, half of it above the top
+    const r = body.width / 2, x = body.length / 2 - r, a = spot(-x, 0), b = spot(x, 0);
+    out.push({ k: 'bar', part: 'metal', a: [a.x, a.y, T], b: [b.x, b.y, T], r });
+    for (const q of [a, b]) out.push({ k: 'turn', part: 'metal', at: [q.x, q.y, T], profile: Array.from({ length: 13 }, (_, k) => { const t = (k / 12) * Math.PI - Math.PI / 2; return [r * 0.999 * Math.cos(t), r * 0.999 * Math.sin(t)]; }) });
   } else if (p.type === 'slot' || p.type === 'custom' || !def.poles || !def.outline(p)) return null; // (no poles show, or nothing is known of it)
   else {
     slab(def.outline(p), z, 1.2);
@@ -62,9 +70,10 @@ export function bridgeSolids(g, type, T, zs, apart = 0) {
   const heads = (z, list = screws) => { for (const h of list) out.push(...screwHead(h.x, h.y, z, SCREW_HEAD.bridge)); };
   // small saddles on a bar, as a tune-o-matic has: a ridge under each string with its screw in front
   const onBar = (z) => strings.forEach((s) => { slab(rect(s.x - 3.6, s.y - 3.6, s.x + 3.6, s.y + 3.6, 1.2), z - 1, zs - 1.6, 0.9); out.push({ k: 'bar', part: 'metal', a: [s.x - 3.4, s.y, zs - 1.6], b: [s.x + 3.4, s.y, zs - 1.6], r: 1.3 }); });
-  if (type === 'tom' || type === 'wrap') {
+  const vib = g.bridge.vibrato; if (vib) { bigsbySolids(out, g, vib, T, strings); outlines.length = Math.min(outlines.length, 2); }
+  if (type === 'tom' || type === 'wrap' || vib) {
     const top = zs - 3; slab(outlines[0], top - (type === 'wrap' ? 9 : 5.5), top, 1.6); onBar(top);
-    const [bar] = outlines.slice(1); if (bar) slab(bar, T + 1.5, T + 11, 2.5);
+    const [bar] = vib ? [] : outlines.slice(1); if (bar) slab(bar, T + 1.5, T + 11, 2.5);
     for (const h of studs) post(h, 4.2, bar && h.y < bbox(bar).y1 ? T + 11.5 : top + 0.4);
     return out;
   }
@@ -99,6 +108,51 @@ export function bridgeSolids(g, type, T, zs, apart = 0) {
   return out;
 }
 
+// A Bigsby: its casting with the raised panel, the bar the strings wind on (and the one that holds them down), the hinge at the
+// end of the body, the spring, and the flat arm that swings out over the controls. Its heights are for the picture only.
+export const BIGSBY_LOOK = { lift: 2, plate: 5, arms: 13, bar: 4, barUp: 7 };
+function bigsbySolids(out, g, v, T, strings) {
+  const K = BIGSBY_LOOK, top = (g.topAt ? g.topAt(0, -4) : 0) + T, z = top - (g.topAt ? Math.min(6, g.topAt(0, v.front)) : 0), wide = Math.max(...v.frame.map((q) => q.x)), box = (x0, y0, x1, y1, r) => roundRect(x1 - x0, y1 - y0, r).map((q) => ({ x: q.x + (x0 + x1) / 2, y: q.y + (y0 + y1) / 2 }));
+  const slab = (poly, z0, z1, ease, part = 'metal') => out.push({ k: 'slab', part, poly, z0, z1, ease });
+  slab(v.frame, z + K.lift, z + K.lift + K.plate, 1.2);
+  // the panel: the casting's own taper, moved in, short of the opening
+  const reach = v.front - (v.tensionY === null ? 27 : 46) - 7, y0 = v.rear + 14, half = (y) => 22 + ((wide - 22) * (y - v.rear)) / Math.max(1, v.front - 15 - v.rear) - 8;
+  if (reach - y0 > 15) { const round = Array.from({ length: 13 }, (_, k) => { const a = Math.PI + (k / 12) * Math.PI, r = half(y0); return { x: r * Math.cos(a), y: y0 + 8 + 8 * Math.sin(a) }; }); slab([...round, { x: half(reach), y: reach }, { x: -half(reach), y: reach }], z + K.lift + K.plate - 0.5, z + K.lift + K.plate + 1.2, 1); }
+  const len = v.tensionY === null ? 17 : 40;
+  for (const s of [-1, 1]) slab(box(Math.min(s * v.half, s * wide), v.front - len, Math.max(s * v.half, s * wide), v.front, 3), z + 0.2, z + K.arms, 2);
+  out.push({ k: 'bar', part: 'metal', a: [-wide + 2, v.barY, z + K.barUp], b: [wide + 5, v.barY, z + K.barUp], r: K.bar });
+  if (v.tensionY !== null) out.push({ k: 'bar', part: 'metal', a: [-wide + 2, v.tensionY, z + K.barUp - 1], b: [wide - 2, v.tensionY, z + K.barUp - 1], r: 3.6 });
+  for (const s of strings) out.push({ k: 'bar', part: 'metal', a: [s.x, v.barY, z + K.barUp], b: [s.x, v.barY, z + K.barUp + K.bar + 1.6], r: 0.9 });
+  if (v.hinge) { const b = bbox(v.hinge); slab(v.hinge, z - 28, z + 2, 1); out.push({ k: 'bar', part: 'metal', a: [b.x0, v.rear - 4, z + 4], b: [b.x1, v.rear - 4, z + 4], r: 4 }); }
+  // the arm's bracket on the treble side, its spring, and the arm
+  const x = wide + 2, sy = v.front + 14, turns = 5; slab(box(x - 1, v.barY - 7, x + 11, sy + 9, 5), z + K.arms - 4, z + K.arms, 1);
+  out.push({ k: 'turn', part: 'metal', at: [x - 6, v.front - 9, z + 1], profile: [[8, 0], [8, 1], [0, 1]] });
+  for (let i = 0; i < turns; i++) out.push({ k: 'turn', part: 'steel', at: [x + 4, sy, z + 0.6 + i * 1.7], profile: [[7, 0], [8.2, 0.8], [7, 1.6], [0, 1.6]] });
+  const reach5 = [[x + 4, sy, 5.5], [x + 22, sy + 14, 5], [x + 46, sy + 27, 5], [x + 70, sy + 34, 6], [x + 88, sy + 36, 7]], line = [], L = [], R = []; // (a smooth line through these, with half its width)
+  for (let i = 0; i < 4; i++) { const p = reach5[i - 1] || reach5[i], q = reach5[i], r = reach5[i + 1], u = reach5[i + 2] || r; for (let k = 0; k < 8; k++) { const t = k / 8; line.push([0, 1, 2].map((e) => 0.5 * (2 * q[e] + (r[e] - p[e]) * t + (2 * p[e] - 5 * q[e] + 4 * r[e] - u[e]) * t * t + (3 * q[e] - p[e] - 3 * r[e] + u[e]) * t ** 3))); } }
+  line.push(reach5[4]); const w = line.map((q) => q[2]), last = line.length - 1;
+  line.forEach(([px, py], i) => { const a = line[Math.max(0, i - 1)], b = line[Math.min(line.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]), nx = -(b[1] - a[1]) / l, ny = (b[0] - a[0]) / l; L.push({ x: px + nx * w[i], y: py + ny * w[i] }); R.push({ x: px - nx * w[i], y: py - ny * w[i] }); });
+  const turn = (i, j) => Math.atan2(line[j][1] - line[i][1], line[j][0] - line[i][0]), cap = ([cx, cy], r, from) => Array.from({ length: 9 }, (_, k) => { const a = from + ((k + 1) / 10) * Math.PI; return { x: cx + r * Math.cos(a), y: cy + r * Math.sin(a) }; });
+  slab([...R, ...cap(line[last], 7, turn(last - 1, last) - Math.PI / 2), ...L.slice().reverse(), ...cap(line[0], 5.5, turn(0, 1) + Math.PI / 2)], z + K.arms + 0.1, z + K.arms + 2.6, 0.8);
+  out.push(...screwHead(line[0][0], line[0][1], z + K.arms + 2.6, 9, { slot: true }));
+}
+
+// The clip that holds up a floating pickguard: a strip under the guard, bent down over the edge of the body and screwed to its side,
+// with the screw and nut in its slot; and the post under each of the guard's other screws. Sizes in data/controls.js.
+export function floatSolids(p, T, topAt) {
+  const f = p.float, B = FLOAT_BRACKET, out = [], z = T + f.lift; if (!f) return out;
+  const b = f.bracket; if (b) {
+    const at = (u, v) => ({ x: b.edge.x + b.dir.x * u - b.dir.y * v, y: b.edge.y + b.dir.y * u + b.dir.x * v }), w = B.width / 2, flat = (u0, u1, v0, v1) => [at(u0, v0), at(u1, v0), at(u1, v1), at(u0, v1)];
+    const strip = (u0, u1, v0, v1, z0, z1) => out.push({ k: 'slab', part: 'metal', poly: flat(u0, u1, v0, v1), z0, z1, ease: 0.2 }), t = B.thick, s = B.slotW / 2, s0 = B.long - B.slotIn - B.slotL, s1 = B.long - B.slotIn;
+    strip(-t, s0, -w, w, z - t, z - 0.02); strip(s1, B.long, -w, w, z - t, z - 0.02); strip(s0, s1, -w, -s, z - t, z - 0.02); strip(s0, s1, s, w, z - t, z - 0.02);
+    strip(-t, -0.02, -w, w, z - B.side, z - t);
+    const n = at(-t, 0), o = at(-t - 1.6, 0); out.push({ k: 'bar', part: 'metal', a: [n.x, n.y, z - B.hole], b: [o.x, o.y, z - B.hole], r: 3 });
+    out.push({ k: 'turn', part: 'metal', at: [b.x, b.y, z - t - 2.4], profile: [[3.6, 0], [3.6, 2.4], [0, 2.4]] });
+  }
+  for (const h of f.posts) { const low = T - (topAt ? topAt(h.x, h.y) : 0); out.push({ k: 'turn', part: 'dark', at: [h.x, h.y, low], profile: [[3.2, 0], [3.2, Math.max(0.3, z - low)], [0, Math.max(0.3, z - low)]] }); }
+  return out;
+}
+
 // The arm: up out of the plate, over in a bend, and along to a tip, swung out toward the controls.
 function arm(x, y, z) {
   const a = -1.02, L = B.armLong * 0.86, on = (d, up) => [x + d * Math.cos(a), y + d * Math.sin(a), z + up], tip = [on(L - 14, 25), on(L, 24)];
@@ -112,7 +166,7 @@ export const plateScrews = (made, T) => made.holes.filter((h) => h.d > 0 && h.wh
 export function controlTop(c, on) {
   const at = [c.x, c.y, on], hex = Array.from({ length: 6 }, (_, i) => ({ x: c.x + (c.d * 0.82) * Math.cos((i * Math.PI) / 3), y: c.y + (c.d * 0.82) * Math.sin((i * Math.PI) / 3) }));
   if (c.kind === 'jack') return [{ k: 'turn', part: 'metal', at, profile: [[c.d * 0.95, 0], [c.d * 0.95, 0.7], [0, 0.7]] }, { k: 'slab', part: 'metal', poly: hex, z0: on + 0.7, z1: on + 3, ease: 0.4 }, { k: 'turn', part: 'dark', at: [c.x, c.y, on + 3], profile: [[3.2, 0], [3.2, 0.05], [0, 0.05]] }];
-  const a = ((c.angle || 0) * Math.PI) / 180, lean = [Math.sin(a) * -4, Math.cos(a) * 4];
+  const a = c.angle || 0, lean = [Math.sin(a) * -4, Math.cos(a) * 4];
   if (c.d > 0) return [{ k: 'turn', part: 'metal', at, profile: [[c.d * 0.8, 0], [c.d * 0.8, 0.8], [c.d * 0.62, 1], [c.d * 0.62, 3.4], [c.d * 0.5, 3.8], [0, 3.8]] }, { k: 'bar', part: 'metal', a: [c.x, c.y, on + 3], b: [c.x + lean[0], c.y + lean[1], on + 12], r: 1.6 }, { k: 'tube', part: 'bone', r: 3.6, pts: [[c.x + lean[0] * 0.8, c.y + lean[1] * 0.8, on + 11], [c.x + lean[0] * 1.3, c.y + lean[1] * 1.3, on + 15], [c.x + lean[0] * 1.7, c.y + lean[1] * 1.7, on + 19]] }];
   return [{ k: 'bar', part: 'metal', a: [c.x, c.y, on - 2], b: [c.x, c.y, on + 7], r: 1.2 }, { k: 'turn', part: 'bone', at: [c.x, c.y, on + 5], profile: [[3, 0], [3.9, 1], [4, 6], [3.2, 9], [1.8, 10], [0, 10]] }];
 }

@@ -29,6 +29,8 @@ export const BRIDGE_HOW = {
   ...Object.fromEntries(['hipshot', 'tStyle', 'hipshotMetric', 'stratHardtail', 'stratHardtailModern', 'gotoh101'].map((k) => [k, `${CHECK} ${FERRULES}`])),
   ...Object.fromEntries(['teleVintage', 'teleModern'].map((k) => [k, `${CHECK} ${FERRULES} The plate around the pickup is not drawn, so check that your plate covers the pickup’s rout.`])),
   tom: `${CHECK} The tailpiece holes only mark the spot: drill them to fit your bushings. This bridge often needs a neck angle of 1-1/2 to 3 degrees, and an angled pocket cannot be cut here yet.`,
+  ...Object.fromEntries(['bigsbyB7', 'bigsbyB3', 'bigsbyB6'].map((k) => [k, 'Screw its hinge plate to the end of the body, on the centerline. Lay it in place with the strings on, then mark its holes through the part: they are not drawn. It often needs a neck angle of 1-1/2 to 3 degrees: an angled pocket cannot be cut here yet.'])),
+  ...Object.fromEntries(['bigsbyB5', 'bigsbyB50'].map((k) => [k, 'It needs a flat top all the way under it. Lay it in place with the strings on, then mark its four holes through the part: they are not drawn. It often needs a neck angle of 1-1/2 to 3 degrees: an angled pocket cannot be cut here yet.'])),
   trem6: `${CHECK} ${SPRINGS}`,
   trem2: `${CHECK} ${SPRINGS}`,
   gotoh510: `${CHECK} ${SPRINGS} On a thin body, check that the block does not reach the back cover.`,
@@ -52,6 +54,8 @@ export const BRIDGE_PARAM_HOW = {
   screwsBehind: `${SADDLES} Then measure from the saddles back to the screws and type it here.`,
   plateMargin: 'Measure from the middle of an outer string to the side of the plate.',
   plateLong: 'Measure the plate from front to back.',
+  reach: 'Measure from the end of the body to the front of the casting, with the hinge plate held in place.',
+  frontBehind: 'Measure from the middle of the bridge back to the front of the casting. Farther back bends the strings less.',
   tailDistance: 'Set how far behind the bridge the tailpiece sits. Farther back bends the strings less over the saddles.',
   stringsBehind: HARD,
   pivotAhead: PIVOTS,
@@ -69,6 +73,7 @@ export const PICKUP_HOW = {
   type: 'Measure your pickup and compare it with the rout on the drawing. If it does not match, choose Custom rectangle and type your own size.',
   custom: 'Type the length, width and corner radius your pickup’s maker recommends.',
   depth: 'Measure how far your pickup reaches below the top of the body, with its wires and springs. Go a little deeper than that.',
+  tube: 'Hold the pickup beside the body with as much of its tube showing as you want. Measure from the top of the wood to the bottom of its bracket.',
   legs: 'Measure how far the mounting legs and height screws reach below the bottom of the pickup. That is the extra depth.',
 };
 
@@ -88,6 +93,7 @@ export const PLATE_HOW = {
   thickness: 'Measure your pickguard sheet with calipers.',
   screws: 'Set how many screws you want. One that would land in a rout moves to solid wood by itself.',
   edge: 'Set how far the plate stops short of the body’s edge, or of its roundover, bevel or binding.',
+  lift: 'Set how high the pickguard stands above the flat middle of the top. Check that the strings clear it with the bridge at its lowest.',
   gap: 'Set the gap to leave where the plate goes around the neck, the pickups and the bridge.',
 };
 export const ROUT_HOW = {
