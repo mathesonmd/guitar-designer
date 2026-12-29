@@ -257,10 +257,10 @@ export default function Panels({ step, tab, go, onSaveCnc, design, g, sel, setSe
         <Row label="Neck standard" wide htmlFor="neck-preset">
           <select id="neck-preset" value={nk.preset} onChange={(e) => change((d) => pickNeckStandard(d, e.target.value))}>
             {bass ? <>{[...new Set([...(neckStandard(nk.preset) && nk.preset !== 'custom' ? [nk.preset] : []), ...bassNecks])].map((k) => <option key={k} value={k}>{neckStandard(k).label}</option>)}<option value="custom">{NECK_PRESETS.custom.label}</option></>
-              : Object.entries(NECK_PRESETS).map(([k, p]) => <option key={k} value={k}>{p.label}</option>)}
+              : <>{!NECK_PRESETS[nk.preset] && neckStandard(nk.preset) && <option value={nk.preset}>{neckStandard(nk.preset).label}</option>}{Object.entries(NECK_PRESETS).map(([k, p]) => <option key={k} value={k}>{p.label}</option>)}</>}
           </select>
         </Row>
-          <Tip>{PRESET_HOW[nk.preset] || (preset.bass ? PRESET_HOW.bass : PRESET_HOW.custom)}</Tip>
+          <Tip>{PRESET_HOW[nk.preset] || (preset.bass ? PRESET_HOW.bass : nk.preset !== 'custom' ? PRESET_HOW.guitar : PRESET_HOW.custom)}</Tip>
           {bass && <Row label="Strings" htmlFor="neck-strings"><Num id="neck-strings" value={nStr} min={STRINGS_MIN} max={STRINGS_MAX} onChange={(v) => change((d) => changeStrings(d, v))} /></Row>}
           {bass && <Tip>Changing the strings changes the neck’s width, the nut, the tuners and the bridge with them. Check your pickups and the body’s shape afterwards.</Tip>}
           {['scale', 'frets', 'nutWidth'].map(neckRow)}

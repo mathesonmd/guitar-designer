@@ -2006,11 +2006,27 @@ await step('dragging a point stays quick with a photo and a pickguard on the dra
   return `${took[12]} ms a step`;
 });
 
+await step('quick start: a body fills in the usual parts, an answer of one’s own is kept, and the design begins with all of it', async () => {
+  const before = await state(), pick = (label, text) => page.locator(`.dialog .seg[aria-label="${label}"] button:text-is("${text}")`).click(), said = () => page.locator('.dialog .qpic path').evaluateAll((l) => l.map((e) => e.getAttribute('d')).join('|'));
+  await page.locator('header button:has-text("File"), .topbar button:has-text("File")').first().click(); await page.locator('[role="menuitem"]:has-text("New guitar or bass")').click();
+  await page.selectOption('#new-scale', '628.65'); await page.click('.dialog .starter:has(b:text-is("T-style"))');
+  assert(await page.inputValue('#qs-bridge') === 'teleModern' && await page.inputValue('#qs-pickups') === 't' && await page.isChecked('input[value="plate"]'), 'a T-style body brings its usual parts');
+  assert(await page.inputValue('#new-scale') === '628.65', 'the scale picked first is kept'); await page.screenshot({ path: path.join(out, 'quick-start.png') });
+  const one = await said(); await pick('Frets', '21'); await pick('Headstock', 'Angled back'); await pick('Tuners', 'Three a side'); await page.check('input[value="back"]'); await pick('Pots', '3'); await pick('Pickup switch', 'Toggle'); await page.check('#qs-belly');
+  await page.selectOption('#qs-pickups', 'each'); await page.selectOption('#qs-pu0', 'p90'); await page.selectOption('#qs-bridge', 'trem2'); assert(await said() !== one, 'the picture follows the answers');
+  assert(await page.locator('#qs-bridge option:disabled').count() > 0, 'bridges with no room are grayed out');
+  await page.click('[data-k="quick-start"]'); await page.waitForSelector('.dialog', { state: 'detached' }); const d = await state(), kinds = d.controls.map((c) => c.type).join();
+  assert(d.neck.scale === 628.65 && d.neck.frets === 21 && d.neck.head.kind === 'angled' && d.neck.head.tuners.layout === '3+3', 'the neck as asked'); assert(kinds === 'toggle,pot,pot,pot' && d.cavities.length === 1 && d.cavities[0].side === 'back', kinds);
+  assert(d.bridge.type === 'trem2' && d.pickups[0].type === 'p90' && d.contours.belly.on && !d.contours.arm.on, 'bridge, pickup and belly cut'); const bad = (await findings()).filter((f) => f.level === 'warn' || f.level === 'error'); assert(!bad.length, bad.map((f) => f.title).join('; '));
+  await openSec('neck'); assert(/24\.75 in, 21 frets/.test(await page.locator('#neck-preset option:checked').innerText()), 'the neck is named in its menu');
+  await page.click('button[aria-label="Undo"]'); assert(JSON.stringify(await state()) === JSON.stringify(before), 'one undo brings the old design back');
+});
+
 await step('a new design asks for a guitar or a bass, and a bass is offered bass parts', async () => {
   const before = await state();
   await page.locator('.topbar button:has-text("File"), header button:has-text("File")').first().click(); await page.locator('[role="menuitem"]:has-text("New guitar or bass")').click();
-  await page.click('[data-k="new-bass"]'); await page.locator('.newset .seg button:text-is("5")').click(); await page.selectOption('#new-scale', { index: 0 }); await settle(200);
-  await page.screenshot({ path: path.join(out, 'new-bass.png') }); await page.locator('.starters .starter').first().click(); await settle(900);
+  await page.click('[data-k="new-bass"]'); await page.locator('.seg[aria-label="Strings"] button:text-is("5")').click(); await page.selectOption('#new-scale', { index: 0 }); await settle(200);
+  await page.screenshot({ path: path.join(out, 'new-bass.png') }); await page.locator('.starters .starter').first().click(); await page.click('[data-k="quick-start"]'); await settle(900);
   let d = await state(); assert(d.kind === 'bass' && d.strings.count === 5, `${d.kind}, ${d.strings.count} strings`);
   await openSec('pickups'); await page.locator('[data-grp="pickups-list"] button:has-text("Add")').first().click(); await settle(200);
   const offered = await page.locator('[data-add]').evaluateAll((l) => l.map((e) => e.dataset.add)); assert(offered.length > 5 && offered.every((k) => /^bass|^mm|^soap/i.test(k) || !['humbucker', 'strat', 'tele'].includes(k)), offered.join()); await page.keyboard.press('Escape');

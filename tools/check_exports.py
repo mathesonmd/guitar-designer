@@ -86,10 +86,10 @@ z = zipfile.ZipFile(zpath)
 names = z.namelist()
 print('ZIP', os.path.basename(zpath), names)
 check(z.testzip() is None, 'zip passes its CRC test')
-check(sorted(n.split('.')[-1] for n in names) == ['dxf', 'json', 'pdf', 'pdf', 'svg', 'txt'], 'pack holds README, DXF, SVG, two PDFs and the design file')
+check(sorted(n.split('.')[-1] for n in names) == ['bcguitar', 'dxf', 'pdf', 'pdf', 'svg', 'txt'], 'pack holds README, DXF, SVG, two PDFs and the design file')
 readme = z.read('README.txt').decode()
 check('BEFORE YOU CUT WOOD' in readme and 'CUT_INSIDE' in readme and 'bearing-guided' in readme, 'read-me covers checks, layers and the routing setup')
-design = json.loads(z.read([n for n in names if n.endswith('.json')][0]))
+design = json.loads(z.read([n for n in names if n.endswith(('.bcguitar', '.json'))][0]))
 check(design['schema'] == 'blackchapel.guitar/v1', 'design file carries the schema')
 dxf_text = z.read([n for n in names if n.endswith('.dxf')][0]).decode()
 svg_text = z.read([n for n in names if n.endswith('.svg')][0]).decode()
@@ -170,7 +170,7 @@ check(long_bars >= 2 and inch_bars == 2, 'each sheet has a metric bar (exactly 1
 sets = glob.glob(D + '/*template-pack-set.zip')
 if sets:
     zs = zipfile.ZipFile(sets[0]); sn = zs.namelist()
-    sd = json.loads(zs.read([n for n in sn if n.endswith('.json')][0]))
+    sd = json.loads(zs.read([n for n in sn if n.endswith(('.bcguitar', '.json'))][0]))
     _, sp = parse_dxf(zs.read([n for n in sn if n.endswith('.dxf')][0]).decode())
     sc = [(p, expand(p)) for p in sp if p['closed']]
     so = sorted([e for p, e in sc if p['layer'] == 'CUT_OUTSIDE'], key=lambda e: bbox(e)[0])
@@ -194,7 +194,7 @@ if sets:
 eared = glob.glob(D + '/*template-pack-tabs.zip')
 if eared:
     zt = zipfile.ZipFile(eared[0]); tn = zt.namelist()
-    td = json.loads(zt.read([n for n in tn if n.endswith('.json')][0]))
+    td = json.loads(zt.read([n for n in tn if n.endswith(('.bcguitar', '.json'))][0]))
     _, tp = parse_dxf(zt.read([n for n in tn if n.endswith('.dxf')][0]).decode())
     tc = [(p, expand(p)) for p in tp if p['closed']]
     to = sorted([e for p, e in tc if p['layer'] == 'CUT_OUTSIDE'], key=lambda e: bbox(e)[0])

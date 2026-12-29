@@ -8,7 +8,7 @@ for cutting pockets and holes on a CNC router, and a 3D model of the body (STEP 
 
     npm install
     npm run build          # writes dist/index.html and dist/artifact.html
-    npm test               # 428 geometry and export tests (Node, no browser)
+    npm test               # 439 geometry and export tests (Node, no browser)
     npm run test:browser   # builds, then clicks through the page in headless Chromium
     python3 tools/check_exports.py   # re-reads the files the click-through saved, with its own parsers
 
@@ -72,6 +72,14 @@ problem also pops up beside it by name for a few seconds. Open or shrunk is reme
 (or Shift) slides, the wheel comes closer to what is under the pointer. A view keeps where it was looked at from when a
 setting changes and after a look at another view. The headstock stage holds the shape, tuners and drafting curves together;
 `src/data/headstocks.js` has the starting shapes, original outlines drawn around their tuners until a point is moved.
+
+**Quick start** (`src/ui/NewDialog.jsx`, `src/model/quickstart.js`, `src/data/quickstart.js`): what a first visit and File, New guitar
+or bass open with. One window, questions in build order, a live picture beside them (`QuickPreview.jsx`, drawn from the design itself).
+Everything is answered from the start with what usually goes with the body picked (`USUAL`), so Start works at any point; `answersFor`
+keeps the builder's own answers when the body changes. Pickups move only as far as the bridge and the end of the fretboard ask; the
+controls follow the body's edge; a bridge with no room on that body is grayed out (`NEEDS_ROOM`). `test/quickstart.test.mjs` holds
+every choice to starting with nothing to fix. A neck of another scale (`guitar-<mm>-<frets>` in `necks.js`) keeps its heel where it is
+and moves the nut, as Warmoth's conversion necks do, so one body and pocket serve every scale.
 
 A design is saved as `<name>.bcguitar` (JSON inside); older `.guitar.json` files still open. The claude.ai
 viewer refuses the ending, so there the file is `<name>.bcguitar.json`. The lights of the 3D picture are in

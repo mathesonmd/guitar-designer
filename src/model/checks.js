@@ -113,7 +113,7 @@ export function runChecks(design, g, solid) {
       } else out.push({ level: 'ok', ref: 'pocket', title: 'Neck pocket corners clear the heel', detail: `Bit radius ${L(rGot)}, heel corner radius ${L(nk.heelCornerR)}.` });
     } else if (dev.d > 0.2) {
       out.push({
-        level: 'warn', ref: c.ref || c.id, at: dev.at,
+        level: dev.d > 0.3 ? 'warn' : 'note', ref: c.ref || c.id, at: dev.at,
         title: `${c.label}: corners will come out rounder than drawn`,
         detail: `A ${L(tool.cavity.bit)} bit leaves up to ${L(dev.d)} in the corners. The part may not drop in. Use a smaller bit for this cavity or square the corners by hand.`,
       });
