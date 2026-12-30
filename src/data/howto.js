@@ -192,4 +192,13 @@ export const CAM_HOW = {
   past: 'Go just far enough to leave no skin of wood at the bottom.',
   leave: 'Set how much the roughing bit leaves for the ball nose to clean up.',
   safe: 'Set this higher than anything standing above the blank, such as clamps.',
+  finishStep: 'Go smaller for less sanding. Halving it leaves ridges a quarter as high and takes twice as long.',
+  skin: 'Leave a little for one light pass round each wall. Set it higher if the walls come out rough.',
+  passes: 'Start with Follow the shape. Try With the grain if the passes leave fuzzy or torn wood.',
+  oneWay: 'Turn this on if you see a stripe on every other pass. It takes longer.',
+  wall: 'Start with Conventional. Try Climb on a scrap if the walls come out torn.',
+  bits: 'Copy these from the tool list you use now. Use numbers you have already cut this wood with.',
+  changer: 'Turn this off if you change bits by hand. Each bit then gets its own file.',
+  control: 'Pick Centroid CNC12 if that is the program on your router’s computer. After a tool change, the bit then moves across while it is still all the way up.',
+  lengths: 'Leave this on if your control keeps a length for each tool. Check the first lines of a file it already runs: look for G43.',
 };

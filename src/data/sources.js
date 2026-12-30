@@ -113,6 +113,8 @@ export const SOURCES = {
   hipshotTuner: { title: 'Hipshot: 1/2 in Ultralite licensed bass tuner', url: 'https://hipshotproducts.com/collections/bass-hardware/products/hb6-1-2-ultralite-licensed-bass-tuning-machine' },
   shop: { title: 'Black Chapel Studios T-style and J-style class templates (shop files)', url: null },
   shopCnc: { title: 'How Black Chapel Studios cuts bodies on its CNC router: bits, dowels and blank sizes', url: null },
+  woodwebCurves: { title: 'WOODWEB: Machining Curves in Hardwood', url: 'https://woodweb.com/knowledge_base/Machining_Curves_in_Hardwood.html' },
+  cookbookStepover: { title: 'CNCCookbook: CNC stepover', url: 'https://www.cnccookbook.com/cnc-stepover' },
   fretboardDesigner: { title: 'Black Chapel Fretboard Designer', url: 'https://www.blackchapelstudios.com/fretboard-designer' },
   neckAngleCalculator: { title: 'Black Chapel Neck Angle Calculator (inside the Fretboard Designer): its starting values', url: 'https://www.blackchapelstudios.com/fretboard-designer' },
 };

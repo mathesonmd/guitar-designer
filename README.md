@@ -8,7 +8,7 @@ for cutting pockets and holes on a CNC router, and a 3D model of the body (STEP 
 
     npm install
     npm run build          # writes dist/index.html and dist/artifact.html
-    npm test               # 490 geometry and export tests (Node, no browser)
+    npm test               # 513 geometry and export tests (Node, no browser)
     npm run test:browser   # builds, then clicks through the page in headless Chromium
     python3 tools/check_exports.py   # re-reads the files the click-through saved, with its own parsers
 
@@ -38,6 +38,7 @@ The browser scripts need Playwright with Chromium installed; it is not listed in
 | `src/data` | Every built-in number, each tagged with where it came from (`sources.js` lists the sources) |
 | `src/model` | The design document, derived geometry, build checks, the layered 3D solid, the template sheets |
 | `src/export` | DXF, SVG, PDF and zip writers, the CNC vectors, and the CAD solid for the STEP and STL files |
+| `src/cam` | Our own toolpaths and G-code for a CNC router, and the check that cuts them on screen |
 | `src/fretboard` | The Fretboard Designer's own calculations and file writers, and what joins them to the neck |
 | `src/ui` | The React interface (see "The screen", below) |
 | `test` | Unit tests, the browser click-through, and the viewer check |
@@ -201,9 +202,31 @@ CNC vectors, already placed in a block of stock and given their depths.
 **The 3D model**, with or without the pockets and holes in it. Without them it carries only the outline
 and the contours, for 3D machining, while the pockets are cut from the vectors.
 
+## Toolpaths and G-code of our own
+
+"G-code from here" in "Cut it on a CNC router" (the Export stage) makes the toolpaths and writes the G-code with no other program. **It is a beta: it has only
+been cut on screen, never on a router**, and the window says so. It cuts the same plan as the Aspire add-on (next section).
+
+- **The builder types each bit's tool number, speed, feed, plunge, depth per pass and cutting length.** None is built in, and nothing is made
+  without them.
+- **Contours** (`src/cam/toolpaths.js`): a flat bit clears the waste and leaves a skin, then the ball nose finishes. Where a slope runs one way, as on
+  an arm bevel, the passes run level along it; elsewhere they follow the body's edge. They can be set to run with the grain, or one way only. Passes
+  close up where it is steep, so the ridges stay the height shown. Past the edge the surface carries on at its own slope, smoothed, so that the ball
+  is not held off the edge by waste (`runOn`).
+- **Pockets, holes, outline**: cleared from the inside out with a ramp in, then one light last pass round the wall with a curved start and finish. The
+  outline is cut last with tabs. Roundovers are left square for a router.
+- **Bit changes** (`fewestChanges`): all the work for one bit is done together, as far as the order allows, and the second side starts with
+  the bit already in the spindle. Without a changer there is one file per bit.
+- **G-code** (`gcode.js`): plain G0 to G3, T and M6, G43 if wanted, inches or millimeters. For Centroid's CNC12, whose M6 sends Z home, the bit crosses at that height after a change and then comes down. X0 Y0 is the blank's bottom left corner and Z0 the face
+  that is up. The router stops after the dowel holes.
+- **The check** (`simulate.js`, `job.js`): the finished file is read back by its own reader, cut out of a blank on screen, and compared with the
+  design. A cut more than 0.15 mm too deep, a fast move through wood or a line it cannot read means there is nothing to save. Wood left standing does not stop it, but is said. The 1.2 mm beside an edge
+  is not compared there; `test/camcontours.test.mjs` measures it. It knows nothing of clamps, the bit's holder, bending bits or a control's habits.
+- **Tests**: `test/cam.test.mjs` (pockets, holes, outline, settings, files) and `test/camcontours.test.mjs` (arm, belly, horn cutaways, carved top, heel).
+
 ## Cutting it with Vectric Aspire
 
-"Cut it with Vectric Aspire" (the Export stage) saves a zip with a cutting plan for the body (`.bcplan`), an Aspire add-on (`.vgadget`, what
+"Vectric Aspire" in "Cut it on a CNC router" (the Export stage) saves a zip with a cutting plan for the body (`.bcplan`), an Aspire add-on (`.vgadget`, what
 Vectric calls a gadget) and a read-me. The add-on opens the plan, sets up the two-sided job, draws every shape on its layer, adds the contours as
 a 3D model and makes each toolpath in order. **It has never been run in Aspire itself**, and the window says so.
 
@@ -880,11 +903,12 @@ to open the measurements, which hold the rest: heel width, nut to heel, pocket d
 
 ## Not built yet
 
-In the Aspire cutting plan: the neck and headstock, semi-hollow bodies, binding and purfling channels, roundovers, feeds and speeds; our own G-code for people without Aspire.
+In the cutting plan, the Aspire add-on and our own G-code: the neck and headstock, semi-hollow bodies, binding and purfling channels, roundovers. No feed or speed is suggested.
+In our own G-code: a drill cycle, cutter compensation, a style of G-code for one particular control, clamps, a resting cut for what a large ball nose cannot reach.
 
 The Neck Angle Calculator's own page and its printed templates, side dots on the guitar's drawing, the fretboard's radius in the 3D picture, cutting an angled
 pocket (the angle is worked out and reported only), a carved top's rise in the bridge height check,
-a flush cover over a tremolo's spring cavity, countersinks in a cover, a cover as a 3D file, the sloped end of its recess in the Aspire plan (a guide line; a flat step is cut),
+a flush cover over a tremolo's spring cavity, countersinks in a cover, a cover as a 3D file, the sloped end of its recess in the Aspire plan and our G-code (a guide line; a flat step is cut),
 a neck plate in any file, wood grain, bursts and aged finishes, exact models of real hardware (and loading a maker's own model), the T-style bridge pickup in the 3D picture, fine tuners, engraving on a plate,
 neck screws or washers tilted to follow the heel's slope, a contoured heel on the neck itself, a heel carved into a neck-through or set neck, a purfling channel on the back, rounding a drawn corner to a radius,
 guitars with fewer than five or more than nine strings, and twelve in pairs, tremolos for more than six strings, a headless tremolo, the screw holes of headless bridges, string clamps and the plain bridge for other string counts, EverTune's T and G models,

@@ -46,7 +46,7 @@ export function gadgetReadme(plan, planName) {
   const size = (v) => (plan.units === 'in' ? `${(v / 25.4).toFixed(3)} in` : `${v.toFixed(2)} mm`), both = plan.order.length > 1, dow = plan.dowels.length > 0;
   return [
     plan.name, 'Cutting plan for Vectric Aspire, from the Black Chapel Studios Guitar Designer', '',
-    'THIS IS A FIRST VERSION',
+    'THIS IS A BETA',
     'The add-on has been checked against Vectric\'s own documentation, with a stand-in for Aspire. It has not yet been run in',
     'Aspire itself, and nothing has been cut from it. Preview every toolpath before you cut.', '',
     'INSTALL THE ADD-ON (ONCE)',
