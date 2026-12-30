@@ -2052,7 +2052,7 @@ await step('from the neck to the templates and on to the body: the drawing comes
   const v = await view(), b = await toScreen(0, 0); assert(b.y > v.top && b.y < v.top + v.h * 0.85, `the scale line sits at ${b.y.toFixed(0)}`);
 });
 await step('cut it with Aspire: the blank, the order of cuts, both sides, a blank too small, and the zip', async () => {
-  await openSec('routing'); await page.click('[data-k="open-aspire"]'); await settle(500);
+  await openSec('routing'); await page.click('[data-k="open-aspire"]'); await page.locator('.dialog .seg[aria-label="How to cut it"] button:text-is("Vectric Aspire")').click(); await settle(500);
   const list = () => page.locator('[data-k="cuts"]').innerText(); assert(/Dowel holes/.test(await list()) && /Neck pocket/.test(await list()), await list());
   assert(await page.locator('[data-k="cam-bits"] tr').count() >= 3, 'the bits are listed'); assert(/not yet run in Aspire/i.test(await page.locator('[data-k="aspire-new"]').innerText()), 'says it is new');
   for (const t of await page.locator('.dialog .basis').evaluateAll((l) => l.map((e) => e.getAttribute('aria-label') || ''))) assert(t.length > 10 && t.length <= 260 && !/source|assumed from/i.test(t), t);
@@ -2065,9 +2065,24 @@ await step('cut it with Aspire: the blank, the order of cuts, both sides, a blan
   const file = path.join(dl, d.suggestedFilename()); await d.saveAs(file); const raw = fs.readFileSync(file).toString('latin1'); for (const n of ['READ ME FIRST.txt', '.bcplan', 'Black_Chapel_Guitar.vgadget']) assert(raw.includes(n), n);
   await page.keyboard.press('Escape'); await settle(200); assert(await page.locator('.dialog').count() === 0, 'closed');
   await openSec('body'); const arm = page.locator('[data-grp="cont-arm"] .gh input'), on = await arm.isChecked(); if (!on) { await arm.click(); await settle(700); }
-  await openSec('routing'); await page.click('[data-k="open-aspire"]'); await settle(500); assert(await page.locator('[data-k="contours-wait"]').count() === 1, 'the contours are said to join when saved');
+  await openSec('routing'); await page.click('[data-k="open-aspire"]'); await page.locator('.dialog .seg[aria-label="How to cut it"] button:text-is("Vectric Aspire")').click(); await settle(500); assert(await page.locator('[data-k="contours-wait"]').count() === 1, 'the contours are said to join when saved');
   const [e] = await Promise.all([page.waitForEvent('download', { timeout: 180000 }), page.click('[data-k="save-aspire"]')]); await e.saveAs(path.join(dl, 'contours-' + e.suggestedFilename())); await settle(500);
   assert(/contours/i.test(await list()) || await page.locator('[data-k="contours-wait"]').count() === 0, 'and they are in the list'); await page.screenshot({ path: path.join(out, 'aspire-contours.png') }); await page.keyboard.press('Escape');
+  if (!on) { await openSec('body'); await arm.click(); await settle(500); }
+});
+await step('G-code from here: nothing without the bits\' numbers, no two bits under one number, then made, checked, looked at and saved', async () => {
+  await openSec('body'); const arm = page.locator('[data-grp="cont-arm"] .gh input'), on = await arm.isChecked(); if (!on) { await arm.click(); await settle(700); }
+  await openSec('routing'); await page.click('[data-k="open-aspire"]'); await page.locator('.dialog .seg[aria-label="How to cut it"] button:text-is("G-code from here")').click(); await settle(500);
+  assert(/never on a router/.test(await page.locator('[data-k="cut-new"]').innerText()), 'says it has never been on a router');
+  const rows = page.locator('[data-k="own-bits"] tbody tr'), n = await rows.count(); assert(n >= 4, `${n} bits`); assert((await rows.locator('input').evaluateAll((l) => l.every((e) => !(Number(e.value) > 0)))), 'no number of a bit is filled in for the builder');
+  assert(await page.locator('[data-k="make-gcode"]').isDisabled(), 'nothing is made without them');
+  for (let i = 0; i < n; i++) { const b = rows.nth(i).locator('input'); for (let j = 0; j < await b.count(); j++) { await b.nth(j).fill(String([i ? i + 1 : 2, 18000, 120, 30, 0.25, 1.25][j])); await b.nth(j).press('Tab'); } }
+  await settle(300); assert(await page.locator('[data-k="make-gcode"]').isDisabled(), 'two bits with one tool number are refused'); const first = rows.nth(0).locator('input').first(); await first.fill('1'); await first.press('Tab'); await settle(300);
+  for (const t of await page.locator('.dialog .basis').evaluateAll((l) => l.map((e) => e.getAttribute('aria-label') || ''))) assert(t.length > 10 && t.length <= 260 && !/source|assumed from/i.test(t), t);
+  await page.click('[data-k="make-gcode"]'); await page.waitForSelector('[data-k="cutpic"]', { timeout: 180000 }); assert(/It matches your design/.test(await page.locator('[data-k="cut-check"]').innerText()), await page.locator('[data-k="cut-check"]').innerText()); await page.screenshot({ path: path.join(out, 'gcode.png') });
+  await page.click('.dialog button:has-text("Back, cut second")'); await settle(300); assert(/outline/i.test(await page.locator('[data-k="cuts"]').innerText()), 'the outline is on the back'); await page.screenshot({ path: path.join(out, 'gcode-back.png') });
+  const [d] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.click('[data-k="save-gcode"]')]); assert(/\.zip$/.test(d.suggestedFilename()), d.suggestedFilename()); const file = path.join(dl, 'gcode-' + d.suggestedFilename()); await d.saveAs(file); const raw = fs.readFileSync(file).toString('latin1'); for (const w of ['READ ME FIRST.txt', '-top.nc', '-back.nc']) assert(raw.includes(w), w);
+  const box = page.locator('#cam-blankL'); await box.fill('21'); await box.press('Tab'); await settle(400); assert(await page.locator('[data-k="save-gcode"]').count() === 0 || await page.locator('[data-k="save-gcode"]').isDisabled(), 'a change means making it again before it can be saved'); await page.keyboard.press('Escape'); await settle(200);
   if (!on) { await openSec('body'); await arm.click(); await settle(500); }
 });
 await step('a carved top: turned on, a line dragged on the drawing keeps its place, and the step templates follow', async () => {

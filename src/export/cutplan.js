@@ -10,7 +10,7 @@
 // is after it has been turned over like the page of a book, so the back's shapes are mirrored, as in the CNC file.
 import { buildCncVectors } from './cnc.js';
 import { offset, opening, closing, regionArea, intersect, difference, toRegion } from '../core/clip.js';
-import { signedDist, signedArea, bbox, mirrorX } from '../core/poly.js';
+import { signedDist, signedArea, bbox, mirrorX, nest } from '../core/poly.js';
 import { expandArcs } from '../core/arcfit.js';
 import { levels } from '../model/heelfield.js';
 import { bevelsOf, backBevelsOf, buildLayers } from '../model/solid.js';
@@ -136,6 +136,7 @@ export function buildCutPlan(design, g, rawShop, relief = null) {
   if (g.purfling) notes.push('The purfling channel is not cut. Its lines are in the file.');
   if (vec.unverified.length) notes.push('Some of the neck’s sizes have not been checked against a real neck. Measure yours before you cut the pocket.');
   const contours = !hasContours(design, g) ? 'none' : relief ? 'in' : 'waiting';
+  if (contours === 'waiting') bit('finish', 0); // (it will be needed; how far it reaches is not known yet)
   return { ok: !problems.length, problems, notes, name: design.name, W, L, T, need, y: y0, dowels, shop, order, one, units: design.units === 'in' ? 'in' : 'mm', sides, ordered, bits: [...reach.values()], contours, relief, body: g.outline.map(move) };
 }
 const list = (a) => { const u = [...new Set(a)]; return u.length > 1 ? `${u.slice(0, -1).join(', ')} and ${u[u.length - 1]}` : u[0]; };
@@ -186,7 +187,7 @@ export function reliefOf(mesh, plan, grid = GRID) {
   return { top, back };
 }
 // For every cell, the nearest cell the body covers (two sweeps each way; good to a fraction of a cell).
-function nearestCell(nx, ny, has) {
+export function nearestCell(nx, ny, has) {
   const at = new Int32Array(nx * ny).fill(-1), d2 = (o, s) => { const x = (o % nx) - (s % nx), y = Math.floor(o / nx) - Math.floor(s / nx); return x * x + y * y; };
   for (let o = 0; o < at.length; o++) if (has(o)) at[o] = o;
   const look = (o, i, j) => { if (i < 0 || j < 0 || i >= nx || j >= ny) return; const s = at[j * nx + i]; if (s >= 0 && (at[o] < 0 || d2(o, s) < d2(o, at[o]))) at[o] = s; };
@@ -203,7 +204,7 @@ function contourArea(skin, body, past) {
   const loops = levels(f, skin.nx, skin.ny, 1, 0, 0, 0.03).map((l) => l.map((q) => ({ x: (q.x + 0.5) * skin.dx, y: (q.y + 0.5) * skin.dy })));
   if (!loops.length) return [];
   // specks no bit could cut are dropped, and the line is smoothed by a hair, since it comes off a grid
-  const cut = opening(intersect(toRegion(loops), offset(body, past + 1, 0.02)), 0.6, 0.02);
+  const cut = opening(intersect(nest(loops), offset(body, past + 1, 0.02)), 0.6, 0.02);
   return cut.map((e) => ({ outer: thin(e.outer), holes: e.holes.filter((h) => Math.abs(signedArea(h)) > 4).map(thin) })).filter((e) => Math.abs(signedArea(e.outer)) > 4 && e.outer.length > 2);
 }
 // Fewer points, none of them moving the line more than 0.1 mm.

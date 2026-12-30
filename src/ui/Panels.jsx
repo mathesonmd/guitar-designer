@@ -669,8 +669,8 @@ export default function Panels({ step, tab, go, onSaveCnc, onAspire, design, g, 
         <Group id="out-files" title="Files" fixed>
           <button className={'btn block' + (tab === 'templates' ? ' on' : ' primary')} data-k="go-templates" onClick={() => go('templates')}>Routing templates</button>
           <button className="btn block" data-k="open-cnc" onClick={onSaveCnc}>Files for CNC and 3D models…</button>
-          <button className="btn block" data-k="open-aspire" onClick={onAspire}>Cut it with Vectric Aspire…</button>
-          <Tip>Choose Routing templates to cut patterns and rout along them by hand. Choose the CNC files if a machine cuts your pockets or carves your contours. If you use Aspire, the last button sets up the whole job for you.</Tip>
+          <button className="btn block" data-k="open-aspire" onClick={onAspire}>Cut it on a CNC router…</button>
+          <Tip>Choose Routing templates to cut patterns and rout along them by hand. Choose the CNC files if a machine cuts your pockets or carves your contours. The last button sets up the whole cutting job, as G-code or for Vectric Aspire.</Tip>
         </Group>
         {live && <Group id="out-board" title="Fretboard" fixed>
           <button className="btn block" data-k="out-board" onClick={fretboard.files}>Fretboard files…</button>
