@@ -60,9 +60,10 @@ test('flush covers: the recess, a finger notch and magnets are cut as drawn, and
 test('a stepped end to press is cut, and the slivers a round bit leaves in its corners are said', () => {
   const { r } = job(lidded((l) => withMagnet({ ...l, hold: 'magnets', open: 'tip', tipStep: true }, 6, 3))), c = r.checks[1]; assert.match(r.sides[1].steps.map((s) => s.name).join(), /end to press/); assert.ok(c.ok); assert.ok(c.deep < 0.05); assert.ok(c.proudArea < 25, `${c.proudArea} square mm`); assert.equal(c.left, c.proudArea > 3);
 });
-test('Centroid: after every tool change the bit goes across before it comes down, and the cut is the same', () => {
-  const d = shaped('doublecut'), { r } = job(d, { control: 'centroid' }), { r: other } = job(d), after = (t) => [...t.matchAll(/M6\r\nG43 H\d+\r\nS\d+ M3\r\n\(.*\)\r\n(.*)\r\n(.*)/g)].map((m) => [m[1], m[2]]);
-  clean(r, 'Centroid'); const seen = r.files.flatMap((f) => after(f.text)); assert.ok(seen.length >= 4, `${seen.length} changes`); for (const [a, b] of seen) { assert.match(a, /^G0 X\S+ Y\S+$/); assert.match(b, /^Z\S+$/); }
-  assert.equal(r.files.flatMap((f) => f.text.match(/M6/g) || []).length, seen.length, 'every one of them'); assert.match(other.files[0].text, /M3\r\nG0 Z/); assert.match(r.files[0].text, /\(BETA\. Run it in the air first\)/);
-  const { r: hand } = job(d, { control: 'centroid', changer: false }); assert.match(hand.files[0].text, /M3\r\nG0 Z/, 'with no M6 to raise it, Z goes up first'); clean(hand, 'by hand');
+test('Centroid: the files follow Avid\'s own post, Z goes all the way up before the bit crosses, and the cut is the same', () => {
+  const d = shaped('doublecut'), { r } = job(d, { control: 'centroid' }), { r: other } = job(d); clean(r, 'Centroid');
+  for (const f of r.files) { const L = f.text.split('\r\n'), code = L.filter((l) => l && l[0] !== ';'); assert.ok(!/[()]/.test(f.text), 'no brackets'); assert.match(L[0], /^; /); assert.deepEqual(code.slice(1, 3), ['G54', 'G53 Z0']); assert.deepEqual(code.slice(-4), ['G53 Z0', 'M5', 'G49', 'M30']); const n = (f.text.match(/M6/g) || []).length; assert.equal((f.text.match(/M6\r\nG53 Z0\r\nG43 H\d+\r\nS\d+ M3\r\n; .*\r\nG0 X\S+ Y\S+\r\nZ\S+/g) || []).length, n, 'after every change: up, across, down'); assert.ok(n > 0); }
+  assert.match(r.files[0].text, /G53 Z0\r\nM5\r\n; Push the dowels.*\r\nM0\r\nS\d+ M3\r\n; .*\r\n/); assert.match(r.files[0].text, /M0\r\n(?:[^G].*\r\n)+?(?:G53 Z0\r\n|T\d+ M6|G0 X)/, 'and it crosses high after the dowels go in'); assert.ok(!/G53/.test(other.files[0].text)); assert.match(other.files[0].text, /\(BETA\. Run it in the air first\)/);
+  const { r: hand } = job(d, { control: 'centroid', changer: false }); clean(hand, 'by hand'); for (const f of hand.files) assert.ok(f.text.includes('G53 Z0') && !f.text.includes('M6'));
+  assert.ok(readGcode('G21 G90\nG53 Z5').bad.length, 'nothing but Z0 is ever asked for in the machine\'s own place');
 });

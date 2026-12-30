@@ -7,12 +7,13 @@ import { heightAt } from './toolpaths.js';
 export function readGcode(text, held = null) {
   const moves = [], bad = []; let k = 1, g = null, pos = { x: 0, y: 0, z: 1000 }, tool = held, spin = 0, on = false, abs = false, line = 0, known = { x: false, y: false, z: false };
   for (const raw of text.split(/\r?\n/)) {
-    line++; const s = raw.replace(/\([^)]*\)/g, '').trim(); if (!s) continue; const w = {}, G = [], M = [];
+    line++; const s = raw.replace(/;.*$/, '').replace(/\([^)]*\)/g, '').trim(); if (!s) continue; const w = {}, G = [], M = [];
     for (const [, a, v] of s.matchAll(/([A-Z])(-?\d+\.?\d*|-?\.\d+)/g)) { if (a === 'G') G.push(+v); else if (a === 'M') M.push(+v); else w[a] = +v; }
     if (s.replace(/([A-Z])(-?\d+\.?\d*|-?\.\d+)/g, '').trim()) bad.push(`line ${line}: ${s}`);
-    for (const c of G) { if (c === 20) k = 25.4; else if (c === 21) k = 1; else if (c === 90) abs = true; else if (c <= 3 && c >= 0) g = c; else if (![4, 17, 40, 43, 49, 54, 80, 94].includes(c)) bad.push(`line ${line}: G${c}`); }
+    for (const c of G) { if (c === 20) k = 25.4; else if (c === 21) k = 1; else if (c === 90) abs = true; else if (c <= 3 && c >= 0) g = c; else if (![4, 17, 40, 43, 49, 53, 54, 80, 94].includes(c)) bad.push(`line ${line}: G${c}`); }
     if (w.T !== undefined) tool = w.T; if (w.S !== undefined) spin = w.S; for (const c of M) { if (c === 3) on = spin > 0; else if (c === 5) on = false; else if (![0, 6, 30].includes(c)) bad.push(`line ${line}: M${c}`); }
     if (G.includes(4) || (w.X === undefined && w.Y === undefined && w.Z === undefined)) continue;
+    if (G.includes(53)) { if (s !== 'G53 Z0') bad.push(`line ${line}: ${s}`); pos = { ...pos, z: 1000 }; known = { ...known, z: true }; continue; } // Z all the way up, above everything
     const to = { x: w.X === undefined ? pos.x : w.X * k, y: w.Y === undefined ? pos.y : w.Y * k, z: w.Z === undefined ? pos.z : w.Z * k }; if (!abs) bad.push(`line ${line}: a move before G90`);
     if (g > 0 && (!on || !(w.F > 0 || moves.some((m) => m.g > 0 && m.f > 0)))) bad.push(`line ${line}: cutting with no ${on ? 'feed' : 'spindle'}`);
     const f = w.F !== undefined ? w.F * k : moves.length ? moves[moves.length - 1].f : 0, m = { g, from: pos, to, tool, f, line, sure: known.x && known.y && known.z }; if (g > 1) { m.c = { x: pos.x + (w.I || 0) * k, y: pos.y + (w.J || 0) * k }; const r0 = Math.hypot(pos.x - m.c.x, pos.y - m.c.y), r1 = Math.hypot(to.x - m.c.x, to.y - m.c.y); if (Math.abs(r0 - r1) > 0.02) bad.push(`line ${line}: an arc whose ends are ${Math.abs(r0 - r1).toFixed(3)} mm out`); }
