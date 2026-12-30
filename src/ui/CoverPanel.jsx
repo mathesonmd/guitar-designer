@@ -2,7 +2,7 @@
 import React from 'react';
 import { Len, Num, Seg, Check, Row, Basis } from './widgets.jsx';
 import { COVER_HOW } from '../data/howto.js';
-import { COVER_BASIS, HOLDS, OPENS, ENDS } from '../data/covers.js';
+import { COVER_BASIS, HOLDS, OPENS, ENDS, MAGNETS, magnetListed, withMagnet } from '../data/covers.js';
 import { fmtWithUnit } from '../core/units.js';
 
 const badge = (b, text) => <Basis kind={b[0]} text={text} />;
@@ -30,11 +30,21 @@ function CoverCut({ made, lid }) {
 }
 
 export default function CoverPanel({ c, made, units: u, set }) {
-  const lid = c.lid, put = (patch) => set({ lid: { ...lid, ...patch } }), L = (v) => fmtWithUnit(v, u), mag = lid.hold === 'magnets', screws = lid.hold === 'screws', way = screws ? 'none' : lid.open;
+  const lid = c.lid, put = (patch) => set({ lid: { ...lid, ...patch } }), L = (v) => fmtWithUnit(v, u), mag = lid.hold === 'magnets', screws = lid.hold === 'screws', way = screws ? 'none' : lid.open, mu = lid.magIn ? 'in' : 'mm', listed = magnetListed(lid), own = lid.magOwn || (lid.magD > 0 && !listed);
   return (<>
     <Row label="Cover thickness" htmlFor="cv-thick" basis={badge(COVER_BASIS.thick, COVER_HOW.thick)}><Len id="cv-thick" units={u} value={c.coverDepth} min={0.5} max={12} onChange={(q) => set({ coverDepth: q })} /></Row>
     <Row label="Ledge width" htmlFor="cv-ledge" basis={badge(COVER_BASIS.ledge, COVER_HOW.ledge)}><Len id="cv-ledge" units={u} value={c.ledge} min={1} max={30} onChange={(q) => set({ ledge: q })} /></Row>
     <Row label="Held in by"><Seg label="Held in by" value={lid.hold} options={HOLDS} onChange={(q) => put({ hold: q, at: null })} /></Row>
+    {mag && <>
+      <Row label="Magnets sold in"><Seg label="Magnets sold in" value={mu} options={[{ value: 'mm', label: 'Millimeters' }, { value: 'in', label: 'Inches' }]} onChange={(q) => put({ magIn: q === 'in', ...(own ? {} : { magD: 0, magT: 0 }) })} /></Row>
+      <Row label="Magnet size, across x thick" wide basis={badge(COVER_BASIS.magnet, COVER_HOW.magnet)}><select id="cv-magnet" aria-label="Magnet size, across x thick" value={own ? 'own' : listed ? listed.label : ''} onChange={(e) => { const m = MAGNETS[mu].find((q) => q.label === e.target.value); put(m ? { ...withMagnet(lid, m.d, m.t), magOwn: false } : { magOwn: true }); }}>
+        {!listed && !own && <option value="">Pick your magnet’s size</option>}{MAGNETS[mu].map((m) => <option key={m.label} value={m.label}>{m.label}</option>)}<option value="own">Another size</option></select></Row>
+      {own && <>
+      <Row label="Magnet across" htmlFor="cv-magd" basis={badge(COVER_BASIS.magnet, COVER_HOW.magD)}><Len id="cv-magd" units={mu} value={lid.magD} min={0} max={30} onChange={(q) => put(withMagnet(lid, q, lid.magT))} /></Row>
+      <Row label="Magnet thickness" htmlFor="cv-magt" basis={badge(COVER_BASIS.magnet, COVER_HOW.magT)}><Len id="cv-magt" units={mu} value={lid.magT} min={0} max={15} onChange={(q) => put({ magT: q })} /></Row>
+      </>}
+      {!(lid.magD > 0 && lid.magT > 0) && <p className="warnline" data-k="cover-nomagnet">{own ? 'Type both sizes.' : 'Pick the size of your magnets.'} Until then no holes are made for them.</p>}
+    </>}
     {!screws && <Row label="Comes off by" wide><select id="cv-open" aria-label="Comes off by" value={lid.open} onChange={(e) => put({ open: e.target.value })}>{Object.entries(OPENS).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></Row>}
     {way !== 'none' && <Row label={way === 'tip' ? 'End you press' : 'At the end'} wide><select id="cv-end" aria-label={way === 'tip' ? 'End you press' : 'At the end'} value={lid.end} onChange={(e) => put({ end: e.target.value })}>{Object.entries(ENDS).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></Row>}
     {made && <CoverCut made={made} lid={lid} />}
@@ -48,8 +58,6 @@ export default function CoverPanel({ c, made, units: u, set }) {
     {way === 'notch' && <Row label="How far below the ledge" htmlFor="cv-notch" basis={badge(COVER_BASIS.open, COVER_HOW.notch)}><Len id="cv-notch" units={u} value={lid.notchDeep} min={0.5} max={30} onChange={(q) => put({ notchDeep: q })} /></Row>}
     {lid.hold !== 'none' && <Row label={mag ? 'Magnets' : 'Screws'} htmlFor="cv-n" basis={badge(COVER_BASIS.spare, COVER_HOW.n)}><Num id="cv-n" value={made ? made.spots.length || lid.n : lid.n} min={1} max={12} onChange={(q) => put({ n: Math.round(q), at: null })} /></Row>}
     {mag && <>
-      <Row label="Magnet across" htmlFor="cv-magd" basis={badge(COVER_BASIS.magnet, COVER_HOW.magD)}><Len id="cv-magd" units={u} value={lid.magD} min={1} max={30} onChange={(q) => put({ magD: q })} /></Row>
-      <Row label="Magnet thickness" htmlFor="cv-magt" basis={badge(COVER_BASIS.magnet, COVER_HOW.magT)}><Len id="cv-magt" units={u} value={lid.magT} min={0.3} max={15} onChange={(q) => put({ magT: q })} /></Row>
       <Row label=""><Check id="cv-mate" checked={lid.mate} onChange={(q) => put({ mate: q })}>Pockets for magnets in the cover too</Check></Row>
       {lid.mate && <Row label="Depth of those pockets" htmlFor="cv-mated" basis={badge(COVER_BASIS.mate, COVER_HOW.mate)}><Len id="cv-mated" units={u} value={lid.mateDeep} min={0.2} max={12} onChange={(q) => put({ mateDeep: q })} /></Row>}
     </>}

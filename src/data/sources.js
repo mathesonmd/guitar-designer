@@ -59,6 +59,8 @@ export const SOURCES = {
   gotohTom: { title: 'Gotoh Tune-O-Matic stud mount bridge diagram (hosted by Warmoth)', url: 'https://warmoth.com/media/skin/images/PDFs/bridges/Gotoh_TuneOMatic_StudBridge_Diagram.pdf' },
   stewmacCover: { title: 'StewMac: control cavity cover plate', url: 'https://www.stewmac.com/parts-and-hardware/all-hardware-and-parts-by-instrument/electric-guitar-parts/electric-guitar-covers-and-plates/control-cavity-cover-plate/' },
   stewmacCavity: { title: 'StewMac: control cavity routing templates', url: 'https://www.stewmac.com/luthier-tools-and-supplies/types-of-tools/routing-templates/control-cavity-routing-templates/' },
+  supermagnete: { title: 'Supermagnete: disc magnets, table of sizes', url: 'https://www.supermagnete.de/eng/summary-table-neodymium' },
+  kjD52: { title: 'K&J Magnetics: D52, 5/16 x 1/8 in disc', url: 'https://kjmagnetics.com/d52-neodymium-disc-magnet' },
   kjD42: { title: 'K&J Magnetics: D42, 1/4 x 1/8 in disc', url: 'https://www.kjmagnetics.com/proddetail.asp?prod=D42' },
   kjD41: { title: 'K&J Magnetics: D41, 1/4 x 1/16 in disc', url: 'https://www.kjmagnetics.com/d41-n52-neodymium-disc-magnet' },
   stewmacNeckPlate: { title: 'StewMac: Neck Mounting Plate, item 0131', url: 'https://www.stewmac.com/item/0131' },

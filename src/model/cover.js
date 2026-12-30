@@ -62,7 +62,8 @@ export function buildCover(design, c, poly, holes, tol = 0.02) {
   }
 
   let inner = poly;
-  if (lid.hold !== 'none') {
+  made.unsized = lid.hold === 'magnets' && !(lid.magD > 0 && lid.magT > 0); // nothing is drawn or cut for magnets until their size is picked
+  if (lid.hold !== 'none' && !made.unsized) {
     const mag = lid.hold === 'magnets', d = mag ? lid.magD : lid.pilotD, line = holdLine(recess, lid);
     // each keeps clear of the parts in the cavity, of holes already there, of the end that is pressed, and of the notch or finger hole
     const parts = design.controls.filter((q) => !q.mount).map((q) => footprint(q, 0, 0.1)), near = parts.filter((p) => regionArea(intersect(p, recess)) > 1), extra = lid.post - 2.5;
@@ -143,7 +144,9 @@ export function coverChecks(design, g, L) {
     const bad = m.spots.filter((q) => q.room < 0), cutInto = m.spots.find((q) => g.cuts.some((k) => k.side === 'back' && k.ref !== m.id && (pointInPoly(q, k.poly) || distToPoly(q, k.poly).d < (thing === 'magnet' ? lid.magD : lid.pilotD) / 2)));
     if (bad.length) say('warn', `${bad.length === 1 ? `A ${thing}` : `${bad.length} ${thing}s`} of the ${name} ${bad.length === 1 ? 'has' : 'have'} no room`, `${bad.length === 1 ? 'It runs' : 'They run'} into a part, a hole, or the end that opens. Drag ${bad.length === 1 ? 'it' : 'them'} along the ledge, or move the part.`, bad[0]);
     if (cutInto) say('warn', `A ${thing} of the ${name} lands over another cut`, 'There is no ledge under it there. Drag it along the ledge.', cutInto);
-    if (m.hold !== 'none' && !m.spots.length) say('warn', `The ${thing}s of the ${name} do not fit on it`, 'They sit too far in from its edge. Make that distance smaller.');
+    if (m.unsized) say('warn', `Pick the size of the magnets for the ${name}`, 'Open the cavity under Controls and pick a size. Until then no holes are made for them.');
+    else if (m.hold === 'magnets' && lid.inset < lid.magD / 2 + 0.3) say('warn', `The magnets for the ${name} break through its edge`, 'Set them farther in from the recess’s edge, or use smaller magnets.');
+    if (m.hold !== 'none' && !m.unsized && !m.spots.length) say('warn', `The ${thing}s of the ${name} do not fit on it`, 'They sit too far in from its edge. Make that distance smaller.');
     if (m.lost > 20) say('warn', `The wood for a ${thing} cuts the ${c.name.charAt(0).toLowerCase()}${c.name.slice(1)} in two`, `Only the larger piece is cut. Move the ${thing}, or leave less wood around it.`);
     if (m.hold === 'magnets' && lid.mate && lid.mateDeep > m.thickness - 0.5) say('error', `The magnet pockets go through the ${name}`, `They are ${L(lid.mateDeep)} deep and the cover is ${L(m.thickness)} thick. Use thinner magnets in the cover.`);
     if (m.hold === 'magnets' && lid.magT + m.thickness > v.depth) say('warn', `The magnets for the ${name} go deeper than the cavity`, 'Use thinner magnets.');

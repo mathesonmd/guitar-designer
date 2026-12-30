@@ -25,7 +25,7 @@ from what this app produces, so these rules carry more weight than speed.
 
 ## Before saying a change is done
 
-    npm test                  # 489 geometry and export tests (many of them build a CAD solid)
+    npm test                  # 490 geometry and export tests (many of them build a CAD solid)
     npm run build
     node test/interact.mjs    # 86 click-through steps in headless Chromium
     node test/viewer.mjs      # 25 checks of the claude.ai artifact build
@@ -325,7 +325,8 @@ confirmed. If the `gmsh` Python package is installed it also opens the STEP file
 - 30 December 2026: "when we cut out rear control cavities, a way to make a step down for the cover to be mounted flush. Normally we don't worry about
   this on the front of the guitar, but on the back we do ... magnets hold it in, or screws ... they make one end of the secondary cutout where the back
   cover sits a little angled downward so you can push it and it pops out, or they make a little finger hole to just lift it out. These are all options
-  people are going to want." `src/model/cover.js`; README "Controls, plates and routs". After a change, run `test/coversolid.test.mjs` as well.
+  people are going to want." Then: "have it ask for magnet size. Most magnets people use are metric sized, but imperial size should be optional", so no
+  magnet size is ever assumed. `src/model/cover.js`; README "Controls, plates and routs". After a change, run `test/coversolid.test.mjs` as well.
 - Look at the neck before sending him any change: the "Back of headstock" view in the app, and a shaded
   rendering of the saved STL itself (he judges the STL in a shiny viewer, where seams show that the app's
   picture hides). The first headstock was sent checked by numbers only.
@@ -511,7 +512,7 @@ the saddle heights; LuthierXpert itself was never run (its website was read); th
 cloud session, not by the owner), but no toolpath or G-code has been made from one.
 
 **Waiting on the owner:**
-- Flush covers (30 December 2026): his ledge width (5/16 in, from StewMac's templates), cover thickness (1/8 in), magnet size and count (1/4 x 1/8 in, four);
+- Flush covers (30 December 2026): his ledge width (5/16 in, from StewMac's templates), cover thickness (1/8 in), how many magnets (four);
   how long and how low his pressed end is (20 mm, 2 mm) and whether he slopes or steps it; his finger notch (20 mm); his screws' holes; the new layer names.
 - The Aspire add-on (30 December 2026): run in his Aspire (does it install, do the contours sit at the right height, does the back come out the right way
   round, do the tabs appear); his tab size and count, how deep his dowels go into the spoilboard, his usual blank; whether he has Aspire 13.

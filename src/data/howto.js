@@ -22,6 +22,7 @@ export const COVER_HOW = {
   screwD: 'Make this just bigger than your screw’s thread. Countersink the outside of the cover if your screws have cone-shaped heads.',
   pilotD: 'Match this to the core of your screw, without its thread. Try it in scrap of the same wood first.',
   pilotDeep: 'Measure your screw and take off the thickness of the cover. This is how deep to drill below the ledge.',
+  magnet: 'Pick the size on the packet of your magnets, across first and then thick. The holes in the ledge are made to it.',
   magD: 'Measure your magnet across. Drill a test hole in scrap: it should press in snugly or leave a little room for glue.',
   magT: 'Measure how thick your magnet is. Its hole is this deep, so it ends up level with the ledge.',
   mate: 'Make this as deep as the magnet or steel disc you glue in the cover. Check that each pair pulls together before the glue sets.',

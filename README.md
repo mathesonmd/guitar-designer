@@ -8,7 +8,7 @@ for cutting pockets and holes on a CNC router, and a 3D model of the body (STEP 
 
     npm install
     npm run build          # writes dist/index.html and dist/artifact.html
-    npm test               # 489 geometry and export tests (Node, no browser)
+    npm test               # 490 geometry and export tests (Node, no browser)
     npm run test:browser   # builds, then clicks through the page in headless Chromium
     python3 tools/check_exports.py   # re-reads the files the click-through saved, with its own parsers
 
@@ -539,7 +539,9 @@ source); `src/model/controls.js` does the geometry; `src/ui/ControlsPanel.jsx` i
   by hand (`lid.at`, kept relative to the recess); the cavity gives way to them (`post`), but a part keeps 1 mm of air first. The end that is
   pressed (`tip`) has a floor that slopes away, or a flat step a router can cut; the cover rocks where it starts, so the far end lifts by drop ×
   (what is beyond) ÷ (its length). It takes at most 45% of the cover. A finger notch is a round pocket over the recess's edge; a finger hole
-  goes through the cover, over the cavity. Designs saved with the old plain recess open with `hold: 'none'`, unchanged.
+  goes through the cover, over the cavity. Magnets have no starting size: the panel asks, with stock sizes in millimeters first, inches as a choice,
+  or a size typed in (`MAGNETS` in `src/data/covers.js`); until then no hole for them is drawn or saved, and a check says so. The pattern names
+  the hole in the unit the magnet is sold in. Designs saved with the old plain recess open with `hold: 'none'`, unchanged.
   In the CAD solid a recess with a sloped or stepped end is one cutter (`tippedRecess` in `step.js`), not two that touch. The slices cut
   the slope in 12 steps, each at its middle, so the volumes agree.
   In the back's vector file: `BACK_<CAVITY>_COVER_RECESS_<d>_DEEP`, `..._COVER_MAGNET_<size>_HOLE_<d>_DEEP`, `..._COVER_SCREW_<size>_HOLE_...`,

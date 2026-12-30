@@ -178,7 +178,7 @@ export function buildTemplates(design, g) {
     }
     for (const s of scribe) { const to = s.made.length ? s.made.map((q) => evenly(q, 3, true)) : [evenly(s.line, 3, s.closed).filter(solidAt)]; const words = s.words || s.text.join(' '); if (s.words) features.push(words); if (to[0].length) todo.push({ words, text: s.text.map((q) => q.toUpperCase()), target: to }); }
     for (const h of groupHoles(allHoles)) {
-      const n = h.pts.length > 1 ? ` x${h.pts.length}` : '', size = `${lenLabel(h.d, u)} hole${h.depth ? `, ${lenLabel(h.depth, u)} deep` : ''}`;
+      const n = h.pts.length > 1 ? ` x${h.pts.length}` : '', size = `${lenLabel(h.d, h.units || u)} hole${h.depth ? `, ${lenLabel(h.depth, h.units || u)} deep` : ''}`;
       tell(`${h.label}${n}: ${size}`, [`${h.short || h.label}${n}`.toUpperCase(), size.toUpperCase()], h.pts.map((p) => circlePoly(p.x, p.y, p.d / 2, 0.1)));
     }
 
@@ -371,10 +371,10 @@ export function buildTemplates(design, g) {
 
   // a pattern for each flush cover: the cover's own edge, and a hole for each screw or magnet to drill the ledge through
   g.covers.forEach((m, i) => {
-    const lid = m.lid, mag = m.hold === 'magnets', into = mag ? lid.magT : lid.pilotDeep, holes = m.spots.map((q) => ({ x: q.x, y: q.y, d: mag ? lid.magD : lid.screwD, label: mag ? 'Magnet' : 'Screw', kind: 'plate', ...(into > 0 ? { depth: into } : {}) })); // (a narrow cover has no room for a title block, so the label says how deep)
+    const lid = m.lid, mag = m.hold === 'magnets', into = mag ? lid.magT : lid.pilotDeep, holes = m.spots.map((q) => ({ x: q.x, y: q.y, ...(mag ? { units: lid.magIn ? 'in' : 'mm' } : {}), d: mag ? lid.magD : lid.screwD, label: mag ? 'Magnet' : 'Screw', kind: 'plate', ...(into > 0 ? { depth: into } : {}) })); // (a narrow cover has no room for a title block, so the label says how deep)
     if (m.finger) holes.push({ ...m.finger, label: 'Finger hole', kind: 'plate' });
     specs.push({ id: `cover${i + 1}`, name: `${m.name} pattern`, tag: m.name.toUpperCase(), side: 'back', bare: true, outer: m.outer, cuts: [], holes, pins: false,
-      toolLines: [`${lenLabel(m.thickness, u)} thick`], notes: m.spots.length ? [`Lay it in the recess to drill the ledge${into > 0 ? `, ${lenLabel(into, u)} deep` : ''}`] : [] });
+      toolLines: [`${lenLabel(m.thickness, u)} thick`], notes: m.spots.length ? [`Lay it in the recess to drill the ledge${into > 0 ? `, ${lenLabel(into, mag ? (lid.magIn ? 'in' : 'mm') : u)} deep` : ''}`] : [] });
   });
 
   // Every label in the set has one height: the largest at which all of them find room. The small patterns for pickguards
@@ -430,7 +430,7 @@ function groupHoles(holes) {
   const map = new Map();
   for (const h of holes) {
     const key = [h.label, h.d.toFixed(2), h.depth ? h.depth.toFixed(1) : ''].join('|');
-    if (!map.has(key)) map.set(key, { label: h.label, short: h.short || (h.kind === 'washer' ? 'Washer recess' : null), d: h.d, depth: h.depth, pts: [] });
+    if (!map.has(key)) map.set(key, { label: h.label, short: h.short || (h.kind === 'washer' ? 'Washer recess' : null), units: h.units, d: h.d, depth: h.depth, pts: [] });
     map.get(key).pts.push(h);
   }
   return [...map.values()];

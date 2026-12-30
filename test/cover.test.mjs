@@ -13,11 +13,12 @@ import { quickDesign } from '../src/model/quickstart.js';
 import { buildCncVectors, cncDXF, cncReadme } from '../src/export/cnc.js';
 import { buildCutPlan } from '../src/export/cutplan.js';
 import { SOURCES } from '../src/data/sources.js';
-import { COVER_BASIS } from '../src/data/covers.js';
+import { COVER_BASIS, MAGNETS, LID_START, withMagnet, magnetListed } from '../src/data/covers.js';
 import { difference, regionArea } from '../src/core/clip.js';
 import { distToPoly, pointInPoly, bbox } from '../src/core/poly.js';
 
-const make = (lid = {}, more = {}) => { const d = defaultDesign(), c = d.cavities[0]; d.cavities[0] = { ...c, x: c.x - 14, ...more, cover: true, lid: { ...c.lid, ...lid } }; return d; };
+const SIZE = { magD: 25.4 / 4, magT: 25.4 / 8, magIn: true };
+const make = (lid = {}, more = {}) => { const d = defaultDesign(), c = d.cavities[0]; d.cavities[0] = { ...c, x: c.x - 14, ...more, cover: true, lid: { ...c.lid, ...SIZE, ...lid } }; return d; };
 const follow = (lid) => { const d = make(lid), c = d.cavities[0]; d.cavities[0] = { ...c, ...defaultFollow(null, c.id, c.name, 44), depth: c.depth, cover: true, lid: c.lid }; return d; };
 const all = (d) => { const g = derive(d), id = d.cavities[0].id; return { g, id, m: g.covers[0], cavity: g.cuts.find((c) => c.id === id), recess: g.cuts.find((c) => c.id === id + ':cover'), notch: g.cuts.find((c) => c.id === id + ':notch') }; };
 const says = (d) => { const g = derive(d); return runChecks(d, g, buildLayers(d, g)); };
@@ -98,7 +99,7 @@ test('the CNC files carry the ledge, the holes, the end to press, and the cover 
   const slope = names(make({ hold: 'magnets', open: 'tip', mate: true })), step = names(make({ hold: 'magnets', open: 'tip', tipStep: true }));
   for (const n of ['BACK_CONTROL_CAVITY_COVER_RECESS_3.18MM_DEEP', 'BACK_CONTROL_CAVITY_COVER_MAGNET_6.35MM_HOLE_6.35MM_DEEP', 'BACK_CONTROL_CAVITY_COVER_SLOPED_END_DOWN_TO_5.18MM_DEEP']) assert.ok(slope.includes(n), `${n} in ${slope}`);
   assert.ok(step.includes('BACK_CONTROL_CAVITY_COVER_LOW_END_5.18MM_DEEP')); assert.ok(names(make()).includes('BACK_CONTROL_CAVITY_COVER_SCREW_2.00MM_HOLE_DEPTH_TO_SUIT'));
-  assert.deepEqual(names(make({ hold: 'magnets', open: 'hole', mate: true }), 'cover1'), ['COVER_OUTLINE', 'THROUGH_FINGER_HOLE_20.00MM_HOLE', 'INSIDE_MAGNET_POCKET_6.35MM_HOLE_1.59MM_DEEP']);
+  assert.deepEqual(names(make({ hold: 'magnets', open: 'hole', mate: true }), 'cover1'), ['COVER_OUTLINE', 'THROUGH_FINGER_HOLE_20.00MM_HOLE', 'INSIDE_MAGNET_POCKET_6.35MM_HOLE_2.00MM_DEEP']);
   assert.ok(names(make(), 'cover1', 'in').includes('THROUGH_SCREW_0.1260IN_HOLE')); assert.equal(names(defaultDesign(), 'cover1'), null);
   const d = make({ hold: 'magnets', open: 'notch' }), v = buildCncVectors(d, derive(d)), f = v.files.find((q) => q.cover); assert.match(cncDXF(f), /COVER_OUTLINE/); assert.match(cncReadme(d, v, v.files.map((q) => q.side)), /Each cover file is a separate part/);
 });
@@ -108,7 +109,7 @@ test('templates: the recess, whatever goes in after it, and a pattern of the cov
   const slope = sheets({ hold: 'magnets', open: 'tip' }), cover = slope.find((s) => s.id === 'cover'), pat = slope.find((s) => s.id === 'cover1');
   assert.match(text(cover), /slope the end away from the neck by hand, from 1\/8 in to .* deep over its last/); assert.match(text(pat), /Lay it in the recess to drill the ledge, 1\/8 in deep/); assert.equal(pat.items.filter((i) => i.type === 'cut' && i.layer === 'CUT_INSIDE').length, 4);
   assert.match(text(pat), /1\/4 IN HOLE, 1\/8 IN DEEP/);
-  const narrow = quickDesign({ shape: 'doublecut', rout: 'back', guard: false }); narrow.cavities[0].lid.hold = 'magnets'; assert.deepEqual(buildTemplates(narrow, derive(narrow)).problems, [], 'nor on a narrow cover');
+  const narrow = quickDesign({ shape: 'doublecut', rout: 'back', guard: false }); Object.assign(narrow.cavities[0].lid, SIZE, { hold: 'magnets' }); assert.deepEqual(buildTemplates(narrow, derive(narrow)).problems, [], 'nor on a narrow cover');
   assert.ok(!text(slope.find((s) => s.id === 'back')).includes('MAGNET'), 'the ledge’s holes are drilled through the pattern');
   assert.ok(sheets({ hold: 'magnets', open: 'tip', tipStep: true }).some((s) => /end to press template/.test(s.name))); assert.ok(sheets({ hold: 'magnets', open: 'notch' }).some((s) => /finger notch template/.test(s.name)));
 });
@@ -122,8 +123,21 @@ test('the cutting plan for Aspire cuts the ledge and says what it leaves', () =>
 test('a guitar begun in the quick start with rear controls has a flush cover with nothing to fix', () => {
   for (const shape of Object.keys(STARTERS)) { const d = quickDesign({ shape, rout: 'back', guard: false }), g = derive(d); assert.equal(g.covers.length, 1, shape); const bad = says(d).filter((r) => /cover/.test(r.title) && ['error', 'warn'].includes(r.level)); assert.deepEqual(bad.map((r) => r.title), [], shape); }
   for (const shape of Object.keys(STARTERS)) for (const sw of ['blade', 'none']) for (const open of ['tip', 'hole']) { // and changed to magnets, which take more room than screws, every part still fits
-    const d = quickDesign({ shape, rout: 'back', guard: false, sw, pots: 2 }); d.cavities[0].lid = { ...d.cavities[0].lid, hold: 'magnets', open }; assert.deepEqual(says(d).filter((r) => ['error', 'warn'].includes(r.level)).map((r) => r.title), [], `${shape} ${sw} ${open}`);
+    const d = quickDesign({ shape, rout: 'back', guard: false, sw, pots: 2 }); d.cavities[0].lid = { ...withMagnet(d.cavities[0].lid, 6, 3), hold: 'magnets', open }; assert.deepEqual(says(d).filter((r) => ['error', 'warn'].includes(r.level)).map((r) => r.title), [], `${shape} ${sw} ${open}`);
   }
+});
+
+test('it asks for the magnet’s size: nothing is made for magnets until one is picked, metric first', () => {
+  const d = make({ hold: 'magnets', magD: 0, magT: 0 }), { g, m, cavity } = all(d), plain = all(make({ hold: 'none' }));
+  assert.equal(LID_START.magD, 0); assert.equal(LID_START.magIn, false); assert.equal(m.spots.length, 0); assert.ok(!g.holes.some((h) => /^cover/.test(h.kind))); assert.equal(area(cavity.poly).toFixed(3), area(plain.cavity.poly).toFixed(3));
+  assert.ok(says(d).some((r) => r.level === 'warn' && /Pick the size of the magnets/.test(r.title))); assert.ok(!says(d).some((r) => /do not fit on it/.test(r.title)));
+  for (const [u, list] of Object.entries(MAGNETS)) for (const s of list) {
+    const e = make(); e.cavities[0].lid = { ...withMagnet({ ...e.cavities[0].lid, magIn: u === 'in' }, s.d, s.t), hold: 'magnets', open: 'tip' }; const b = all(e), hs = b.g.holes.filter((h) => h.kind === 'covermagnet');
+    assert.equal(magnetListed(b.m.lid).label, s.label); assert.equal(hs.length, 4); assert.ok(hs.every((h) => h.d === s.d && Math.abs(h.depth - b.m.thickness - s.t) < 1e-9 && distToPoly(h, b.recess.poly).d >= s.d / 2 + 0.9), `${s.label}: inside the edge`);
+    assert.deepEqual(says(e).filter((r) => r.ref === b.id && ['warn', 'error'].includes(r.level)).map((r) => r.title), [], s.label);
+  }
+  const e = make({ hold: 'magnets', magD: 6, magT: 3, magIn: false }); assert.equal(e.units, 'in'); assert.ok(buildTemplates(e, derive(e)).sheets.find((s) => s.id === 'cover1').labels.some((l) => /6\.0 MM HOLE, 3\.0 MM DEEP/.test(l.text.join(' '))), 'the pattern says a metric magnet in millimeters');
+  assert.ok(says(make({ hold: 'magnets', magD: 12, magT: 3 })).some((r) => /break through its edge/.test(r.title)));
 });
 
 test('a new back cavity starts where its cover has room, on every body', () => {
@@ -134,5 +148,5 @@ test('a new back cavity starts where its cover has room, on every body', () => {
 });
 
 test('every number has a basis, and a published one a source', () => {
-  for (const [k, [b, s, words]] of Object.entries(COVER_BASIS)) { assert.ok(['published', 'scaled', 'shop', 'assumed'].includes(b) && words, k); assert.ok(b === 'assumed' ? s === null : SOURCES[s], k); }
+  for (const [k, [b, s, words]] of Object.entries(COVER_BASIS)) { assert.ok(['published', 'scaled', 'shop', 'assumed'].includes(b) && words, k); assert.ok(b === 'assumed' ? s === null : [s].flat().every((q) => SOURCES[q]), k); }
 });

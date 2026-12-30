@@ -36,7 +36,7 @@ KINDS.forEach((kind, k) => test(`a flush cover is cut the same in both solids: $
     if (i % KINDS.length !== k && !(lid.open === 'tip' && !lid.end)) return;
     const d = defaultDesign(), rect = d.cavities[0]; d.outline = seatOnPocket(JSON.parse(JSON.stringify(STARTERS[kind].outline)), d.neck);
     const base = i % 2 ? { ...rect, ...defaultFollow(null, rect.id, rect.name, d.body.thickness), depth: rect.depth } : { ...rect, x: rect.x - 14 };
-    d.cavities[0] = { ...base, cover: true, lid: { ...rect.lid, ...lid } };
+    d.cavities[0] = { ...base, cover: true, lid: { ...rect.lid, magD: 6, magT: 3, ...lid } };
     vols.push(sound(d, `${kind} ${JSON.stringify(lid)}`));
   });
   assert.equal(new Set(vols.map((v) => v.toFixed(0))).size, vols.length, 'each way takes different wood away');
