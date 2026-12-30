@@ -24,6 +24,7 @@ import { KNOB_SHAPES, PICKUP_LOOK, BRIDGE_LOOK } from '../data/hardware3d.js';
 import { CARVE_BASIS } from '../data/carve.js';
 import { HOLLOW_BASIS } from '../data/hollow.js';
 import { fholesFromLines } from '../model/hollow.js';
+import { COVER_BASIS } from '../data/covers.js';
 import { WASHERS, HEEL_START, NECK_PLATE_START, NECK_PLATE_CLEAR } from '../data/washers.js';
 import { POCKET_SHEET, SCRIBE, ADDON_SHEET, DOWEL, TAB, LETTER, DEEPEST } from '../data/templates.js';
 import { BetaButton } from './Beta.jsx';
@@ -64,7 +65,7 @@ import { linesOn } from '../core/photoscale.js';
 import { PrintSheetDialog, SheetPhotoDialog } from './SheetDialogs.jsx';
 
 const TABS = [{ value: 'design', label: 'Drawing' }, { value: 'view3d', label: '3D' }, { value: 'templates', label: 'Templates' }];
-const LAYERS = [['ghost', 'Photos and outlines'], ['curves', 'Drafting curves'], ['neck', 'Neck, frets and strings'], ['hardware', 'Bridge, pickups and knobs'], ['plates', 'Pickguard and plates'], ['cavities', 'Cavities'], ['marks', 'Problem markers'], ['grid', 'Grid']];
+const LAYERS = [['ghost', 'Photos and outlines'], ['curves', 'Drafting curves'], ['neck', 'Neck, frets and strings'], ['hardware', 'Bridge, pickups and knobs'], ['plates', 'Pickguard, plates and covers'], ['cavities', 'Cavities'], ['marks', 'Problem markers'], ['grid', 'Grid']];
 // The ones the 3D picture has too. Hiding a pickguard hides it in both; the neck and hardware are put away in each by itself.
 const IN_3D = { neck: 'neck3', hardware: 'hardware3', plates: 'plates' };
 const unflat = (a) => { const p = []; for (let i = 0; i < a.length; i += 2) p.push({ x: a[i], y: a[i + 1] }); return p; };
@@ -80,7 +81,7 @@ function faceOf(sel, design) {
   if (cut) return cut.side === 'back' ? 'back' : 'front';
   if (sel.of === 'bevel') return sel.id === 'back' ? 'back' : 'front';
   if (sel.kind === 'bevel') return sel.id === 'belly' ? 'back' : 'front';
-  if (sel.kind === 'nscrew' || sel.kind === 'neckplate' || sel.kind === 'heel' || sel.kind === 'heelrib' || sel.of === 'heel') return 'back';
+  if (sel.kind === 'nscrew' || sel.kind === 'cfix' || sel.kind === 'neckplate' || sel.kind === 'heel' || sel.kind === 'heelrib' || sel.of === 'heel') return 'back';
   if (sel.kind === 'carve' || sel.of === 'flat') return 'front';
   return ['fhole', 'pickup', 'plate', 'control', 'pscrew'].includes(sel.of || sel.kind) ? 'front' : null;
 }
@@ -548,6 +549,7 @@ function SourcesDialog({ design, onClose }) {
         ))}
       </tbody></table></div>
       <p>{key('assumed')} Knob sizes, pickguard thickness ({fmtWithUnit(PLATE_START.thickness, u)}), plate screws, the air around parts, the wood left under a plate’s edge ({fmtWithUnit(UNDER_START.rim, u)}) and around its screws ({fmtWithUnit(UNDER_START.post, u)}), and the size of a wiring channel are starting values. {key('published')} The T-style control plate’s length, width, thickness and screw spacing. {src(['fenderTPlate', 'tPlate'])}</p>
+      <p>A flush cover over a cavity in the back: {Object.values(COVER_BASIS).map(([b, k, words], i) => <React.Fragment key={i}>{key(b)} {words} {k && src(k)} </React.Fragment>)}</p>
       <p>A floating pickguard: {Object.values(FLOAT_BASIS).map(([b, k, words], i) => <React.Fragment key={i}>{key(b)} {words} {src(k)}</React.Fragment>)}</p>
       <h4>Tuners</h4>
       <p>{key('assumed')} The post each string winds on starts at {fmtWithUnit(TUNER_START.post, u)} across, the size in shops’ listings for one Gotoh tuner; other tuners are sold with 6 mm posts. The hole size, the spacing and the distance to the headstock’s edge are starting values. Measure your tuners.</p>

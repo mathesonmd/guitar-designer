@@ -75,6 +75,7 @@ export default function AspireDialog({ design, onClose, toast }) {
     </>}>
       <p>This saves a cutting plan for the body, and an add-on that turns it into a finished Aspire job: the shapes on their layers, the contours, and every toolpath in order. You pick the bits from your own tool list, with your own feeds and speeds.</p>
       <p className="note warn" data-k="aspire-new">New and not yet run in Aspire itself. It has only been tested against Vectric’s documentation, and nothing has been cut from it. The neck is not in it yet.</p>
+      <p className="note" data-k="aspire-vcarve">VCarve Pro runs add-ons too, but one can’t make 3D shapes there, so the contours would be left out. VCarve Desktop doesn’t run add-ons.</p>
       {plan.problems.map((t) => <p key={t} className="warnline" data-k="aspire-problem">{t}</p>)}
       <div className="camlay">
         <div>

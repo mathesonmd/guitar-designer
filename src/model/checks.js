@@ -1,6 +1,7 @@
 // Buildability checks. Everything here is geometry: what the chosen router bit can and cannot cut,
 // how much wood is left between features, and whether parts land on the body.
 // Each finding: { level: 'warn' | 'note' | 'ok', title, detail, at?: {x, y}, ref? }
+import { coverChecks } from './cover.js';
 import { isHeadless, fingerRoom } from './headless.js';
 import { FINGER_ROOM } from '../data/headless.js';
 import { fholeRoom } from './hollow.js';
@@ -208,6 +209,7 @@ export function runChecks(design, g, solid) {
     if (below - 2 < need) out.push({ level: 'warn', ref: p.id, at: b.edge, title: `The clip’s side screw sits too near the top edge`, detail: `It would go in ${below > 0 ? `only ${L(below)} below` : 'above'} the edge, into the roundover or binding. Lower the pickguard.` });
     else if (b.ok) out.push({ level: 'ok', ref: p.id, title: `The ${low(p.name)} floats ${L(f.lift)} above the top, and its clip reaches`, detail: `The clip’s screw is ${L(b.reach)} from the edge, and its side screw goes in ${L(below)} below the top edge. Drill that hole by hand: it is in no file.` });
   }
+  out.push(...coverChecks(design, g, L));
   for (const v of g.cavities) if (v.tight) out.push({ level: 'warn', ref: v.id, title: `No room for the ${low((design.cavities.find((c) => c.id === v.id) || {}).name || 'cavity')} under its plate`, detail: 'Nothing is left between the plate’s edge and its screws. Leave less wood there, move the cavity under the plate, or make the plate bigger. Until then it is in no file.' });
     else if (v.lost > 20) out.push({ level: 'note', ref: v.id, title: `Part of the ${low((design.cavities.find((c) => c.id === v.id) || {}).name || 'cavity')} is cut off`, detail: 'The wood left for the plate’s edge and screws cuts it into pieces. Only the piece with the parts, or the largest, is drawn and saved.' });
     else if (!v.poly) out.push({ level: 'note', ref: v.id, title: `${(design.cavities.find((c) => c.id === v.id) || {}).name || 'A rout'} has no parts to follow`, detail: 'It is drawn once parts are mounted there. Until then it is in no file.' });

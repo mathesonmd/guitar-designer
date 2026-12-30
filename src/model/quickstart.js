@@ -88,7 +88,7 @@ function placeControls(d, a) {
   }
   const bassy = isBass(d), row = [...(a.sw === 'none' ? [] : [a.sw]), ...Array(a.pots).fill('pot')], spots = (a.rout === 'guard' && !bassy && sSpots(d, row)) || rowOf(d, row, a.rout, a.short);
   d = { ...d, controls: row.map((k, i) => makePart(newId('ct'), k, spots[i].x, spots[i].y, k === 'blade' ? { angle: spots[i].angle || 0 } : {})) };
-  if (a.rout === 'back' && row.length) { const c = defaultFollow(null, newId('cv'), 'Control cavity', T); d = { ...d, cavities: [{ ...c, depth: T - 6.35 }] }; }
+  if (a.rout === 'back' && row.length) { const c = defaultFollow(null, newId('cv'), 'Control cavity', T); d = { ...d, cavities: [{ ...c, depth: T - 6.35, cover: true }] }; }
   if (!a.guard) return d;
   const key = a.rout === 'back' && a.shape !== 'doublecut' ? 't' : isBass(d) ? 'pbass' : 's';
   return withGuard(d, startingGuard(d, key, newId('pl'), key === 's' ? sRing(d, a.rout === 'back') : a.rout === 'guard' ? snugGuard(d) : undefined), newId);
