@@ -1,10 +1,12 @@
 // The moves of toolpaths.js written as G-code: plain G0, G1, G2 and G3 with absolute coordinates, and arc centers as I and J
 // from the start of the arc. No canned cycles, no subroutines and no cutter compensation, so there is little for one control to
-// read differently from another. Tool changes are "T3 M6", with "G43 H3" after them when the control keeps tool lengths.
+// read differently from another. Tool changes are "T3 M6", with "G43 H3" after them when the control keeps tool lengths. Brackets for comments, G94, G43 with H, M0 and M30 are all in use on Centroid's CNC12 (its operator
+// manuals and the posts people run on it). Its M6 also sends Z home before anything else, so for `control: 'centroid'` the bit goes across
+// while it is still up there, clear of a tool rack and clamps, and only then down. On other controls Z may be anywhere, so it is raised first.
 const plain = (s) => String(s).normalize('NFKD').replace(/[\u2018\u2019]/g, "'").replace(/[^\x20-\x7e]/g, '').replace(/[()]/g, ' ').replace(/ +/g, ' ').trim();
 
 // `sides` from toolpaths(), `tools` { key: { n, rpm, feed, plunge } } in mm and minutes. `post`: { units, changer, lengths, zero,
-// wait }. With no changer each bit has a file of its own. Returns [{ side, title, bits, text, minutes, name }].
+// wait, control }. With no changer each bit has a file of its own. Returns [{ side, title, bits, text, minutes, name }].
 export function writeGcode(sides, plan, tools, post) {
   const inch = post.units === 'in', k = inch ? 1 / 25.4 : 1, dp = inch ? 4 : 3, zero = post.zero === 'bed' ? 0 : plan.T, num = (v) => { const s = (v * k).toFixed(dp); return +s === 0 ? '0.0' : s.replace(/0+$/, '').replace(/\.$/, '.0'); }, fnum = (v) => (v * k).toFixed(inch ? 1 : 0), sizes = new Map(plan.bits.map((b) => [b.key, b])), high = plan.T + plan.shop.safe, files = [];
   sides.forEach((side, at) => {
@@ -24,14 +26,14 @@ export function writeGcode(sides, plan, tools, post) {
       };
       say(`${plan.name || 'Guitar'}: ${side.title}${sides.length > 1 ? `, cut ${at ? 'second' : 'first'}` : ''}${groups.length > 1 ? `, file ${gi + 1} of ${groups.length}` : ''}`); say('Black Chapel Studios Guitar Designer');
       say(`Blank ${num(plan.W)} x ${num(plan.L)} x ${num(plan.T)} ${inch ? 'inches' : 'mm'}`); say(`X0 Y0 is the bottom left corner of the blank. Z0 is the ${post.zero === 'bed' ? 'machine bed' : 'face that is up'}`);
-      for (const b of bits) say(`T${tools[b].n}: ${num(sizes.get(b).d)} ${sizes.get(b).what}`); say('Run it in the air first');
-      L.push(`${inch ? 'G20' : 'G21'} G17 G90 G40 G49 G80 G94`, 'G54'); let spindle = null;
+      for (const b of bits) say(`T${tools[b].n}: ${num(sizes.get(b).d)} ${sizes.get(b).what}`); say('BETA. Run it in the air first');
+      L.push(`${inch ? 'G20' : 'G21'} G17 G90 G40 G49 G80 G94`, 'G54'); let spindle = null, aloft = false;
       for (const s of grp.steps) {
         const t = tools[s.bit];
-        if (spindle !== s.bit) { if (spindle) { go('G0', { z: high }); L.push('M5'); } mode = ''; f = null; if (post.changer) { L.push(`T${t.n} M6`); } if (post.lengths) L.push(`G43 H${t.n}`); L.push(`S${Math.round(t.rpm)} M3`); if (post.wait > 0) L.push(`G4 P${post.wait}`); spindle = s.bit; pos = { x: null, y: null, z: null }; minutes += (post.change || 0) / 60; go('G0', { z: high }); }
+        if (spindle !== s.bit) { if (spindle) { go('G0', { z: high }); L.push('M5'); } mode = ''; f = null; if (post.changer) { L.push(`T${t.n} M6`); } if (post.lengths) L.push(`G43 H${t.n}`); L.push(`S${Math.round(t.rpm)} M3`); if (post.wait > 0) L.push(`G4 P${post.wait}`); spindle = s.bit; pos = { x: null, y: null, z: null }; minutes += (post.change || 0) / 60; aloft = post.control === 'centroid' && post.changer; if (!aloft) go('G0', { z: high }); }
         say(`${s.op.n}. ${s.name}`);
         for (const m of s.moves) {
-          if (m.k === 'over') { go('G0', { z: high }); go('G0', { x: m.x, y: m.y }); }
+          if (m.k === 'over') { if (aloft) { go('G0', { x: m.x, y: m.y }); go('G0', { z: high }); aloft = false; } else { go('G0', { z: high }); go('G0', { x: m.x, y: m.y }); } }
           else if (m.k === 'down') { if (m.gentle) { go('G0', { z: Math.max(m.z, Math.min(high, plan.T + 1)) }); go('G1', { z: m.z }, t.plunge); } else go('G0', { z: Math.min(m.z, high) }); }
           else if (m.k === 'lift') go('G0', { z: m.z });
           else if (m.k === 'cut') go('G1', { x: m.x, y: m.y, z: m.z }, m.slow && pos.z !== null && m.z < pos.z - 1e-6 ? (Math.hypot(m.x - pos.x, m.y - pos.y) > 1e-6 ? Math.min(t.feed, t.plunge * 2) : t.plunge) : t.feed);

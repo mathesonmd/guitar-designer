@@ -127,10 +127,10 @@ export default function CutDialog({ design, onClose, toast }) {
       <Seg wide label="How to cut it" value={shop.how} onChange={(v) => set({ how: v })} options={[{ value: 'gcode', label: 'G-code from here' }, { value: 'aspire', label: 'Vectric Aspire' }]} />
       {own ? <>
         <p>This makes the toolpaths and the G-code for the body, with no other program. Contours are cut in passes that follow the shape, pockets and the outline get a light last pass, and all the work for one bit is done together.</p>
-        <p className="note warn" data-k="cut-new">New. It has only been cut on screen, never on a router. The neck is not in it yet.</p>
+        <p className="note warn" data-k="cut-new">Beta. It has only been cut on screen, never on a router. The neck is not in it yet.</p>
       </> : <>
         <p>This saves a cutting plan for the body, and an add-on that turns it into a finished Aspire job: the shapes on their layers, the contours, and every toolpath in order. You pick the bits from your own tool list, with your own feeds and speeds.</p>
-        <p className="note warn" data-k="aspire-new">New and not yet run in Aspire itself. It has only been tested against Vectric’s documentation, and nothing has been cut from it. The neck is not in it yet.</p>
+        <p className="note warn" data-k="aspire-new">Beta, and not yet run in Aspire itself. It has only been tested against Vectric’s documentation, and nothing has been cut from it. The neck is not in it yet.</p>
         <p className="note" data-k="vcarve">In VCarve Pro the add-on makes everything but the arm, belly and edge contours. VCarve Desktop can’t run add-ons: use the files for CNC there.</p>
       </>}
       {plan.problems.map((t) => <p key={t} className="warnline" data-k="aspire-problem">{t}</p>)}
@@ -183,6 +183,7 @@ export default function CutDialog({ design, onClose, toast }) {
         <h4>Your bits <Basis kind="" text={CAM_HOW.bits} /></h4>
         <div className="bitwrap"><table className="bits" data-k="own-bits"><thead><tr><th>Bit</th>{FIELDS.map(([f, name, , kind]) => <th key={f}>{name}{kind ? <span>{kind === 'rpm' ? 'rpm' : kind === 'min' ? `${u}/min` : u}</span> : null}</th>)}<th>Has to reach</th></tr></thead>
           <tbody>{plan.bits.map((b) => { const t = cleanBit(shop.bits[b.key]); return <tr key={b.key}><td>{size(b.d)} {b.what.replace(/, .*/, '').toLowerCase()}</td>{FIELDS.map(([f, name, digits, kind]) => { const c = kind === 'min' || kind === 'len' ? k : 1; return <td key={f}>{f === 'flute' && b.key.startsWith('drill') ? '' : <BitBox id={`bit-${b.key}-${f}`} label={`${name}, ${size(b.d)} ${b.what}`} value={t[f] / c} digits={digits} onChange={(v) => setBit(b.key, f, v * c)} />}</td>; })}<td className="v">{b.depth ? size(b.depth) : ''}</td></tr>; })}</tbody></table></div>
+        <Row label="Router control" basis={<Basis text={CAM_HOW.control} />}><Seg label="Router control" value={shop.control} onChange={(v) => set({ control: v })} options={[{ value: 'centroid', label: 'Centroid CNC12' }, { value: 'other', label: 'Another' }]} /></Row>
         <Row label="My router changes its own bits" basis={<Basis text={CAM_HOW.changer} />}><Check checked={shop.changer} onChange={(v) => set({ changer: v })} /></Row>
         <Row label="The control keeps tool lengths (G43)" basis={<Basis text={CAM_HOW.lengths} />}><Check checked={shop.lengths} onChange={(v) => set({ lengths: v })} /></Row>
       </> : <>

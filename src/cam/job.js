@@ -21,7 +21,7 @@ export function* makeJob(plan, shop, units) {
   yield 'Working out the toolpaths…';
   const sides = toolpaths(plan, { tools, clearStep: shop.clearStep, finishStep: shop.finishStep || shop.finish / 10, skin: shop.skin, slope: shop.slope, passes: shop.passes, oneWay: shop.oneWay, wall: shop.wall });
   yield 'Writing the G-code…';
-  const files = writeGcode(sides, plan, tools, { units, changer: shop.changer, lengths: shop.lengths, zero: shop.zero, wait: 0 }), numbers = Object.fromEntries(plan.bits.map((b) => [tools[b.key].n, { d: b.d, ball: b.key === 'finish' }])), checks = [];
+  const files = writeGcode(sides, plan, tools, { units, changer: shop.changer, lengths: shop.lengths, zero: shop.zero, wait: 0, control: shop.control }), numbers = Object.fromEntries(plan.bits.map((b) => [tools[b.key].n, { d: b.d, ball: b.key === 'finish' }])), checks = [];
   for (const side of plan.ordered) {
     yield `Cutting the ${side.title.toLowerCase()} on screen…`;
     const mine = files.filter((f) => f.side === side.side), cut = cutBlank(mine.map((f) => ({ text: f.text, tool: shop.changer ? null : tools[f.bits[0]].n })), { W: plan.W, L: plan.L, T: plan.T, z0: shop.zero === 'bed' ? 0 : plan.T, bits: numbers, grid: 0.6 }), r = check(cut, wanted(plan, side, cut, shapesOf(side)));
@@ -34,7 +34,7 @@ const EOL = '\r\n', ways = { level: 'along the slope, so each pass stays close t
 export const fileNames = (job, name, ext) => job.files.map((f) => { const same = job.files.filter((q) => q.side === f.side), k = same.indexOf(f); return `${f.order + 1}-${name}-${f.side}${same.length > 1 ? `-${k + 1}-${f.bits[0]}` : ''}.${ext}`; });
 export function readme(job, plan, shop, units, names) {
   const k = units === 'in' ? 25.4 : 1, u = units === 'in' ? 'in' : 'mm', s = (v) => `${+(v / k).toFixed(units === 'in' ? 3 : 1)} ${u}`, t = bitsOf(plan, shop), off = (v) => (v < 0.0005 * 25.4 ? `under ${s(0.0254)}` : s(v)), L = [];
-  L.push(`${plan.name || 'Guitar'}`, 'G-code for the body, from the Black Chapel Studios Guitar Designer', '', 'THIS IS A FIRST VERSION', 'The files were cut on screen and compared with the design. They have not been run on a router. Look at them in your', 'control\'s own preview, then run them in the air above the blank, before you cut wood you care about.', '');
+  L.push(`${plan.name || 'Guitar'}`, 'G-code for the body, from the Black Chapel Studios Guitar Designer', '', 'THIS IS A BETA', 'The files were cut on screen and compared with the design. They have not been run on a router. Look at them in your', 'control\'s own preview, then run them in the air above the blank, before you cut wood you care about.', '');
   L.push('THE BLANK', `  ${s(plan.W)} wide, ${s(plan.L)} long, planed to exactly ${s(plan.T)} thick. The grain runs along its length.`, `  X0 Y0 is the bottom left corner of the blank, for both sides. Z0 is the ${shop.zero === 'bed' ? 'machine bed under the blank' : 'face that is up'}.`);
   if (plan.dowels.length) L.push(`  Dowels: ${s(shop.dowel)}, on the centerline, ${plan.dowels.map((d) => s(d.y)).join(' and ')} up from the bottom edge. The first cut drills them`, '  through the blank and into the spoilboard. The router then stops: push the dowels in below the surface of the wood, and press start.', '  For the second side, turn the blank over like the page of a book, onto the same dowels.');
   else if (!plan.one) L.push('  Blocks at the bottom left corner. Turn the blank over like the page of a book, against the same blocks.');

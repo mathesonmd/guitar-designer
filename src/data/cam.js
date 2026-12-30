@@ -32,7 +32,8 @@ export const CAM_START = {
   wall: 'conventional', // the way round that pass runs: 'conventional' or 'climb'
   clearStep: 0.45,      // between clearing passes, as a part of the bit's diameter
   slope: 0.05,          // how steeply the bit goes down into solid wood (about 3 degrees)
-  changer: true, lengths: true, ext: 'nc', bits: {},
+  changer: true, lengths: true, control: 'other', // 'centroid' (CNC12) or 'other': src/cam/gcode.js says what differs
+  ext: 'nc', bits: {},
 };
 export const CAM_BLANK = { w: 14 * IN, l: 18 * IN, step: IN / 2, most: 60 * IN };
 // Solid wood kept between a dowel, or the edge of the blank, and the path of the outline's bit; and outside a dowel. (assumed)
@@ -57,7 +58,7 @@ export function cleanCam(raw) {
   for (const k of Object.keys(CAM_LIMITS)) { const v = raw && Number(raw[k]); if (raw && raw[k] !== null && raw[k] !== '' && Number.isFinite(v)) s[k] = Math.max(CAM_LIMITS[k][0], Math.min(CAM_LIMITS[k][1], v)); }
   s.tabs = Math.round(s.tabs);
   const pick = (k, list) => { if (raw && list.includes(raw[k])) s[k] = raw[k]; };
-  pick('align', ['dowels', 'blocks']); pick('first', ['top', 'back']); pick('outline', ['second', 'both']); pick('zero', ['top', 'bed']); pick('how', ['gcode', 'aspire']); pick('passes', ['auto', 'grain', 'edge']); pick('wall', ['conventional', 'climb']); pick('ext', ['nc', 'tap', 'gcode', 'ngc', 'txt', 'cnc']); pick('oneWay', [true, false]); pick('changer', [true, false]); pick('lengths', [true, false]);
+  pick('align', ['dowels', 'blocks']); pick('first', ['top', 'back']); pick('outline', ['second', 'both']); pick('zero', ['top', 'bed']); pick('how', ['gcode', 'aspire']); pick('passes', ['auto', 'grain', 'edge']); pick('wall', ['conventional', 'climb']); pick('ext', ['nc', 'tap', 'gcode', 'ngc', 'txt', 'cnc']); pick('oneWay', [true, false]); pick('changer', [true, false]); pick('control', ['other', 'centroid']); pick('lengths', [true, false]);
   s.bits = Object.fromEntries(Object.entries((raw && raw.bits) || {}).filter(([k]) => /^(rough|finish|small|drill-[\d.]+)$/.test(k)).map(([k, v]) => [k, cleanBit(v)]));
   return s;
 }

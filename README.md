@@ -8,7 +8,7 @@ for cutting pockets and holes on a CNC router, and a 3D model of the body (STEP 
 
     npm install
     npm run build          # writes dist/index.html and dist/artifact.html
-    npm test               # 512 geometry and export tests (Node, no browser)
+    npm test               # 513 geometry and export tests (Node, no browser)
     npm run test:browser   # builds, then clicks through the page in headless Chromium
     python3 tools/check_exports.py   # re-reads the files the click-through saved, with its own parsers
 
@@ -204,7 +204,7 @@ and the contours, for 3D machining, while the pockets are cut from the vectors.
 
 ## Toolpaths and G-code of our own
 
-"G-code from here" in "Cut it on a CNC router" (the Export stage) makes the toolpaths and writes the G-code with no other program. **It has only
+"G-code from here" in "Cut it on a CNC router" (the Export stage) makes the toolpaths and writes the G-code with no other program. **It is a beta: it has only
 been cut on screen, never on a router**, and the window says so. It cuts the same plan as the Aspire add-on (next section).
 
 - **The builder types each bit's tool number, speed, feed, plunge, depth per pass and cutting length.** None is built in, and nothing is made
@@ -217,7 +217,7 @@ been cut on screen, never on a router**, and the window says so. It cuts the sam
   outline is cut last with tabs. Roundovers are left square for a router.
 - **Bit changes** (`fewestChanges`): all the work for one bit is done together, as far as the order allows, and the second side starts with
   the bit already in the spindle. Without a changer there is one file per bit.
-- **G-code** (`gcode.js`): plain G0 to G3, T and M6, G43 if wanted, inches or millimeters. X0 Y0 is the blank's bottom left corner and Z0 the face
+- **G-code** (`gcode.js`): plain G0 to G3, T and M6, G43 if wanted, inches or millimeters. For Centroid's CNC12, whose M6 sends Z home, the bit crosses at that height after a change and then comes down. X0 Y0 is the blank's bottom left corner and Z0 the face
   that is up. The router stops after the dowel holes.
 - **The check** (`simulate.js`, `job.js`): the finished file is read back by its own reader, cut out of a blank on screen, and compared with the
   design. A cut more than 0.15 mm too deep, a fast move through wood or a line it cannot read means there is nothing to save. Wood left standing does not stop it, but is said. The 1.2 mm beside an edge

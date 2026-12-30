@@ -60,3 +60,9 @@ test('flush covers: the recess, a finger notch and magnets are cut as drawn, and
 test('a stepped end to press is cut, and the slivers a round bit leaves in its corners are said', () => {
   const { r } = job(lidded((l) => withMagnet({ ...l, hold: 'magnets', open: 'tip', tipStep: true }, 6, 3))), c = r.checks[1]; assert.match(r.sides[1].steps.map((s) => s.name).join(), /end to press/); assert.ok(c.ok); assert.ok(c.deep < 0.05); assert.ok(c.proudArea < 25, `${c.proudArea} square mm`); assert.equal(c.left, c.proudArea > 3);
 });
+test('Centroid: after every tool change the bit goes across before it comes down, and the cut is the same', () => {
+  const d = shaped('doublecut'), { r } = job(d, { control: 'centroid' }), { r: other } = job(d), after = (t) => [...t.matchAll(/M6\r\nG43 H\d+\r\nS\d+ M3\r\n\(.*\)\r\n(.*)\r\n(.*)/g)].map((m) => [m[1], m[2]]);
+  clean(r, 'Centroid'); const seen = r.files.flatMap((f) => after(f.text)); assert.ok(seen.length >= 4, `${seen.length} changes`); for (const [a, b] of seen) { assert.match(a, /^G0 X\S+ Y\S+$/); assert.match(b, /^Z\S+$/); }
+  assert.equal(r.files.flatMap((f) => f.text.match(/M6/g) || []).length, seen.length, 'every one of them'); assert.match(other.files[0].text, /M3\r\nG0 Z/); assert.match(r.files[0].text, /\(BETA\. Run it in the air first\)/);
+  const { r: hand } = job(d, { control: 'centroid', changer: false }); assert.match(hand.files[0].text, /M3\r\nG0 Z/, 'with no M6 to raise it, Z goes up first'); clean(hand, 'by hand');
+});
