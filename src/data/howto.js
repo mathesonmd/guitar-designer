@@ -199,6 +199,6 @@ export const CAM_HOW = {
   wall: 'Start with Conventional. Try Climb on a scrap if the walls come out torn.',
   bits: 'Copy these from the tool list you use now. Use numbers you have already cut this wood with.',
   changer: 'Turn this off if you change bits by hand. Each bit then gets its own file.',
-  control: 'Pick Centroid CNC12 if that is the program on your router’s computer. After a tool change, the bit then moves across while it is still all the way up.',
-  lengths: 'Leave this on if your control keeps a length for each tool. Check the first lines of a file it already runs: look for G43.',
+  control: 'Pick Centroid CNC12 if that is the program on your router’s computer. The files then follow Avid CNC’s own format for it, and the bit goes all the way up before it crosses to a new cut.',
+  lengths: 'Leave this on if your control keeps a length for each tool. Check the first lines of a file it already runs: look for G43 after the tool change.',
 };

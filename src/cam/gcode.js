@@ -1,18 +1,20 @@
 // The moves of toolpaths.js written as G-code: plain G0, G1, G2 and G3 with absolute coordinates, and arc centers as I and J
 // from the start of the arc. No canned cycles, no subroutines and no cutter compensation, so there is little for one control to
-// read differently from another. Tool changes are "T3 M6", with "G43 H3" after them when the control keeps tool lengths. Brackets for comments, G94, G43 with H, M0 and M30 are all in use on Centroid's CNC12 (its operator
-// manuals and the posts people run on it). Its M6 also sends Z home before anything else, so for `control: 'centroid'` the bit goes across
-// while it is still up there, clear of a tool rack and clamps, and only then down. On other controls Z may be anywhere, so it is raised first.
+// read differently from another. Tool changes are "T3 M6", with "G43 H3" after them when the control keeps tool lengths. For `control: 'centroid'` the file follows the post that Avid CNC
+// publishes for its Centroid (EX) controllers, version 1.2: comments after a semicolon, and "G53 Z0", which sends Z all the way up, at the
+// start, after each change of bit and at the end. The bit then goes across while it is up there, clear of a tool rack and clamps, and
+// only then down. That post writes no G43; people with a tool changer add it, so here it is a choice.
+
 const plain = (s) => String(s).normalize('NFKD').replace(/[\u2018\u2019]/g, "'").replace(/[^\x20-\x7e]/g, '').replace(/[()]/g, ' ').replace(/ +/g, ' ').trim();
 
 // `sides` from toolpaths(), `tools` { key: { n, rpm, feed, plunge } } in mm and minutes. `post`: { units, changer, lengths, zero,
 // wait, control }. With no changer each bit has a file of its own. Returns [{ side, title, bits, text, minutes, name }].
 export function writeGcode(sides, plan, tools, post) {
-  const inch = post.units === 'in', k = inch ? 1 / 25.4 : 1, dp = inch ? 4 : 3, zero = post.zero === 'bed' ? 0 : plan.T, num = (v) => { const s = (v * k).toFixed(dp); return +s === 0 ? '0.0' : s.replace(/0+$/, '').replace(/\.$/, '.0'); }, fnum = (v) => (v * k).toFixed(inch ? 1 : 0), sizes = new Map(plan.bits.map((b) => [b.key, b])), high = plan.T + plan.shop.safe, files = [];
+  const inch = post.units === 'in', k = inch ? 1 / 25.4 : 1, dp = inch ? 4 : 3, zero = post.zero === 'bed' ? 0 : plan.T, num = (v) => { const s = (v * k).toFixed(dp); return +s === 0 ? '0.0' : s.replace(/0+$/, '').replace(/\.$/, '.0'); }, fnum = (v) => (v * k).toFixed(inch ? 1 : 0), sizes = new Map(plan.bits.map((b) => [b.key, b])), high = plan.T + plan.shop.safe, files = [], cen = post.control === 'centroid';
   sides.forEach((side, at) => {
     const groups = []; for (const s of side.steps) { const g = groups[groups.length - 1]; if (g && (post.changer || g.bit === s.bit)) g.steps.push(s); else groups.push({ bit: s.bit, steps: [s] }); }
     groups.forEach((grp, gi) => {
-      const L = [], say = (s) => L.push(`(${plain(s)})`), bits = [...new Set(grp.steps.map((s) => s.bit))]; let pos = { x: null, y: null, z: null }, f = null, minutes = 0, mode = '';
+      const L = [], say = (s) => L.push(cen ? `; ${plain(s)}` : `(${plain(s)})`), bits = [...new Set(grp.steps.map((s) => s.bit))]; let pos = { x: null, y: null, z: null }, f = null, minutes = 0, mode = '';
       const same = (a, b) => num(a) === num(b);
       const go = (g, to, feed, arc) => {
         // An arc whose ends round to the same point would be run as a whole circle. One that short is written as a line, or not at all.
@@ -27,10 +29,10 @@ export function writeGcode(sides, plan, tools, post) {
       say(`${plan.name || 'Guitar'}: ${side.title}${sides.length > 1 ? `, cut ${at ? 'second' : 'first'}` : ''}${groups.length > 1 ? `, file ${gi + 1} of ${groups.length}` : ''}`); say('Black Chapel Studios Guitar Designer');
       say(`Blank ${num(plan.W)} x ${num(plan.L)} x ${num(plan.T)} ${inch ? 'inches' : 'mm'}`); say(`X0 Y0 is the bottom left corner of the blank. Z0 is the ${post.zero === 'bed' ? 'machine bed' : 'face that is up'}`);
       for (const b of bits) say(`T${tools[b].n}: ${num(sizes.get(b).d)} ${sizes.get(b).what}`); say('BETA. Run it in the air first');
-      L.push(`${inch ? 'G20' : 'G21'} G17 G90 G40 G49 G80 G94`, 'G54'); let spindle = null, aloft = false;
+      L.push(`${inch ? 'G20' : 'G21'} G17 G90 G40 G49 G80 G94`, 'G54'); if (cen) L.push('G53 Z0'); let spindle = null, aloft = false;
       for (const s of grp.steps) {
         const t = tools[s.bit];
-        if (spindle !== s.bit) { if (spindle) { go('G0', { z: high }); L.push('M5'); } mode = ''; f = null; if (post.changer) { L.push(`T${t.n} M6`); } if (post.lengths) L.push(`G43 H${t.n}`); L.push(`S${Math.round(t.rpm)} M3`); if (post.wait > 0) L.push(`G4 P${post.wait}`); spindle = s.bit; pos = { x: null, y: null, z: null }; minutes += (post.change || 0) / 60; aloft = post.control === 'centroid' && post.changer; if (!aloft) go('G0', { z: high }); }
+        if (spindle !== s.bit) { if (spindle) { go('G0', { z: high }); L.push('M5'); } mode = ''; f = null; if (post.changer) { L.push(`T${t.n} M6`); if (cen) L.push('G53 Z0'); } if (post.lengths) L.push(`G43 H${t.n}`); L.push(`S${Math.round(t.rpm)} M3`); if (post.wait > 0) L.push(`G4 P${post.wait}`); spindle = s.bit; pos = { x: null, y: null, z: null }; minutes += (post.change || 0) / 60; aloft = cen; if (!aloft) go('G0', { z: high }); }
         say(`${s.op.n}. ${s.name}`);
         for (const m of s.moves) {
           if (m.k === 'over') { if (aloft) { go('G0', { x: m.x, y: m.y }); go('G0', { z: high }); aloft = false; } else { go('G0', { z: high }); go('G0', { x: m.x, y: m.y }); } }
@@ -40,9 +42,9 @@ export function writeGcode(sides, plan, tools, post) {
           else if (m.k === 'arc') go(m.ccw ? 'G3' : 'G2', { x: m.x, y: m.y, z: m.z }, t.feed, m);
         }
         // the dowels go in before anything else is cut
-        if (s.op.layers.includes('DOWELS')) { go('G0', { z: high }); L.push('M5'); say('Push the dowels in, below the surface of the wood, then press start'); L.push('M0', `S${Math.round(t.rpm)} M3`); }
+        if (s.op.layers.includes('DOWELS')) { go('G0', { z: high }); if (cen) { L.push('G53 Z0'); aloft = true; mode = ''; pos = { ...pos, z: null }; } L.push('M5'); say('Push the dowels in, below the surface of the wood, then press start'); L.push('M0', `S${Math.round(t.rpm)} M3`); }
       }
-      go('G0', { z: high }); L.push('M5'); if (post.lengths) L.push('G49'); L.push('M30', '');
+      go('G0', { z: high }); if (cen) L.push('G53 Z0'); L.push('M5'); if (post.lengths) L.push('G49'); L.push('M30', '');
       files.push({ side: side.side, title: side.title, order: at, bits, minutes, text: L.join('\r\n') });
     });
   });

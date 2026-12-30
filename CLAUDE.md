@@ -336,6 +336,7 @@ confirmed. If the `gmsh` Python package is installed it also opens the STEP file
 - Same day, on publishing it: "I'll create a full guitar and create files to run in the next few days and we can vet all this. We can mark all this as
   beta until then. My AvidCNC runs on g-code exported by any software post-processor. I've run it mostly with Aspire, but also with our ski designer
   directly. I'm on Centroid 12." So the CNC window, its files and the Aspire add-on say beta until he has cut with them, and "Router control" has Centroid.
+  That choice follows Avid CNC's published post for its Centroid controllers (`gcode.js`). It writes no G43, ours can: his own file will show which is right.
 - Look at the neck before sending him any change: the "Back of headstock" view in the app, and a shaded
   rendering of the saved STL itself (he judges the STL in a shiny viewer, where seams show that the app's
   picture hides). The first headstock was sent checked by numbers only.

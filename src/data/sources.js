@@ -115,6 +115,7 @@ export const SOURCES = {
   shopCnc: { title: 'How Black Chapel Studios cuts bodies on its CNC router: bits, dowels and blank sizes', url: null },
   woodwebCurves: { title: 'WOODWEB: Machining Curves in Hardwood', url: 'https://woodweb.com/knowledge_base/Machining_Curves_in_Hardwood.html' },
   cookbookStepover: { title: 'CNCCookbook: CNC stepover', url: 'https://www.cnccookbook.com/cnc-stepover' },
+  avidPost: { title: 'Avid CNC: its Vectric post for Centroid (EX) controllers, version 1.2', url: 'https://www.avidcnc.com/support/instructions/software/downloads/vectric/' },
   fretboardDesigner: { title: 'Black Chapel Fretboard Designer', url: 'https://www.blackchapelstudios.com/fretboard-designer' },
   neckAngleCalculator: { title: 'Black Chapel Neck Angle Calculator (inside the Fretboard Designer): its starting values', url: 'https://www.blackchapelstudios.com/fretboard-designer' },
 };
