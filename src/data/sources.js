@@ -106,6 +106,7 @@ export const SOURCES = {
   stewBassDual: { title: 'StewMac: dual-load bass bridge', url: 'https://www.stewmac.com/parts-and-hardware/all-hardware-and-parts-by-instrument/electric-bass-parts/electric-bass-bridges/stewmac-dual-load-bass-bridge/' },
   hipshotTuner: { title: 'Hipshot: 1/2 in Ultralite licensed bass tuner', url: 'https://hipshotproducts.com/collections/bass-hardware/products/hb6-1-2-ultralite-licensed-bass-tuning-machine' },
   shop: { title: 'Black Chapel Studios T-style and J-style class templates (shop files)', url: null },
+  shopCnc: { title: 'How Black Chapel Studios cuts bodies on its CNC router: bits, dowels and blank sizes', url: null },
   fretboardDesigner: { title: 'Black Chapel Fretboard Designer', url: 'https://www.blackchapelstudios.com/fretboard-designer' },
   neckAngleCalculator: { title: 'Black Chapel Neck Angle Calculator (inside the Fretboard Designer): its starting values', url: 'https://www.blackchapelstudios.com/fretboard-designer' },
 };

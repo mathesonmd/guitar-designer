@@ -8,7 +8,7 @@ for cutting pockets and holes on a CNC router, and a 3D model of the body (STEP 
 
     npm install
     npm run build          # writes dist/index.html and dist/artifact.html
-    npm test               # 454 geometry and export tests (Node, no browser)
+    npm test               # 471 geometry and export tests (Node, no browser)
     npm run test:browser   # builds, then clicks through the page in headless Chromium
     python3 tools/check_exports.py   # re-reads the files the click-through saved, with its own parsers
 
@@ -199,6 +199,28 @@ CNC vectors, already placed in a block of stock and given their depths.
 
 **The 3D model**, with or without the pockets and holes in it. Without them it carries only the outline
 and the contours, for 3D machining, while the pockets are cut from the vectors.
+
+## Cutting it with Vectric Aspire
+
+"Cut it with Vectric Aspire" (the Export stage) saves a zip with a cutting plan for the body (`.bcplan`), an Aspire add-on (`.vgadget`, what
+Vectric calls a gadget) and a read-me. The add-on opens the plan, sets up the two-sided job, draws every shape on its layer, adds the contours as
+a 3D model and makes each toolpath in order. **It has never been run in Aspire itself**, and the window says so.
+
+- **The plan** (`src/export/cutplan.js`): the body centered in its blank, dowels on the blank's centerline outside the path of the outline's bit
+  (or blocks at a corner), the side cut first, then each side's cuts: dowels, contours roughed and finished, pockets, holes, and the outline last,
+  with tabs. A tab never stands where a contour has taken the edge off the face that is down. A hole into a cavity only reaches the cavity. The
+  smallest blank that works is worked out unless one is typed in. A body with nothing cut from the back is one-sided.
+- **The contours** are measured off the same checked CAD solid as the STL, without its pockets, as a height every 0.5 mm. Past the body's edge the
+  height carries on level, so the finishing bit runs off the edge instead of diving down the wall.
+- **Bits**: a pocket is roughed with the large bit, and the small one follows only where the large one cannot reach inside the body. The add-on asks
+  for each bit from the person's own tool list and refuses one of the wrong size. No feed, speed or pass depth is ever written.
+- **Left out and said**: holes with no depth entered, rounded edges, binding and purfling channels, corners tighter than any bit. A semi-hollow
+  body is refused, and the neck is not in the plan yet. The settings are kept on the computer, not in the design (`src/data/cam.js`).
+- **The add-on** (`src/export/gadget/Black_Chapel_Guitar.lua`) is our own code, written from Vectric's documentation. If Aspire will not place
+  tabs, the outline stops short of cutting through. VCarve has no 3D, so there the contours are skipped and reported.
+- **Tests**: `test/aspire-stand-in.lua` is a strict stand-in for the parts of Aspire the add-on uses; it refuses any call that differs from the
+  documentation. `test/cutplan.test.mjs` runs the add-on against it, works out what the recorded toolpaths leave, turns the back over, and compares
+  that with the design every 5 mm. The interpreter is `fengari` (a development tool only, not part of the page).
 
 ## The 3D model (STEP and STL)
 
@@ -842,6 +864,8 @@ to open the measurements, which hold the rest: heel width, nut to heel, pocket d
 
 ## Not built yet
 
+In the Aspire cutting plan: the neck and headstock, semi-hollow bodies, binding and purfling channels, roundovers, feeds and speeds; our own G-code for people without Aspire.
+
 The Neck Angle Calculator's own page and its printed templates, side dots on the guitar's drawing, the fretboard's radius in the 3D picture, cutting an angled
 pocket (the angle is worked out and reported only), a carved top's rise in the bridge height check,
 a neck plate in any file, wood grain, bursts and aged finishes, exact models of real hardware (and loading a maker's own model), the T-style bridge pickup in the 3D picture, fine tuners, engraving on a plate,
@@ -867,4 +891,5 @@ bending, tracing anything but the body's outline (pickups, a pickguard, a headst
   Open CASCADE exception).
 - Fetched from jsDelivr only when a fretboard's smooth 3D model is saved, not stored here: opencascade.js 1.1.1 (LGPL-2.1,
   the same kernel).
+- Used only by the tests: fengari 0.1.5 (MIT), a Lua interpreter.
 - `src/fretboard/gadget.js` holds the Vectric gadget the Fretboard Designer hands out, with its license inside.

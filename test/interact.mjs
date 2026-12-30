@@ -2047,6 +2047,29 @@ await step('a new design asks for a guitar or a bass, and a bass is offered bass
   for (let i = 0; i < 20 && JSON.stringify(await state()) !== JSON.stringify(before); i++) { await page.click('button[aria-label="Undo"]'); await settle(120); }
   assert((await state()).kind === before.kind, 'undo brings the guitar back');
 });
+await step('from the neck to the templates and on to the body: the drawing comes back showing the body', async () => {
+  await openSec('neck'); await settle(400); await openSec('routing'); await settle(400); await openSec('body'); await settle(400);
+  const v = await view(), b = await toScreen(0, 0); assert(b.y > v.top && b.y < v.top + v.h * 0.85, `the scale line sits at ${b.y.toFixed(0)}`);
+});
+await step('cut it with Aspire: the blank, the order of cuts, both sides, a blank too small, and the zip', async () => {
+  await openSec('routing'); await page.click('[data-k="open-aspire"]'); await settle(500);
+  const list = () => page.locator('[data-k="cuts"]').innerText(); assert(/Dowel holes/.test(await list()) && /Neck pocket/.test(await list()), await list());
+  assert(await page.locator('[data-k="cam-bits"] tr').count() >= 3, 'the bits are listed'); assert(/not yet run in Aspire/i.test(await page.locator('[data-k="aspire-new"]').innerText()), 'says it is new');
+  for (const t of await page.locator('.dialog .basis').evaluateAll((l) => l.map((e) => e.getAttribute('aria-label') || ''))) assert(t.length > 10 && t.length <= 260 && !/source|assumed from/i.test(t), t);
+  await page.screenshot({ path: path.join(out, 'aspire.png') });
+  await page.click('.dialog button:has-text("Back, cut second")'); await settle(300); assert(/outline/i.test(await list()), 'the outline is cut last, from the back: ' + await list()); await page.screenshot({ path: path.join(out, 'aspire-back.png') });
+  const box = page.locator('#cam-blankL'), was = await box.inputValue(); await box.fill('16'); await box.press('Tab'); await settle(400);
+  assert(await page.locator('[data-k="aspire-problem"]').count() >= 1 && await page.locator('[data-k="save-aspire"]').isDisabled(), 'a short blank is refused'); await page.click('[data-k="blankL-need"]'); await settle(400); assert(await box.inputValue() === was, 'and the size that works comes back');
+  await page.evaluate(() => { document.querySelector('.dialog .content').scrollTop = 0; });
+  const [d] = await Promise.all([page.waitForEvent('download', { timeout: 90000 }), page.click('[data-k="save-aspire"]')]); assert(/-aspire\.zip$/.test(d.suggestedFilename()), d.suggestedFilename());
+  const file = path.join(dl, d.suggestedFilename()); await d.saveAs(file); const raw = fs.readFileSync(file).toString('latin1'); for (const n of ['READ ME FIRST.txt', '.bcplan', 'Black_Chapel_Guitar.vgadget']) assert(raw.includes(n), n);
+  await page.keyboard.press('Escape'); await settle(200); assert(await page.locator('.dialog').count() === 0, 'closed');
+  await openSec('body'); const arm = page.locator('[data-grp="cont-arm"] .gh input'), on = await arm.isChecked(); if (!on) { await arm.click(); await settle(700); }
+  await openSec('routing'); await page.click('[data-k="open-aspire"]'); await settle(500); assert(await page.locator('[data-k="contours-wait"]').count() === 1, 'the contours are said to join when saved');
+  const [e] = await Promise.all([page.waitForEvent('download', { timeout: 180000 }), page.click('[data-k="save-aspire"]')]); await e.saveAs(path.join(dl, 'contours-' + e.suggestedFilename())); await settle(500);
+  assert(/contours/i.test(await list()) || await page.locator('[data-k="contours-wait"]').count() === 0, 'and they are in the list'); await page.screenshot({ path: path.join(out, 'aspire-contours.png') }); await page.keyboard.press('Escape');
+  if (!on) { await openSec('body'); await arm.click(); await settle(500); }
+});
 await step('a carved top: turned on, a line dragged on the drawing keeps its place, and the step templates follow', async () => {
   const before = await state(); await openSec('body'); await page.locator('[data-grp="cont-carve"] .gh input').click(); await settle(900);
   let d = await state(); assert(d.body.carve.on && !d.body.edgeBevel.on, 'on'); assert(await page.locator('[data-k="topo"]').count() >= 4, 'topographic lines on the drawing');
