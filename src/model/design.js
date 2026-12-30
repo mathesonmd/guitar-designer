@@ -1,6 +1,7 @@
 // The design document: everything a guitar design is made of, in millimeters.
 // Frame: x = 0 on the centerline (+x = treble side, as seen from the front with the neck up),
 // y = 0 on the scale line (exactly one scale length from the nut), +y toward the neck.
+import { LEDGE_START, COVER_THICK_START, LID_START, cleanLid } from '../data/covers.js';
 import { cleanAddOns } from './addons.js';
 import { cleanSheetText } from './sheettext.js';
 import { cleanCurves } from './curves.js';
@@ -98,7 +99,7 @@ export function makeControl(kind, x, y) {
 export function makeCavity(x, y, thickness) {
   return {
     id: newId('cv'), name: 'Control cavity', side: 'back', shape: 'rect', x, y, w: 62, h: 118, r: 14, angle: 0,
-    depth: Math.max(5, thickness - WOOD_LEFT_UNDER_CONTROLS), cover: false, ledge: 6, coverDepth: 3,
+    depth: Math.max(5, thickness - WOOD_LEFT_UNDER_CONTROLS), cover: false, ledge: LEDGE_START, coverDepth: COVER_THICK_START, lid: { ...LID_START }, // (a flush cover: cover.js)
     within: null, ...UNDER_START, // (the plate that has to cover it, if any: underplate.js)
   };
 }
@@ -376,7 +377,7 @@ export function normalizeDesign(raw) {
     }
     : d.bridge;
   out.pickups = (raw.pickups || d.pickups).filter((p) => PICKUPS[p.type]).map((p) => ({ ...makePickup(p.type), ...p }));
-  out.cavities = (raw.cavities || d.cavities).map((c) => ({ ...makeCavity(0, 0, out.body.thickness), ...c }));
+  out.cavities = (raw.cavities || d.cavities).map((c) => ({ ...makeCavity(0, 0, out.body.thickness), ...c, lid: cleanLid(c.lid, !!c.cover) }));
   // controls from before parts had sizes take the sizes of the usual part of their kind, and keep their own hole
   out.controls = (raw.controls || d.controls).filter((c) => PART_TYPES[c.type] || TYPE_FOR_KIND[c.kind]).map((c) => { const type = PART_TYPES[c.type] ? c.type : TYPE_FOR_KIND[c.kind] || 'other'; return { ...makePart(c.id, type, c.x, c.y), ...c, type, kind: PART_TYPES[type].kind }; });
   out.plates = (raw.plates || []).map((p) => { const base = makePlate(p.id); return { ...base, ...p, screws: { ...base.screws, ...(p.screws || {}) } }; });

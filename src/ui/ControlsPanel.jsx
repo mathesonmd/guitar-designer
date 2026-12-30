@@ -12,6 +12,8 @@ import { makePart, partSizes, partFits, partType, makePlate, plateAround, starti
 import { trimPlate, screwsByThemselves, setScrewInset, screwsOffLine } from '../model/platecut.js';
 import { cavityUnder, cavityPoints } from '../model/underplate.js';
 import { bbox } from '../core/poly.js';
+import CoverPanel from './CoverPanel.jsx';
+import { settleCover } from '../model/cover.js';
 
 const DEG = 180 / Math.PI;
 
@@ -172,8 +174,8 @@ export default function ControlsPanel({ design, g, sel, setSel, change, onImport
       <Group id="ctl-routs" title="Control cavities" hint={design.cavities.length || ''} open={!!(sel && design.cavities.some((c) => c.id === sel.id)) || undefined} defaultOpen action={<AddMenu>
         {plates.map((p) => <button key={p.id} role="menuitem" data-k="cavity-under" onClick={() => fitUnder(p.id)}>Under the {low(p.name)}<small>Its shape moved in, with wood left for the screws</small></button>)}
         {plates.length > 1 && <button role="menuitem" data-k="cavity-under-all" onClick={() => fitUnder('all')}>Under all the plates together<small>Runs on from one plate to the next</small></button>}
-        <button role="menuitem" onClick={() => add('cavities', makeCavity(95, -30, design.body.thickness), 'cavity')}>Back cavity</button>
-        <button role="menuitem" data-k="rout-follow" onClick={() => add('cavities', { ...defaultFollow(null, newId('cv'), 'Control cavity', design.body.thickness), depth: makeCavity(0, 0, design.body.thickness).depth, room: 6 }, 'cavity')}>Back cavity that follows the parts</button>
+        <button role="menuitem" onClick={() => add('cavities', settleCover(design, g, { ...makeCavity(95, -30, design.body.thickness), cover: true }), 'cavity')}>Back cavity</button>
+        <button role="menuitem" data-k="rout-follow" onClick={() => add('cavities', { ...defaultFollow(null, newId('cv'), 'Control cavity', design.body.thickness), depth: makeCavity(0, 0, design.body.thickness).depth, room: 6, cover: true }, 'cavity')}>Back cavity that follows the parts</button>
         <button role="menuitem" onClick={() => { const p = plates.find((q) => sel && q.id === sel.id) || plates[0]; add('cavities', { ...makeCavity(p ? p.x : 95, p ? p.y : -30, design.body.thickness), side: 'top', w: 36, h: 100, r: 8, within: p ? p.id : null }, 'cavity'); }}>Top rout</button>
       </AddMenu>}>
       {design.cavities.map((c) => {
@@ -185,7 +187,7 @@ export default function ControlsPanel({ design, g, sel, setSel, change, onImport
           <Row label="Shape" wide><select id="cv-shape" aria-label="Shape" value={c.shape || 'rect'} onChange={(e) => { const s = e.target.value;
             if (s === 'free') toPoints();
             else if (s === 'under') set({ shape: 'under', within: c.within || (follow && c.follow !== 'body' ? c.follow : plates[0].id), deepest: true, cover: false });
-            else if (s === 'follow') { const f = defaultFollow(top ? (plates[0] || {}).id : null, c.id, c.name, design.body.thickness); set({ ...f, side: c.side, follow: top ? (plates[0] ? plates[0].id : 'body') : 'body', deepest: top, depth: v ? v.depth : c.depth, cover: c.cover, ledge: c.ledge, coverDepth: c.coverDepth }); }
+            else if (s === 'follow') { const f = defaultFollow(top ? (plates[0] || {}).id : null, c.id, c.name, design.body.thickness); set({ ...f, side: c.side, follow: top ? (plates[0] ? plates[0].id : 'body') : 'body', deepest: top, depth: v ? v.depth : c.depth, cover: c.cover, ledge: c.ledge, coverDepth: c.coverDepth, lid: c.lid }); }
             else { const b = v && v.poly ? bbox(v.poly) : null; set({ shape: 'rect', depth: v ? v.depth : c.depth, ...(b ? { x: b.cx, y: b.cy, w: b.w, h: b.h, angle: 0 } : {}), r: Math.max(c.r, 6) }); }
           }}>{top && plates.length > 0 && <option value="under">Fills the room under a plate</option>}<option value="follow">Follows its parts</option><option value="rect">Rectangle</option><option value="free">Drawn with points</option></select></Row>
           {top && plates.length > 0 && <Row label={fills ? 'Fits under' : 'Keep it under'} wide><select id="cv-within" aria-label={fills ? 'Fits under' : 'Keep it under'} value={c.within || ''} onChange={(e) => set({ within: e.target.value || null })}>{!fills && <option value="">Nothing: leave it as drawn</option>}{plates.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}{plates.length > 1 && <option value="all">All the plates together</option>}</select></Row>}
@@ -206,11 +208,8 @@ export default function ControlsPanel({ design, g, sel, setSel, change, onImport
           {((follow && c.follow !== 'body') || (fills && hung)) && <Row label=""><Check id="cv-deepest" checked={c.deepest} onChange={(q) => set({ deepest: q, depth: v ? v.depth : c.depth })}>As deep as the deepest part needs</Check></Row>}
           {auto && (follow || hung) && <Row label="Room under it" htmlFor="cv-under" basis={badge(FOLLOW_BASIS.under, ROUT_HOW.under)}><Len id="cv-under" units={u} value={c.under} min={0} max={30} onChange={(q) => set({ under: q })} /></Row>}
           {(!auto || (fills && !hung)) && <Row label={`Depth from the ${top ? 'top' : 'back'}`} htmlFor="cv-depth" basis={<Basis kind="shop" text={ROUT_HOW.depth} />}><Len id="cv-depth" units={u} value={c.depth} min={1} max={design.body.thickness} onChange={(q) => set({ depth: q })} /></Row>}
-          {!top && <Row label=""><Check checked={c.cover} onChange={(q) => set({ cover: q })}>Recess for a cover plate</Check></Row>}
-          {!top && c.cover && <>
-            <Row label="Ledge width" basis={<Basis kind="assumed" text="Set how far the recess extends past the cavity. Leave enough for the cover’s screws." />}><Len units={u} value={c.ledge} min={1} max={30} onChange={(q) => set({ ledge: q })} /></Row>
-            <Row label="Recess depth" basis={<Basis kind="assumed" text="Measure the thickness of your cover plate." />}><Len units={u} value={c.coverDepth} min={0.5} max={12} onChange={(q) => set({ coverDepth: q })} /></Row>
-          </>}
+          {!top && <Row label=""><Check id="cv-cover" checked={c.cover} onChange={(q) => set({ cover: q })}>Step the edge down for a flush cover</Check></Row>}
+          {!top && c.cover && <CoverPanel c={c} made={g.covers.find((q) => q.id === c.id)} units={u} set={set} />}
           {v && v.poly && <div className="addrow"><button className="btn small" data-k="cavity-points" onClick={() => (free ? setSel({ kind: 'outline', of: 'cavity', id: c.id }) : toPoints())}>Reshape its outline</button></div>}
           <Tip>{fills ? 'It changes with the plate and its screws. Press “Reshape its outline” to pull its points in where you want to keep more wood. It still cannot run past the plate or into its screws.' : follow ? 'Move a part and this rout changes with it. Press “Reshape its outline” to shape it by hand.' : free ? 'Drag its points on the drawing, or drag inside it to move it.' : 'Drag it on the drawing to move it.'}</Tip>
         </>);

@@ -137,6 +137,15 @@ function bellyCone(rc, oc, dish) {
   }
 }
 
+// A cover's recess whose floor drops away at one end (model/cover.js), as one cutter: the recess at its deepest, trimmed to the line of
+// its floor seen from the side. (Two cutters sharing their walls are what the engine gets wrong.)
+function tippedRecess(rc, prism, c, d) {
+  const { u, v, at, run, drop, step, s0, s1 } = c.tip, B = 1000, P = (s, z) => [u.x * s - v.x * B, u.y * s - v.y * B, z], past = s1 + 5;
+  const floor = step ? [P(past, d + drop), P(at, d + drop), P(at, d)] : [P(past, d + (drop * (past - at)) / run), P(at, d)];
+  const under = rc.basicFaceExtrusion(rc.makePolygon([P(s0 - 5, -3 * PAST), P(past, -3 * PAST), ...floor, P(s0 - 5, d)]), new rc.Vector([v.x * 2 * B, v.y * 2 * B, 0]));
+  return prism(drawVerts(rc, fitArcs(c.poly, 0.01, true)), -PAST, d + drop + 1).intersect(under);
+}
+
 // Take several cutting shapes out of the body in one operation. The cutters may overlap each other
 // (a cover recess over its cavity, neck screws inside the pocket).
 function cutAll(rc, oc, body, tools, fuzz = 0) {
@@ -434,6 +443,7 @@ function buildOnce(rc, oc, design, g, { roundovers = true, pockets = true, smoot
     if (!(d > 0)) continue;
     if (c.kind === 'fhole' && part === 'core') continue;
     const through = d >= T - EPS;
+    if (c.tip) { tools.push(tippedRecess(rc, prism, c, d)); continue; }
     const shape = drawVerts(rc, fitArcs(c.id === 'pocket' && c.open ? clearOfEdge(c.poly, g.outline) : c.poly, 0.01, true));
     tools.push(through ? prism(shape, -PAST, T + PAST)
       : c.side === 'back' ? prism(shape, -PAST, d) : prism(shape, T - d - (c.kind === 'fhole' && (part === 'top' || g.chamberCuts.some((q) => !difference([c.poly], [q.poly]).length)) ? 1 : 0), T + PAST)); // (a hole through the top runs on into the chamber's air: two cuts that only touch are what the engine gets wrong)

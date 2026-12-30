@@ -25,9 +25,9 @@ from what this app produces, so these rules carry more weight than speed.
 
 ## Before saying a change is done
 
-    npm test                  # 491 geometry and export tests (many of them build a CAD solid)
+    npm test                  # 512 geometry and export tests (many of them build a CAD solid)
     npm run build
-    node test/interact.mjs    # 86 click-through steps in headless Chromium
+    node test/interact.mjs    # 87 click-through steps in headless Chromium
     node test/viewer.mjs      # 25 checks of the claude.ai artifact build
 
 All must pass. Add a test for every new behavior and for every bug fixed. The two browser scripts need
@@ -322,6 +322,11 @@ confirmed. If the `gmsh` Python package is installed it also opens the STEP file
   "1/2" dowels on the centerline but others use 1/4" or align using blocks at the bottom left corner. I use blanks around 14-15" wide and 18-20" long."
   Built first as an add-on for Aspire (README "Cutting it with Vectric Aspire"). Never build in or suggest a feed, speed or pass depth: the builder types them. After any change to the plan or
   the Lua, run `test/cutplan.test.mjs`; the stand-in must only accept what Vectric's documentation says. Lua stays plain ASCII.
+- 30 December 2026: "when we cut out rear control cavities, a way to make a step down for the cover to be mounted flush. Normally we don't worry about
+  this on the front of the guitar, but on the back we do ... magnets hold it in, or screws ... they make one end of the secondary cutout where the back
+  cover sits a little angled downward so you can push it and it pops out, or they make a little finger hole to just lift it out. These are all options
+  people are going to want." Then: "have it ask for magnet size. Most magnets people use are metric sized, but imperial size should be optional", so no
+  magnet size is ever assumed. `src/model/cover.js`; README "Controls, plates and routs". After a change, run `test/coversolid.test.mjs` as well.
 - 30 December 2026, on toolpaths: "toolpaths are the biggest challenge. I normally cut out the arm and belly cuts, 3D cutaways at the horns, all with roughing and
   finishing toolpaths"; roundovers "tend to not come out well ... it is often easier to cut them as 2D and then use a handheld router"; cavities and
   the neck pocket "with 2D operations to get clean edges. If our tool can create good toolpaths that minimize tool marks, account for wood grain, and make the
@@ -482,9 +487,11 @@ B6, B5 and B50; lights that never burn out; nine more F-hole shapes.
 
 **Also built, 30 December 2026:** a cutting plan for the body and an Aspire add-on that makes the job and its toolpaths from it.
 
-**Also built, 30 December 2026 (second round):** our own toolpaths and G-code for the body, cut on screen and compared with the design before they can be saved.
+**Also built, 30 December 2026 (second round):** flush covers for back cavities, on screws or magnets, with an end to press, a finger notch or a finger hole.
 
-**Not built:** the neck, a semi-hollow body, roundovers and binding in the cutting plan and our G-code, a headless tremolo, screw holes for headless bridges and string clamps, tremolos and hole patterns for other than six strings, twelve strings in pairs, a drilling guide for the end of the body under a Bigsby's hinge plate, the Bigsby B11, B12 and B16, a floating pickguard bent to the carve, loading a maker's STEP or STL for the picture, a neck plate in any file, a gap between the two pieces of a cut pickguard, correcting a photo for a camera tipped sideways, an add-on template for another neck pocket, router-base insert plugs like the one in the StewMac set, a neck template in the set, neck screws tilted to the heel's slope, a contoured heel on the neck itself, a purfling channel on the back, rounding a corner to a radius, tracing anything but the body from a photo, correcting a lens's bending; drafting curves in the 3D volute view and the truss rod view, a side view drawn over a U ridge; the Neck Angle Calculator's own page
+**Also built, 30 December 2026 (third round):** our own toolpaths and G-code for the body, cut on screen and compared with the design before they can be saved.
+
+**Not built:** a flush cover over a tremolo's spring cavity, countersinks in a cover, the sloped end of a cover's recess in the cutting plan and our G-code (it is a guide line; a flat step is cut), a cover as a 3D file, the neck, a semi-hollow body, roundovers and binding in the cutting plan and our G-code, a headless tremolo, screw holes for headless bridges and string clamps, tremolos and hole patterns for other than six strings, twelve strings in pairs, a drilling guide for the end of the body under a Bigsby's hinge plate, the Bigsby B11, B12 and B16, a floating pickguard bent to the carve, loading a maker's STEP or STL for the picture, a neck plate in any file, a gap between the two pieces of a cut pickguard, correcting a photo for a camera tipped sideways, an add-on template for another neck pocket, router-base insert plugs like the one in the StewMac set, a neck template in the set, neck screws tilted to the heel's slope, a contoured heel on the neck itself, a purfling channel on the back, rounding a corner to a radius, tracing anything but the body from a photo, correcting a lens's bending; drafting curves in the 3D volute view and the truss rod view, a side view drawn over a U ridge; the Neck Angle Calculator's own page
 and templates, side dots on the guitar's drawing, the fretboard's radius in the 3D picture, a carved top's
 rise in the bridge height check, a chamber that follows a carved top, linings and braces, EverTune T and G,
 Mustang and Toronado bridges, a tremolo's claw screws, set necks and angled pockets, fanned frets, left-handed bodies,
@@ -513,6 +520,8 @@ the saddle heights; LuthierXpert itself was never run (its website was read); th
 cloud session, not by the owner), but no toolpath or G-code has been made from one.
 
 **Waiting on the owner:**
+- Flush covers (30 December 2026): his ledge width (5/16 in, from StewMac's templates), cover thickness (1/8 in), how many magnets (four);
+  how long and how low his pressed end is (20 mm, 2 mm) and whether he slopes or steps it; his finger notch (20 mm); his screws' holes; the new layer names.
 - Our own G-code (30 December 2026): a G-code file his router has already run, its make and control, how many tools the changer holds; his usual feeds; whether
   the level passes, the 0.050 in between them and the 45 percent clearing step (assumed) suit him; then a first cut in scrap.
 - The Aspire add-on (30 December 2026): run in his Aspire (does it install, do the contours sit at the right height, does the back come out the right way

@@ -12,6 +12,27 @@ export const NECK_HOW = {
   boardPastHeel: 'Measure how far the fretboard runs past the end of the heel. Enter 0 if it stops there.',
 };
 const FITS = 'Pick the standard your neck was made to. Then measure your neck and correct the numbers here and under Heel and pocket before you cut.';
+// The flush cover over a cavity in the back.
+export const COVER_HOW = {
+  thick: 'Measure the plate or wood your cover is made from. The recess is cut this deep, so the cover ends up level with the back.',
+  ledge: 'Set how far the recess runs past the cavity. Leave room for the screws or magnets.',
+  n: 'Set how many, then drag each one along the ledge on the drawing of the back. The cavity leaves wood under each.',
+  inset: 'Set how far in from the edge of the recess the middle of each one sits.',
+  post: 'Set how much wood to leave round each hole. Where the ledge is too narrow for it, the cavity bends round it. Beside a pot or switch there is less.',
+  screwD: 'Make this just bigger than your screw’s thread. Countersink the outside of the cover if your screws have cone-shaped heads.',
+  pilotD: 'Match this to the core of your screw, without its thread. Try it in scrap of the same wood first.',
+  pilotDeep: 'Measure your screw and take off the thickness of the cover. This is how deep to drill below the ledge.',
+  magnet: 'Pick the size on the packet of your magnets, across first and then thick. The holes in the ledge are made to it.',
+  magD: 'Measure your magnet across. Drill a test hole in scrap: it should press in snugly or leave a little room for glue.',
+  magT: 'Measure how thick your magnet is. Its hole is this deep, so it ends up level with the ledge.',
+  mate: 'Make this as deep as the magnet or steel disc you glue in the cover. Check that each pair pulls together before the glue sets.',
+  gap: 'Leave a little room all round so the cover drops in. Leave more if it will get a thick finish.',
+  tipLong: 'Set how much of the cover’s length has nothing under it. The cover rocks where this ends, so shorter lifts the far end higher.',
+  tipDrop: 'Set how much deeper the recess is at that end. Deeper lets you press it farther.',
+  step: 'A slope is carved by hand or in 3D. A flat step is easier: one more pass with the same router bit.',
+  finger: 'Make it wide enough for your fingertip.',
+  notch: 'Set how far the notch goes below the ledge, so a fingertip can get under the cover’s edge.',
+};
 export const PRESET_HOW = {
   fender21: FITS,
   fender22: FITS,

@@ -9,6 +9,7 @@
 //   bearing-guided bit: the template edge IS the finished edge.
 //   guide bushing:      the cut lands (bushing - bit) / 2 away from the template edge, so a cavity
 //                       opening is made that much larger and a body outline that much smaller.
+import { ENDS } from '../data/covers.js';
 import { offset, offsetLine, difference, union, closing, intersect, largestOuter } from '../core/clip.js';
 import { bbox, bboxOfMany, pointInPoly, circlePoly, distToPoly, minDistPolys, signedArea, roundRect, translate, convexHull } from '../core/poly.js';
 import { textStrokes, textWidth } from '../core/text.js';
@@ -177,7 +178,7 @@ export function buildTemplates(design, g) {
     }
     for (const s of scribe) { const to = s.made.length ? s.made.map((q) => evenly(q, 3, true)) : [evenly(s.line, 3, s.closed).filter(solidAt)]; const words = s.words || s.text.join(' '); if (s.words) features.push(words); if (to[0].length) todo.push({ words, text: s.text.map((q) => q.toUpperCase()), target: to }); }
     for (const h of groupHoles(allHoles)) {
-      const n = h.pts.length > 1 ? ` x${h.pts.length}` : '', size = `${lenLabel(h.d, u)} hole${h.depth ? `, ${lenLabel(h.depth, u)} deep` : ''}`;
+      const n = h.pts.length > 1 ? ` x${h.pts.length}` : '', size = `${lenLabel(h.d, h.units || u)} hole${h.depth ? `, ${lenLabel(h.depth, h.units || u)} deep` : ''}`;
       tell(`${h.label}${n}: ${size}`, [`${h.short || h.label}${n}`.toUpperCase(), size.toUpperCase()], h.pts.map((p) => circlePoly(p.x, p.y, p.d / 2, 0.1)));
     }
 
@@ -190,7 +191,7 @@ export function buildTemplates(design, g) {
     const title = (design.name || 'Untitled').toUpperCase(), short = title.length > 30 ? title.slice(0, 28) + '...' : title;
     const setup = o.toolLines || [`Outline: ${toolLabel(tool.outline, u)}`, `Cavities: ${toolLabel(tool.cavity, u)}`];
     const checkText = unverified.length && o.checks ? `CHECK before cutting: ${unverified.map((key) => CHECK_TEXT[key] || key).join(', ')}` : null;
-    const block = say('Title block', [o.tag, short, ...setup, ...(o.notes || []), ...(flip ? ['Lay it on the back of the body, this side up'] : []), ...missed, ...(checkText ? [checkText] : [])]);
+    const block = say('Title block', [o.tag, short, ...setup, ...(o.notes || []), ...(flip && !o.bare ? ['Lay it on the back of the body, this side up'] : []), ...missed, ...(checkText ? [checkText] : [])]);
     const said = block.lines.map((l) => l.text.trim()), tag = said[0], head = [tag, ...said.slice(1, 2 + setup.length).filter(Boolean)], rest = said.slice(2 + setup.length).filter(Boolean);
     let lines = [], th = 0, spot = null, W = 0, H = 0;
     for (th of LETTER.title) {
@@ -213,7 +214,7 @@ export function buildTemplates(design, g) {
       if (long === 100) { put('100 mm', x0 + 100, ry - 5, 2, 'right'); put('2 in', x0 + 2 * MM_PER_IN + 2.5, ry - 5, 2); } else { put('50 mm', x0 + 48, ry + 4, 2, 'right'); put('2 in', x0 + 27.5, ry - 5.6, 2); }
       legendBox = { x0: spot.x - 2.5, y0: spot.y - 2.5, x1: spot.x + W + 2.5, y1: spot.y + H + 2.5 };
       placer.claim(legendBox); block.box = legendBox;
-    } else problems.push(`${name}: no clear area large enough for the engraved title block, so it was left off.`);
+    } else if (!o.bare) problems.push(`${name}: no clear area large enough for the engraved title block, so it was left off.`);
 
     // the logo, as large as the room allows, off the centerline unless that would make it small
     let brandBox = null;
@@ -296,10 +297,11 @@ export function buildTemplates(design, g) {
   const inRout = (h) => topCuts.some((c) => pointInPoly(h, c.poly)), covered = (h) => h.ring && g.plates.some((p) => pointInPoly(h, p.outer));
   const pickupHoles = g.pickupHoles.filter((h) => !covered(h)), floorHoles = pickupHoles.filter(inRout);
   const backCuts = g.cuts.filter((c) => c.side === 'back' && c.kind !== 'cover' && c.kind !== 'bridgePart');
-  const coverCuts = g.cuts.filter((c) => c.kind === 'cover');
+  const coverCuts = g.cuts.filter((c) => c.kind === 'cover' && !c.id.endsWith(':notch')), slopes = coverCuts.filter((c) => c.tip && !c.tip.step);
   const topHoles = [...g.holes.filter((h) => h.side === 'top' || h.side === 'through'), ...pickupHoles.filter((h) => !inRout(h))];
   // (a neck screw with a washer has the washer's recess here instead: its own hole is drilled from the top)
-  const backHoles = g.holes.filter((h) => h.side === 'back' || (h.side === 'through' && h.kind !== 'through' && !(h.kind === 'neckscrew' && g.washers.length)));
+  // (the holes in a cover's ledge are drilled through the cover's own pattern, laid in the recess)
+  const backHoles = g.holes.filter((h) => (h.side === 'back' && h.kind !== 'covermagnet' && h.kind !== 'coverscrew') || (h.side === 'through' && h.kind !== 'through' && !(h.kind === 'neckscrew' && g.washers.length)));
   const cavityOnly = [`Cavities: ${toolLabel(tool.cavity, u)}`], outlineOnly = [`Outline: ${toolLabel(tool.outline, u)}`];
   const body = one ? edge : withEars; // the back template also trims the body in the one-template layout
   // The lines to scribe on the front and on the back share the outline template (it is turned over for the back), unless
@@ -320,7 +322,13 @@ export function buildTemplates(design, g) {
   }
   if (floorHoles.length) specs.push({ id: 'pickup-holes', name: 'Pickup screw template', tag: 'PICKUP SCREW HOLES', side: 'top', outer: body, cuts: [], holes: floorHoles, toolLines: ['Drill through this one after the pickups are routed'] });
   if (backCuts.length || (!shared && (backHoles.length || backLines.length)) || (one && backHoles.length)) specs.push({ id: 'back', name: 'Back template', tag: 'BACK', checks: backHoles.some((h) => h.kind === 'neckscrew' || h.kind === 'washer'), side: 'back', outer: body, cuts: backCuts, holes: backHoles, scribe: shared ? [] : backLines, toolLines: one ? undefined : cavityOnly });
-  if (coverCuts.length) specs.push({ id: 'cover', name: 'Cover recess template', tag: 'BACK, COVER RECESS', side: 'back', outer: body, cuts: coverCuts, holes: [], toolLines: cavityOnly });
+  if (coverCuts.length) specs.push({ id: 'cover', name: 'Cover recess template', tag: 'BACK, COVER RECESS', side: 'back', outer: body, cuts: coverCuts, holes: [], toolLines: cavityOnly,
+    notes: slopes.map((c) => `${slopes.length > 1 ? `${c.label}: slope` : 'Then slope'} the end ${ENDS[c.tip.end].toLowerCase()} by hand, from ${lenLabel(c.depth, u)} to ${lenLabel(c.depth + c.tip.drop, u)} deep over its last ${lenLabel(c.tip.run, u)}`) });
+  // the low end a cover is pressed down at, and a finger notch, each go on after the recess
+  for (const c of g.cuts.filter((q) => q.kind === 'cover')) {
+    const step = c.tip && c.tip.step ? { ...c, id: c.id.replace(/:cover$/, ':low'), label: c.label.replace(/recess$/, 'end to press'), poly: c.tip.poly, depth: c.depth + c.tip.drop } : c.id.endsWith(':notch') ? c : null;
+    if (step) specs.push({ id: `cover-${step === c ? 'notch' : 'low'}${g.covers.findIndex((q) => q.id === c.ref) + 1}`, name: `${step.label} template`, tag: `BACK, ${step.label.toUpperCase()}`, side: 'back', outer: body, cuts: [step], holes: [], toolLines: ['Rout the cover’s recess first', ...cavityOnly] });
+  }
 
   // a deeper step inside a bridge's rout has a template of its own, to go on after the first
   const steps = (from, id, outer) => { for (const c of from.filter((q) => q.kind === 'bridgePart')) specs.push({ id: id + c.id.replace(':', '-'), name: `${c.label} template`, tag: `${c.side === 'back' ? 'BACK, ' : ''}${c.label.toUpperCase()}`, side: c.side, outer: outer || body, cuts: [c], holes: [], toolLines: cavityOnly }); };
@@ -359,6 +367,14 @@ export function buildTemplates(design, g) {
     specs.push({ id: `plate${i + 1}`, name: `${p.name} pattern`, tag: p.name.toUpperCase(), side: 'top', outer: p.outer,
       cuts: p.open.map((o, j) => ({ id: `${p.id}:${j}`, kind: 'opening', label: o.what, poly: o.poly, depth: p.thickness, through: true })),
       holes: p.holes.map((h) => ({ x: h.x, y: h.y, d: h.d, label: h.what, kind: 'plate' })), toolLines: [`${lenLabel(p.thickness, u)} thick`, `Openings: ${toolLabel(tool.cavity, u)}`], pins: false });
+  });
+
+  // a pattern for each flush cover: the cover's own edge, and a hole for each screw or magnet to drill the ledge through
+  g.covers.forEach((m, i) => {
+    const lid = m.lid, mag = m.hold === 'magnets', into = mag ? lid.magT : lid.pilotDeep, holes = m.spots.map((q) => ({ x: q.x, y: q.y, ...(mag ? { units: lid.magIn ? 'in' : 'mm' } : {}), d: mag ? lid.magD : lid.screwD, label: mag ? 'Magnet' : 'Screw', kind: 'plate', ...(into > 0 ? { depth: into } : {}) })); // (a narrow cover has no room for a title block, so the label says how deep)
+    if (m.finger) holes.push({ ...m.finger, label: 'Finger hole', kind: 'plate' });
+    specs.push({ id: `cover${i + 1}`, name: `${m.name} pattern`, tag: m.name.toUpperCase(), side: 'back', bare: true, outer: m.outer, cuts: [], holes, pins: false,
+      toolLines: [`${lenLabel(m.thickness, u)} thick`], notes: m.spots.length ? [`Lay it in the recess to drill the ledge${into > 0 ? `, ${lenLabel(into, mag ? (lid.magIn ? 'in' : 'mm') : u)} deep` : ''}`] : [] });
   });
 
   // Every label in the set has one height: the largest at which all of them find room. The small patterns for pickguards
@@ -414,7 +430,7 @@ function groupHoles(holes) {
   const map = new Map();
   for (const h of holes) {
     const key = [h.label, h.d.toFixed(2), h.depth ? h.depth.toFixed(1) : ''].join('|');
-    if (!map.has(key)) map.set(key, { label: h.label, short: h.short || (h.kind === 'washer' ? 'Washer recess' : null), d: h.d, depth: h.depth, pts: [] });
+    if (!map.has(key)) map.set(key, { label: h.label, short: h.short || (h.kind === 'washer' ? 'Washer recess' : null), units: h.units, d: h.d, depth: h.depth, pts: [] });
     map.get(key).pts.push(h);
   }
   return [...map.values()];

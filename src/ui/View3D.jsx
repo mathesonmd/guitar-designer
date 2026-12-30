@@ -229,6 +229,16 @@ export default function View3D({ design, g, solid, back: fromBack = false, looks
       const m = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: p.thickness - 2 * ease, bevelEnabled: ease > 0, bevelThickness: ease, bevelSize: ease, bevelOffset: -ease, bevelSegments: 2, curveSegments: 1 }), p.chrome ? new THREE.MeshStandardMaterial({ color: 0xf2f4f7, roughness: 0.08, metalness: 1, envMap: st.studio(), userData: { part: 'metal' } }) : mat(0xe9e4d8, 0.45, 0, 'guard')); if (p.chrome) m.name = 'chrome';
       m.position.z = T + 0.02 + ease + (p.float ? p.float.lift : 0); st.extras.add(m);
     }
+    // the flush covers over the cavities in the back, and what holds them
+    for (const c of g.covers) {
+      const disc = (q, r, z0, z1, what) => { const k = new THREE.Mesh(new THREE.CylinderGeometry(r, r, z1 - z0, 28), what); k.rotation.x = Math.PI / 2; k.position.set(q.x, q.y, (z0 + z1) / 2); st.extras.add(k); };
+      if (plateOn) {
+        const shape = outlinePath(THREE.Shape, c.outer); shape.holes = c.holes.filter((q) => pointInPoly(q, c.outer)).map((q) => outlinePath(THREE.Path, circlePoly(q.x, q.y, q.d / 2, 0.1)));
+        const m = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: c.thickness - 0.04, bevelEnabled: false, curveSegments: 1 }), mat(0x1c1c1e, 0.5)); m.name = 'cover'; m.position.z = 0.02; st.extras.add(m);
+        if (c.hold === 'screws') for (const q of c.spots) { disc(q, c.lid.screwD * 0.95, -0.25, 0.6, metal); disc(q, c.lid.screwD * 0.38, -0.3, 0, black); }
+      }
+      if (c.hold === 'magnets') for (const q of c.spots) disc(q, c.lid.magD / 2 - 0.05, c.thickness - 0.01, c.thickness + c.lid.magT - 0.05, metal);
+    }
     // each pot, switch and jack at its real size: its body behind the panel, its threads through it, its knob on top
     if (hardOn) for (const f of partFits(design, g)) {
       const c = f.part, on = f.host === 'plate' ? T + f.panel + (f.plate.float ? f.plate.float.lift : 0) : T - lowAt(f.part.x, f.part.y), under = f.host === 'plate' ? T : f.cut ? f.cut.depth : null;
@@ -286,7 +296,7 @@ export default function View3D({ design, g, solid, back: fromBack = false, looks
           options={[{ value: 'angle', label: 'Angle' }, { value: 'front', label: 'Front' }, { value: 'back', label: 'Back' }, { value: 'edge', label: 'Edge' }, { value: 'joint', label: 'Neck joint' }, ...(g.neck && g.neck.head && neckOn ? [{ value: 'head', label: 'Back of headstock' }] : g.clamp && neckOn ? [{ value: 'clamp', label: 'End of the neck' }] : [])]} />
         <div className="float" style={{ position: 'static' }}><Check checked={parts} onChange={(v) => { showLayer('neck3', v); showLayer('hardware3', v); }}>Neck and hardware</Check></div>
         {rod && neckOn && <div className="float" style={{ position: 'static' }}><Check id="v3-board" checked={boardOn} onChange={setBoardOn}>Fretboard and strings</Check></div>}
-        {g.plates.length > 0 && <div className="float" style={{ position: 'static' }}><Check id="v3-plate" checked={plateOn} onChange={(v) => showLayer('plates', v)}>{g.plates.length > 1 ? 'Plates' : g.plates[0].name}</Check></div>}
+        {g.plates.length + g.covers.length > 0 && <div className="float" style={{ position: 'static' }}><Check id="v3-plate" checked={plateOn} onChange={(v) => showLayer('plates', v)}>{g.covers.length ? (g.plates.length ? 'Plates and covers' : g.covers.length > 1 ? 'Back covers' : 'Back cover') : g.plates.length > 1 ? 'Plates' : g.plates[0].name}</Check></div>}
         {rod && neckOn && <button className="btn" data-k="look-rod" onClick={() => { setBoardOn(false); st3(); }}>Look at the truss rod</button>}
       </div>
       <div className="zoomctl"><button type="button" aria-label="Closer" onClick={() => three.current && three.current.zoom(0.8)}>+</button><button type="button" aria-label="Farther" onClick={() => three.current && three.current.zoom(1.25)}>−</button><button type="button" className="z" aria-label="See the whole guitar" onClick={() => { const st = three.current; if (st) look(st.az, st.pol); }}>fit</button></div>

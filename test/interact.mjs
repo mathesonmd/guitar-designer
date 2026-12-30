@@ -525,7 +525,7 @@ await step('body thickness, bevels and wood change the weight; the 3D view draws
   const w2 = await page.locator('section[data-sec="shape"] .note:has-text("Estimated body weight")').innerText();
   const lb = (s) => parseFloat(s.match(/([\d.]+) lb/)[1]);
   near(lb(w2) / lb(w1), 590 / 450, 0.01, 'weight scales with density');
-  await tab('3D'); await settle(1500);
+  await tab("3D"); await settle(1500);
   const px = await page.evaluate(() => { const c = document.querySelector('.stage canvas'); const g = c.getContext('webgl2') || c.getContext('webgl'); return !!g && c.width > 100; });
   assert(px, '3D canvas has a WebGL context');
   await page.click('.viewopts button:has-text("Back")'); await settle(500);
@@ -716,7 +716,7 @@ await step('the belly cut is sized with three squares, and the arm bevel can be 
   const s = await state();
   assert(Math.abs(s.contours.belly.blend - 40) < 1e-6 && Math.abs(s.contours.arm.roll - 0.6) < 1e-6 && Math.abs(s.contours.arm.blend - 30) < 1e-6 && s.contours.arm.bounded && Math.abs(s.contours.arm.fade - 50) < 1e-6, 'contour settings stored');
   assert(/Judge the rim by the saved 3D model/.test(await says('body')), 'the panel says the 3D view shows the rim blend approximately');
-  await tab('3D'); await settle(1500);
+  await tab("3D"); await settle(1500);
   await page.screenshot({ path: path.join(out, '3d-smooth-contours.png') });
   await openCnc();
   const dlg = page.locator('.dialog[aria-label="Files for CNC and 3D models"]');
@@ -768,7 +768,7 @@ await step('a bevel around the top edge: its inner line has points, handles and 
   await settle(500);
   assert(await page.locator('.stage [data-k="purfling"]').count() >= 1, 'the purfling channel\'s second line is drawn');
   assert(/not in the saved 3D model/.test(await says('body')), 'the panel says the channel is not in the 3D model');
-  await tab('3D'); await settle(1500);
+  await tab("3D"); await settle(1500);
   await page.locator('.viewopts label.check input').uncheck(); await settle(500);
   await page.screenshot({ path: path.join(out, '3d-edge-bevel.png') });
   await page.locator('.viewopts label.check input').check();
@@ -939,7 +939,7 @@ await step('the neck: a back from a thickness profile, a headstock redrawn on th
   const h1 = (await state()).neck.head;
   assert(h1.angle === 12 && Math.abs(h1.voluteHeight - 5) < 1e-6 && Math.abs(h1.transition - 50) < 1e-6 && Math.abs(h1.voluteAhead - 30) < 1e-6 && h1.voluteStyle === 'peak', 'angle, transition length, volute height, its length toward the headstock and its shape stored');
   assert(/Look at “Back of headstock” in the 3D view/.test(await says('head')), 'the panel says where to look at how the neck meets the headstock');
-  await tab('3D'); await settle(1500);
+  await tab("3D"); await settle(1500);
   await page.click('.viewopts button:has-text("Back")'); await settle(600);
   await page.screenshot({ path: path.join(out, '3d-neck-back.png') });
   await page.click('.viewopts button:has-text("Angle")');
@@ -1029,7 +1029,7 @@ await step('a truss rod channel: nothing until its sizes are typed, then on the 
   await page.screenshot({ path: path.join(out, 'truss-view.png') });
   await page.locator('button:has-text("Whole channel")').click(); await settle(200);
   const len0 = moved.length; await pull('length', 15, 0); assert((await state()).neck.truss.length < len0 - 3, 'the far end drags in the whole view');
-  await tab('3D'); await settle(1500); await page.locator('[data-k="look-rod"]').click(); await settle(500);
+  await tab("3D"); await settle(1500); await page.locator('[data-k="look-rod"]').click(); await settle(500);
   assert(!(await page.locator('#v3-board').isChecked()), 'the 3D view takes the fretboard off to show the channel');
   await page.screenshot({ path: path.join(out, 'truss-3d.png') });
   await tab('Drawing'); await page.locator('button:has-text("Done: back to the drawing")').click(); await settle(300);
@@ -1783,7 +1783,7 @@ await step('the back edge: a bevel of its own with its own line, and a section o
   await page.screenshot({ path: path.join(out, 'back-line.png') });
   await addFrom('cont-sections', '[data-k="bsec-back-bass"]'); const s = (await S()).at(-1); assert((await S()).length === had + 1 && s.side === 'back', 'a section on the back');
   assert(await page.locator('.stage [data-side="back"]').count() >= 1, 'and it is drawn'); await page.click('.facepick button:text-is("Front")'); await settle(200); assert(await page.locator('.stage [data-side="back"]').count() === 0, 'but not on the front');
-  await tab('3D'); await settle(1500); await page.click('.viewopts button:has-text("Back")'); await settle(600); await page.screenshot({ path: path.join(out, 'back-3d.png') });
+  await tab("3D"); await settle(1500); await page.click('.viewopts button:has-text("Back")'); await settle(600); await page.screenshot({ path: path.join(out, 'back-3d.png') });
   await openCnc(); const words = await page.locator('.dialog[aria-label="Files for CNC and 3D models"]').evaluate((e) => e.textContent); assert(/back edge/i.test(words), 'the save dialog names the back bevel');
   await page.keyboard.press('Escape'); await tab('Drawing');
 });
@@ -1814,7 +1814,7 @@ await step('the neck heel: green stays on the body’s edge, red is dragged and 
   await page.screenshot({ path: path.join(out, 'heel-washers.png') });
   await page.click('[data-k="ws-home"]'); assert((await state()).neck.washers.spots.every((q) => !q.x && !q.y), 'back to the plate’s pattern');
   await setField('#ws-len', '35 mm');
-  await tab('3D'); await settle(1500); await page.click('.viewopts button:has-text("Back")'); await settle(600); await page.screenshot({ path: path.join(out, 'heel-3d.png') });
+  await tab("3D"); await settle(1500); await page.click('.viewopts button:has-text("Back")'); await settle(600); await page.screenshot({ path: path.join(out, 'heel-3d.png') });
   await openCnc(); const words = await page.locator('.dialog[aria-label="Files for CNC and 3D models"]').evaluate((e) => e.textContent); assert(/heel/i.test(words) && /washer/i.test(words), 'the save dialog names the heel and the recesses');
   await page.keyboard.press('Escape'); await tab('Drawing');
 });
@@ -1942,7 +1942,7 @@ await step('a pickguard is cut in two along a line; the control piece is chrome 
   // "You should be able to turn off the pickguard to see the cavities below": on the drawing and in 3D, from the same menu
   const menu = () => page.click('.top button:text-is("Show")'), plates = page.locator('.stage path[data-k="plate"]'); await menu(); await page.locator('#show-plates').uncheck(); await settle(200);
   assert(!(await plates.count()) && await page.locator('.stage path[data-k="pickup"], .stage path[data-k="cavity"]').count() > 0, 'the plates are gone and the cavities are there'); await menu(); await page.screenshot({ path: path.join(out, 'guard-hidden.png') });
-  await tab('3D'); await settle(1500); assert(!(await page.locator('#v3-plate').isChecked()), 'hidden in 3D too'); await menu(); assert(!(await page.locator('#show-grid').count()), 'only what the 3D picture has is listed'); await page.locator('#show-hardware').uncheck(); await settle(500); await menu(); await page.screenshot({ path: path.join(out, 'guard-hidden-3d.png') });
+  await tab("3D"); await settle(1500); assert(!(await page.locator('#v3-plate').isChecked()), 'hidden in 3D too'); await menu(); assert(!(await page.locator('#show-grid').count()), 'only what the 3D picture has is listed'); await page.locator('#show-hardware').uncheck(); await settle(500); await menu(); await page.screenshot({ path: path.join(out, 'guard-hidden-3d.png') });
   await tab('Drawing'); await settle(300); await menu(); assert(await page.locator('#show-hardware').isChecked(), 'the drawing keeps its own hardware'); await menu(); await tab('3D'); await settle(1200); await menu(); await page.locator('#show-hardware').check(); await menu(); await tab('Drawing'); await settle(300); await openSec('controls'); await page.locator('[data-grp="ctl-plates"] .card .head').first().click(); await settle(300);
   assert(await plates.count() === 2, 'picking one brings them back');
 });
@@ -2167,6 +2167,28 @@ await step('every bubble says what to do: no sources, none empty, none long', as
   await page.locator('.panel .basis').first().hover(); await settle(300);
   const pop = page.locator('.basis .pop'); assert(await pop.count() === 1 && await pop.locator('.src, .k').count() === 0, 'the bubble holds only the instruction');
   await page.screenshot({ path: path.join(out, 'bubble.png') });
+});
+await step('a back cavity steps down for a flush cover: screws or magnets dragged along the ledge, an end to press, a notch or a hole', async () => {
+  await openSec('controls'); await settle(200); const was = await state();
+  await addFrom('ctl-routs', 'button:text-is("Back cavity")'); await settle(500); let d = await state(); const id = d.cavities[d.cavities.length - 1].id, mine = async () => (await state()).cavities.find((q) => q.id === id);
+  assert(d.cavities.length === was.cavities.length + 1 && (await mine()).cover, 'it starts with a flush cover'); assert(await page.locator('.facepick button.on').innerText() === 'Back', 'the drawing turns to the back');
+  assert(await page.locator('.stage [data-k="cfix"]').count() === 4 && await page.locator('[data-k="cover-nodepth"]').count() === 1, 'four screws, their depth still to enter'); await page.screenshot({ path: path.join(out, 'cover-screws.png') });
+  await setField('#cv-pilotdeep', '9 mm'); await settle(200); assert(await page.locator('[data-k="cover-nodepth"]').count() === 0, 'entered');
+  await page.click('[aria-label="Held in by"] button:text-is("Magnets")'); await settle(200);
+  assert(await page.locator('[data-k="cover-nomagnet"]').count() === 1 && await page.locator('.stage [data-k="cfix"]').count() === 0, 'it asks for the size first'); await page.screenshot({ path: path.join(out, 'cover-ask.png') });
+  assert(/^5 x 2 mm/.test(await page.locator('#cv-magnet option').nth(1).innerText()), 'metric sizes first'); await page.click('[aria-label="Magnets sold in"] button:text-is("Inches")'); await page.selectOption('#cv-magnet', '1/4 x 1/8 in'); await settle(200); near((await mine()).lid.magD, 6.35, 0.001, 'inches');
+  await page.selectOption('#cv-magnet', 'own'); await page.click('[aria-label="Magnets sold in"] button:text-is("Millimeters")'); await setField('#cv-magd', '7'); await setField('#cv-magt', '2.5'); await settle(200); near((await mine()).lid.magD, 7, 0.001, 'a size of their own, in millimeters'); near((await mine()).lid.magT, 2.5, 0.001);
+  await page.selectOption('#cv-magnet', '6 x 3 mm'); await settle(200); assert(await page.locator('[data-k="cover-nomagnet"]').count() === 0 && await page.locator('#cv-magd').count() === 0, 'picked'); await page.selectOption('#cv-open', 'tip'); await settle(300);
+  assert(await page.locator('[data-k="cover-tip"]').count() === 1 && /lifts about/.test(await page.locator('[data-k="cover-rise"]').innerText()), 'the end to press shows, and what it does');
+  const spot = (i) => page.locator(`.stage [data-k="cfix"][data-i="${i}"] circle`).last().evaluate((e) => ({ x: +e.getAttribute('cx'), y: +e.getAttribute('cy') })), a = await spot(0), b = await spot(1);
+  await dragWorld(a, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 + 20 }); await settle(300); const c = await spot(0); assert(Math.hypot(c.x - a.x, c.y - a.y) > 8, 'dragged'); assert((await mine()).lid.at.length === 4, 'and kept where it was put');
+  await page.screenshot({ path: path.join(out, 'cover-tip.png') }); await page.click('[data-k="hold-remove"]'); await settle(300); assert((await mine()).lid.n === 3 && await page.locator('.stage [data-k="cfix"]').count() === 3, 'one taken away');
+  await page.click('[data-k="cover-even"]'); await settle(200); assert((await mine()).lid.at === null, 'spaced evenly again');
+  await page.click('[aria-label="Its floor"] button:text-is("Flat step")'); await page.selectOption('#cv-open', 'notch'); await settle(300); await page.screenshot({ path: path.join(out, 'cover-notch.png') });
+  await page.selectOption('#cv-open', 'hole'); await settle(300); assert(await page.locator('[data-k="cover-finger"]').count() === 1, 'the finger hole shows'); assert((await mine()).lid.tipStep === true, 'and the step is remembered');
+  await page.selectOption('#cv-open', 'tip'); await tab("3D"); await settle(1500); await page.click('.viewopts [aria-label="View"] button:text-is("Back")'); await settle(1200); assert(await page.locator('#v3-plate').isChecked(), 'the cover is in the 3D picture'); await page.screenshot({ path: path.join(out, 'cover-3d.png') });
+  await page.locator('#v3-plate').uncheck(); await settle(800); await page.screenshot({ path: path.join(out, 'cover-3d-off.png') }); await page.locator('#v3-plate').check(); await tab("Drawing"); await settle(400);
+  for (let i = 0; i < 25 && JSON.stringify(await state()) !== JSON.stringify(was); i++) await page.click('button[aria-label="Undo"]'); assert(JSON.stringify(await state()) === JSON.stringify(was), 'undone');
 });
 // "Let's get this published on blackchapelstudios.com as a beta. I want to get some people using it and testing it."
 await step('the page says it is a beta, and a problem can be reported in words that are copied, never sent', async () => {

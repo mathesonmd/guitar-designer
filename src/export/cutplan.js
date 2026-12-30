@@ -18,7 +18,7 @@ import { buildBodySolid, STL_TOLERANCE } from './step.js';
 import { edgeRounds } from '../model/design.js';
 import { cleanCam, CAM_BLANK, CAM_KEEP, CAM_WALL } from '../data/cam.js';
 
-const GUIDE = /^(GUIDE_|TOP_EDGE_BEVEL_|TOP_BEVEL_SECTION_|TOP_CARVE_|TOP_PURFLING_|TOP_BINDING_|BACK_EDGE_BEVEL_|BACK_BEVEL_SECTION_|BACK_NECK_HEEL_)/;
+const GUIDE = /^(GUIDE_|TOP_EDGE_BEVEL_|TOP_BEVEL_SECTION_|TOP_CARVE_|TOP_PURFLING_|TOP_BINDING_|BACK_EDGE_BEVEL_|BACK_BEVEL_SECTION_|BACK_NECK_HEEL_|BACK_\w+_COVER_SLOPED_END_)/;
 const SAME = 0.3;          // a bit this close to a hole's size drills it
 const CORNER = 0.6;        // wood left in corners, in square millimeters, small enough not to mention
 export const GRID = 0.5;   // the spacing of the grid of heights
@@ -86,7 +86,7 @@ export function buildCutPlan(design, g, rawShop, relief = null) {
   const pocketCut = (polys, name, wood) => {
     const reg = toRegion(polys), big = opening(reg, R, 0.01), left = (cut) => regionArea(intersect(difference(reg, cut), wood));
     if (big.length && left(big) < CORNER) return ['rough'];
-    if (left(opening(reg, r, 0.01)) > CORNER) tight.push(name);
+    if (!/ cover end to press$/.test(name) && left(opening(reg, r, 0.01)) > CORNER) tight.push(name); // (that step opens onto the rest of its recess)
     return big.length ? ['small', 'rough'] : ['small'];
   };
 
@@ -131,6 +131,7 @@ export function buildCutPlan(design, g, rawShop, relief = null) {
   if (shop.outline === 'second' || shop.outline === 'both') { const c = regionArea(closing(body, R, 0.01)) - regionArea(body); if (c > 4) notes.push(`The ${sizeOf(shop.rough)} bit is too big for the tightest inside curve of the outline. It leaves a little wood there to file or sand away.`); }
   if (tight.length) notes.push(`Corners tighter than the ${sizeOf(shop.small)} bit are left round: ${list(tight)}. Square them with a chisel, or use a smaller bit.`);
   if (noDepth.length) notes.push(`No depth has been entered for ${list(noDepth.map((s) => s.toLowerCase()))}, so nothing cuts them. Their circles are in the file.`);
+  for (const c of g.cuts) if (c.tip && !c.tip.step) notes.push(`The sloped end under the ${c.label.replace(/ recess$/, '').replace(/^./, (q) => q.toLowerCase())} is not cut. Its line is in the file: slope it with a chisel, or choose a flat step for it.`);
   const { top: rT, back: rB } = edgeRounds(design); if (rT > 0.05 || rB > 0.05) notes.push('The rounded edges are left square. Round them with a roundover bit in a router afterward.');
   if (g.binding) notes.push('The binding channel is not cut. Its line is in the file.');
   if (g.purfling) notes.push('The purfling channel is not cut. Its lines are in the file.');

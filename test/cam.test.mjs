@@ -9,7 +9,8 @@ import { readGcode, cutBlank } from '../src/cam/simulate.js';
 import { cleanCam, cleanBit, CAM_START } from '../src/data/cam.js';
 import { derive } from '../src/model/derive.js';
 import { buildCutPlan } from '../src/export/cutplan.js';
-import { STARTERS } from '../src/model/design.js';
+import { withMagnet } from '../src/data/covers.js';
+import { defaultDesign, STARTERS } from '../src/model/design.js';
 
 const clean = (r, name) => { for (const c of r.checks) { assert.deepEqual(c.bad, [], name); assert.deepEqual(c.crashes, [], `${name}: no fast move meets wood`); assert.ok(c.deep < 0.05, `${name}, ${c.title}: ${c.deep} mm too deep`); assert.ok(c.proud < 0.05, `${name}, ${c.title}: ${c.proud} mm left standing`); } assert.ok(r.ok, name); };
 for (const key of Object.keys(STARTERS)) test(`${key}: pockets, holes and outline leave exactly the body drawn`, () => { const d = shaped(key); clean(job(d).r, key); });
@@ -49,4 +50,13 @@ test('the check sees what it is there to see: a cut too deep, a fast move throug
 test('wood no bit can reach is said, not called a match', () => {
   const { r } = job(shaped('doublecut')); for (const c of r.checks) assert.equal(c.left, false, c.title);
   const { r: big } = job(shaped('doublecut', (q) => { q.cavities[0].w = 10; }), { rough: 12.7, small: 12.7 }); assert.ok(big.checks.some((c) => c.left), 'a cavity narrower than either bit stays uncut'); assert.ok(big.checks.every((c) => c.ok), 'which spoils nothing');
+});
+const lidded = (lid) => { const d = defaultDesign(), c = d.cavities[0]; d.cavities[0] = { ...c, x: c.x - 14, cover: true, lid: lid({ ...c.lid }) }; return d; };
+test('flush covers: the recess, a finger notch and magnets are cut as drawn, and a magnet with no size is not cut', () => {
+  const names = (r) => r.sides[1].steps.map((s) => s.name).join(', ');
+  for (const [name, lid, has] of [['screws', (l) => l, /cover recess/], ['notch', (l) => ({ ...l, open: 'notch' }), /cover recess/], ['magnets, sloped end', (l) => withMagnet({ ...l, hold: 'magnets', open: 'tip' }, 6, 3), /cover magnet/]]) { const { r } = job(lidded(lid)); clean(r, name); assert.match(names(r), has, name); }
+  const { r, plan } = job(lidded((l) => ({ ...l, hold: 'magnets' }))); clean(r, 'no size'); assert.ok(!/magnet/.test(names(r)), names(r)); assert.ok(plan.ok);
+});
+test('a stepped end to press is cut, and the slivers a round bit leaves in its corners are said', () => {
+  const { r } = job(lidded((l) => withMagnet({ ...l, hold: 'magnets', open: 'tip', tipStep: true }, 6, 3))), c = r.checks[1]; assert.match(r.sides[1].steps.map((s) => s.name).join(), /end to press/); assert.ok(c.ok); assert.ok(c.deep < 0.05); assert.ok(c.proudArea < 25, `${c.proudArea} square mm`); assert.equal(c.left, c.proudArea > 3);
 });

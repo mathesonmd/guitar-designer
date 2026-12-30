@@ -100,11 +100,16 @@ export function buildCncVectors(design, g, { units = 'mm' } = {}) {
       const name = through ? `${SIDE}_${word(c.label)}_THROUGH` : `${SIDE}_${word(c.label)}_${sized(d, units)}_DEEP`;
       const shape = c.open && pocketTop !== null && g.pocketTo ? g.pocketTo(pocketTop) : c.poly;
       poly(layer(name, c.label, d, [through ? 'goes right through' : '', c.kind === 'fhole' ? 'through the top only, into the chamber under it' : '', c.open ? `runs ${both(POCKET_PAST_EDGE)} past the body edge so the bit can leave the pocket` : ''].filter(Boolean).join('; ')), shape);
+      if (c.tip) { // the end of a cover's recess that is pressed down: a pocket when it is a flat step, a guide when it slopes
+        const to = sized(d + c.tip.drop, units), what = c.label.replace(/recess$/, 'end to press'), cav = word(c.label.replace(/ cover recess$/, ''));
+        if (c.tip.step) poly(layer(`${SIDE}_${cav}_COVER_LOW_END_${to}_DEEP`, what, d + c.tip.drop, 'a flat step at the end of the recess, so the cover can be pressed down there; measured from the back face'), c.tip.poly);
+        else poly(layer(`${SIDE}_${cav}_COVER_SLOPED_END_DOWN_TO_${to}_DEEP`, what, d + c.tip.drop, `slopes from ${both(d)} deep at its straight inner line to ${both(d + c.tip.drop)} at the far edge, so the cover can be pressed down there; a guide for a chisel or for 3D work, not a pocket`), c.tip.poly);
+      }
     }
     for (const h of g.holes) {
       const dia = `${sized(h.d, units)}_HOLE`;
       if (h.side === 'through') circle(layer(`THROUGH_${word(h.label)}_${dia}`, h.label, T, `${both(h.d)} across, right through; in both files, drill from one side only`), h);
-      else if (h.side === side && h.depth > 0) circle(layer(`${SIDE}_${word(h.label)}_${dia}_${sized(h.depth, units)}_DEEP`, h.label, h.depth, h.kind === 'washer' ? `${both(h.d)} across, flat bottom; measured from the back face before any contour is carved` : `${both(h.d)} across`), h);
+      else if (h.side === side && h.depth > 0) circle(layer(`${SIDE}_${word(h.label)}_${dia}_${sized(h.depth, units)}_DEEP`, h.label, h.depth, h.kind === 'washer' ? `${both(h.d)} across, flat bottom; measured from the back face before any contour is carved` : /^cover/.test(h.kind) ? `${both(h.d)} across; measured from the back face, not from the ledge` : `${both(h.d)} across`), h);
       else if (h.side === side) circle(layer(`${SIDE}_${word(h.label)}_${dia}_DEPTH_TO_SUIT`, h.label, null, `${both(h.d)} across; ${NO_DEPTH_NOTE}`), h);
     }
     return { side, name: flip ? 'Back of the body (mirrored)' : 'Top of the body', layers: [...layers.values()], paths };
@@ -174,6 +179,17 @@ export function buildCncVectors(design, g, { units = 'mm' } = {}) {
     }
     files.push({ side: `plate${i + 1}`, plate: p.name, name: `${p.name}, seen from the front`, layers, paths });
   });
+  // Each flush cover over a cavity in the back, with the face that goes inside up, so a magnet's pocket is cut from the
+  // same side as everything else: that way round it lies as it does in the body seen from the front.
+  g.covers.forEach((m, i) => {
+    const layers = [], paths = [], th = m.thickness;
+    const layer = (name, what, depth, note, aci) => { let L = layers.find((q) => q.name === name); if (!L) { L = { name, aci, what, count: 0, depth, note }; layers.push(L); } L.count++; return name; };
+    const hole = (name, h) => { const c = { x: h.x * k, y: h.y * k, r: (h.d / 2) * k }; paths.push({ layer: name, closed: true, circle: c, verts: [[-1, 0], [0, -1], [1, 0], [0, 1]].map(([ux, uy]) => ({ x: c.x + ux * c.r, y: c.y + uy * c.r, bulge: QUARTER })) }); };
+    paths.push({ layer: layer('COVER_OUTLINE', `${m.name}, outline`, th, `cut right through, last; ${both(th)} thick`, 1), closed: true, verts: S(fitArcs(m.outer, 0.01, true)) });
+    for (const h of m.holes) hole(layer(`THROUGH_${word(h.what)}_${sized(h.d, units)}_HOLE`, h.what, th, `${both(h.d)} across, right through${h.what === 'Screw' ? '; countersink the other face if your screws need it' : ''}`, 5), h);
+    for (const h of m.pockets) hole(layer(`INSIDE_${word(h.what)}_${sized(h.d, units)}_HOLE_${sized(h.depth, units)}_DEEP`, h.what, h.depth, `${both(h.d)} across, cut from this face, the one that goes inside`, 3), h);
+    files.push({ side: `cover${i + 1}`, cover: m.name, name: `${m.name}, with the face that goes inside up`, layers, paths });
+  });
   return { units, files, unverified: unverifiedNeckKeys(design), box: g.bbox, pocketOverrun };
 }
 
@@ -215,6 +231,7 @@ export function cncReadme(design, vectors, fileNames) {
     ...(vectors.files.some((f) => f.side === 'core') ? ['  The core file is for a semi-hollow body: rout its chambers into the core\'s face first, then glue the top on and', '  cut everything else from the top and back files. It lines up with them.'] : []),
     ...(vectors.files.some((f) => f.side === 'neck') ? ['  The neck file is a separate part: the top face of the neck (the face the fretboard is glued to), x across and', '  y along from the nut line, with the heel toward -y. It carries the truss rod channel, cut from that face before', '  the fretboard goes on. It has its own box and does not line up with the body files. The channel\u2019s sizes are the', '  ones typed into the app: check them against the rod itself before cutting.'] : []),
     ...(vectors.files.some((f) => f.plate) ? ['  Each plate file is a separate part: a pickguard or control plate seen from the front, in the place it has on the', '  body, so it can be laid over the top file. Its screws are not in the body files: drill for them through the plate.'] : []),
+    ...(vectors.files.some((f) => f.cover) ? ['  Each cover file is a separate part: the flush cover for a cavity in the back, with the face that goes inside up.', '  Its screw holes match the holes in the ledge. Holes in the ledge are measured from the back face of the body.'] : []),
     ...(vectors.files.some((f) => f.side === 'headstock') ? ['  The headstock file is a separate part: its front face laid flat at its true shape, x across and y along from', '  the nut line. It has its own box and does not line up with the body files. Tuner holes go right through,', '  square to the face.'] : []),
     '',
   ];
