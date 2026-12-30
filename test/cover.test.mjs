@@ -39,6 +39,7 @@ test('a design saved before this opens as it was', () => {
   const { m, cavity, g } = all(normalizeDesign(old)), plain = derive(normalizeDesign({ ...old, cavities: [{ ...old.cavities[0], cover: false }] })).cuts.find((c) => c.kind === 'cavity');
   assert.equal(m.hold, 'none'); assert.deepEqual(cavity.poly, plain.poly); assert.ok(!g.holes.some((h) => /^cover/.test(h.kind)));
   const now = make({ hold: 'magnets', open: 'tip', tipDrop: 3 }); assert.deepEqual(normalizeDesign(JSON.parse(JSON.stringify(now))).cavities[0].lid, now.cavities[0].lid, 'and the new settings are kept');
+  assert.equal(JSON.stringify(normalizeDesign(JSON.parse(JSON.stringify(now)))), JSON.stringify(normalizeDesign(now)), 'to the letter'); assert.equal(JSON.stringify(normalizeDesign(now).cavities), JSON.stringify(now.cavities));
 });
 
 test('screws and magnets stand in solid wood, clear of the parts and of the end that opens', () => {

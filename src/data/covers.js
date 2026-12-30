@@ -38,10 +38,11 @@ export const COVER_BASIS = {
 export function cleanLid(raw, had = false) {
   if (!raw || typeof raw !== 'object') return { ...LID_START, ...(had ? { hold: 'none' } : {}) };
   const s = LID_START, n = (k, lo, hi) => (Number.isFinite(raw[k]) ? Math.max(lo, Math.min(hi, raw[k])) : s[k]), one = (k, all) => (all.includes(raw[k]) ? raw[k] : s[k]);
-  return {
+  const made = {
     hold: one('hold', HOLDS.map((h) => h.value)), n: Math.round(n('n', 1, 12)), inset: n('inset', 1, 40), post: n('post', 0, 20), gap: n('gap', 0, 3),
     at: Array.isArray(raw.at) && raw.at.length ? raw.at.filter((q) => q && Number.isFinite(q.x) && Number.isFinite(q.y)).map((q) => ({ x: q.x, y: q.y })) : null,
     screwD: n('screwD', 0.5, 10), pilotD: n('pilotD', 0.5, 8), pilotDeep: n('pilotDeep', 0, 40), magD: n('magD', 1, 30), magT: n('magT', 0.3, 15), mate: !!raw.mate, mateDeep: n('mateDeep', 0.2, 12),
     open: one('open', Object.keys(OPENS)), end: one('end', Object.keys(ENDS)), tipLong: n('tipLong', 3, 100), tipDrop: n('tipDrop', 0.2, 15), tipStep: !!raw.tipStep, fingerD: n('fingerD', 5, 50), notchDeep: n('notchDeep', 0.5, 30),
   };
+  return Object.fromEntries(Object.keys(s).map((k) => [k, made[k]])); // (in the order of a new one, so that a saved file opens as exactly what was saved)
 }
