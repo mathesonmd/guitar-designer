@@ -107,7 +107,7 @@ export default function CutDialog({ design, onClose, toast }) {
   };
 
   const off = (v) => (v < 0.0127 ? `under ${size(0.0254)}` : size(v)), steps = job && job.sides.find((q) => q.side === side.side).steps;
-  const verdict = (c) => (c.bad.length ? 'The G-code has a line that could not be read back.' : c.crashes.length ? 'A fast move runs into the wood.' : !c.ok ? `It cuts ${size(c.deep)} too deep in places.` : `It matches your design. Away from edges, the deepest cut below it is ${off(c.deep)} and the most wood left above it is ${off(c.proud)}.`);
+  const verdict = (c) => (c.bad.length ? 'The G-code has a line that could not be read back.' : c.crashes.length ? 'A fast move runs into the wood.' : !c.ok ? `It cuts ${size(c.deep)} too deep in places.` : c.left ? `It never cuts too deep, but it leaves up to ${size(c.proud)} of wood standing in corners or narrow places the bits can’t reach. Clean those out by hand.` : `It matches your design. Away from edges, the deepest cut below it is ${off(c.deep)} and the most wood left above it is ${off(c.proud)}.`);
   const blank = (k, need) => (
     <Row label={CAM_LABELS[k]} htmlFor={`cam-${k}`} basis={<Basis text={CAM_HOW[k]} />}>
       <Len id={`cam-${k}`} units={u} value={k === 'blankW' ? plan.W : plan.L} min={CAM_LIMITS[k][0]} max={CAM_LIMITS[k][1]} onChange={(v) => set({ [k]: v })} />

@@ -25,7 +25,7 @@ export function* makeJob(plan, shop, units) {
   for (const side of plan.ordered) {
     yield `Cutting the ${side.title.toLowerCase()} on screen…`;
     const mine = files.filter((f) => f.side === side.side), cut = cutBlank(mine.map((f) => ({ text: f.text, tool: shop.changer ? null : tools[f.bits[0]].n })), { W: plan.W, L: plan.L, T: plan.T, z0: shop.zero === 'bed' ? 0 : plan.T, bits: numbers, grid: 0.6 }), r = check(cut, wanted(plan, side, cut, shapesOf(side)));
-    checks.push({ side: side.side, title: side.title, cut, ...r, crashes: cut.crashes, bad: cut.bad, ok: r.deepArea <= BAD_AREA && !cut.crashes.length && !cut.bad.length, minutes: mine.reduce((t, f) => t + f.minutes, 0), changes: sides.find((q) => q.side === side.side).steps.reduce((n, s, i, a) => n + (i && a[i - 1].bit !== s.bit ? 1 : 0), 0) });
+    checks.push({ side: side.side, title: side.title, cut, ...r, crashes: cut.crashes, bad: cut.bad, left: r.proudArea > BAD_AREA && r.proud > 0.5, /* (less than that is sanding, and its height is given) */ ok: r.deepArea <= BAD_AREA && !cut.crashes.length && !cut.bad.length, minutes: mine.reduce((t, f) => t + f.minutes, 0), changes: sides.find((q) => q.side === side.side).steps.reduce((n, s, i, a) => n + (i && a[i - 1].bit !== s.bit ? 1 : 0), 0) });
   }
   return { sides, files, checks, ok: checks.every((c) => c.ok) };
 }
@@ -40,7 +40,7 @@ export function readme(job, plan, shop, units, names) {
   else if (!plan.one) L.push('  Blocks at the bottom left corner. Turn the blank over like the page of a book, against the same blocks.');
   L.push('', 'THE BITS'); for (const b of plan.bits) L.push(`  T${t[b.key].n}  ${s(b.d)} ${b.what.toLowerCase()}: ${t[b.key].rpm} rpm, feed ${s(t[b.key].feed)} a minute, plunge ${s(t[b.key].plunge)} a minute, ${s(t[b.key].pass)} a pass. Reaches ${s(b.depth)}.`);
   L.push('', 'THE FILES, IN ORDER'); job.files.forEach((f, i) => { const side = job.sides.find((q) => q.side === f.side), steps = side.steps.filter((q) => f.bits.includes(q.bit)); L.push(`  ${names[i]}`, `    about ${Math.max(1, Math.round(f.minutes))} minutes at your feeds, not counting tool changes or slowing down for corners`); steps.forEach((q) => L.push(`    T${t[q.bit].n}  ${q.name}${q.how && q.how.length ? `: ${[...new Set(q.how.map((h) => ways[h.way]))].join('; ')}` : ''}`)); });
-  L.push('', 'THE CHECK'); for (const c of job.checks) L.push(`  ${c.title}: the deepest cut below the design is ${off(c.deep)}, and the most wood left above it is ${off(c.proud)}, away from edges.`);
+  L.push('', 'THE CHECK'); for (const c of job.checks) L.push(`  ${c.title}: the deepest cut below the design is ${off(c.deep)}, and the most wood left above it is ${off(c.proud)}, away from edges.${c.left ? ' That wood is in corners or narrow places the bits cannot reach: clean it out by hand.' : ''}`);
   if (plan.notes.length) { L.push('', 'GOOD TO KNOW'); plan.notes.forEach((n) => L.push('  - ' + n)); }
   L.push('', 'Black Chapel Studios. blackchapelstudios.com', ''); return L.join(EOL).replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"');
 }

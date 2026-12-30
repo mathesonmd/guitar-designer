@@ -8,7 +8,7 @@ for cutting pockets and holes on a CNC router, and a 3D model of the body (STEP 
 
     npm install
     npm run build          # writes dist/index.html and dist/artifact.html
-    npm test               # 490 geometry and export tests (Node, no browser)
+    npm test               # 491 geometry and export tests (Node, no browser)
     npm run test:browser   # builds, then clicks through the page in headless Chromium
     python3 tools/check_exports.py   # re-reads the files the click-through saved, with its own parsers
 
@@ -219,7 +219,7 @@ been cut on screen, never on a router**, and the window says so. It cuts the sam
 - **G-code** (`gcode.js`): plain G0 to G3, T and M6, G43 if wanted, inches or millimeters. X0 Y0 is the blank's bottom left corner and Z0 the face
   that is up. The router stops after the dowel holes.
 - **The check** (`simulate.js`, `job.js`): the finished file is read back by its own reader, cut out of a blank on screen, and compared with the
-  design. A cut more than 0.15 mm too deep, a fast move through wood or a line it cannot read means there is nothing to save. The 3 mm beside an edge
+  design. A cut more than 0.15 mm too deep, a fast move through wood or a line it cannot read means there is nothing to save. Wood left standing does not stop it, but is said. The 1.2 mm beside an edge
   is not compared there; `test/camcontours.test.mjs` measures it. It knows nothing of clamps, the bit's holder, bending bits or a control's habits.
 - **Tests**: `test/cam.test.mjs` (pockets, holes, outline, settings, files) and `test/camcontours.test.mjs` (arm, belly, horn cutaways, carved top, heel).
 

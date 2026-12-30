@@ -439,3 +439,5 @@ svg.draw{display:block;width:100%;height:100%;cursor:default;touch-action:none;u
 .cutpic{position:relative;width:fit-content;margin:10px auto 0} .cutpic canvas{display:block;max-width:100%;max-height:min(56vh,520px);border-radius:4px} .cutpic svg{position:absolute;inset:0;width:100%;height:100%} .cutpic path{fill:none;stroke:rgba(32,38,45,.55);stroke-width:1;vector-effect:non-scaling-stroke}
 .bitwrap{overflow-x:auto} .dialog table.bits th{text-align:left;font-weight:500;color:var(--muted);padding:4px 6px;vertical-align:bottom} .dialog table.bits th span{display:block;font-size:11px}
 .dialog table.bits td{padding:3px 6px;vertical-align:middle} .dialog table.bits input{width:72px;height:30px;padding:0 8px;border:1px solid transparent;border-radius:6px;background:var(--well);font:inherit;text-align:right} .dialog table.bits input.todo{border-color:#d9a441} .dialog table.bits input:focus{outline:2px solid var(--blue)}
+
+.bits td:first-child { min-width: 118px; }

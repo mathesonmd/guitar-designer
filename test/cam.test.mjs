@@ -46,3 +46,7 @@ test('the check sees what it is there to see: a cut too deep, a fast move throug
   const d = shaped('blank'), { plan, shop } = job(d), it = makeJob(plan, shop, 'in'); let r = it.next(); while (!r.done) r = it.next(); const box = { W: plan.W, L: plan.L, T: plan.T, z0: plan.T, bits: { [shop.bits.rough.n]: { d: 12.7 } } }, t = `T${shop.bits.rough.n} M6\nS1 M3\nG21 G90\nG0 Z10\nX100 Y100\n`;
   assert.equal(cutBlank([t + 'G0 Z-5'], box).crashes.length > 0, true); assert.equal(cutBlank([t + 'G1 Z-5 F100'], box).crashes.length, 0); assert.ok(readGcode('G90\nG81 X1').bad.length); assert.ok(readGcode('G90\nG1 X1').bad.length, 'cutting with the spindle off');
 });
+test('wood no bit can reach is said, not called a match', () => {
+  const { r } = job(shaped('doublecut')); for (const c of r.checks) assert.equal(c.left, false, c.title);
+  const { r: big } = job(shaped('doublecut', (q) => { q.cavities[0].w = 10; }), { rough: 12.7, small: 12.7 }); assert.ok(big.checks.some((c) => c.left), 'a cavity narrower than either bit stays uncut'); assert.ok(big.checks.every((c) => c.ok), 'which spoils nothing');
+});
