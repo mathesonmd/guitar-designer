@@ -201,4 +201,5 @@ export const CAM_HOW = {
   changer: 'Turn this off if you change bits by hand. Each bit then gets its own file.',
   control: 'Pick Centroid CNC12 if that is the program on your router’s computer. The files then follow Avid CNC’s own format for it, and the bit goes all the way up before it crosses to a new cut.',
   lengths: 'Leave this on if your control keeps a length for each tool. Check the first lines of a file it already runs: look for G43 after the tool change.',
+  centroidLengths: 'Leave this off if the files your router runs now have no G43 after M6. Turn it on if they do.',
 };

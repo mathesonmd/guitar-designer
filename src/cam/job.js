@@ -21,7 +21,7 @@ export function* makeJob(plan, shop, units) {
   yield 'Working out the toolpaths…';
   const sides = toolpaths(plan, { tools, clearStep: shop.clearStep, finishStep: shop.finishStep || shop.finish / 10, skin: shop.skin, slope: shop.slope, passes: shop.passes, oneWay: shop.oneWay, wall: shop.wall });
   yield 'Writing the G-code…';
-  const files = writeGcode(sides, plan, tools, { units, changer: shop.changer, lengths: shop.lengths, zero: shop.zero, wait: 0, control: shop.control }), numbers = Object.fromEntries(plan.bits.map((b) => [tools[b.key].n, { d: b.d, ball: b.key === 'finish' }])), checks = [];
+  const files = writeGcode(sides, plan, tools, { units, changer: shop.changer, lengths: shop.control === 'centroid' ? shop.centroidLengths : shop.lengths, zero: shop.zero, wait: 0, control: shop.control }), numbers = Object.fromEntries(plan.bits.map((b) => [tools[b.key].n, { d: b.d, ball: b.key === 'finish' }])), checks = [];
   for (const side of plan.ordered) {
     yield `Cutting the ${side.title.toLowerCase()} on screen…`;
     const mine = files.filter((f) => f.side === side.side), cut = cutBlank(mine.map((f) => ({ text: f.text, tool: shop.changer ? null : tools[f.bits[0]].n })), { W: plan.W, L: plan.L, T: plan.T, z0: shop.zero === 'bed' ? 0 : plan.T, bits: numbers, grid: 0.6 }), r = check(cut, wanted(plan, side, cut, shapesOf(side)));
