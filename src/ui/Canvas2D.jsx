@@ -30,6 +30,7 @@ const WRITTEN = new WeakMap();
 const polyD = (p) => { if (!p || !p.length) return ''; let d = WRITTEN.get(p); if (!d) { d = 'M' + p.map((q) => `${+q.x.toFixed(3)} ${+q.y.toFixed(3)}`).join('L') + 'Z'; WRITTEN.set(p, d); } return d; };
 const lineD = (p) => (p && p.length ? 'M' + p.map((q) => `${+q.x.toFixed(3)} ${+q.y.toFixed(3)}`).join('L') : '');
 
+let obeyed = null; // the last request to show a part that was carried out
 let left = null; // where the drawing was last looked at, and how big its window was
 
 // Whether a photo is drawn longer over the headstock: a photo scaled from its nut and bridge is, until that is switched off.
@@ -134,18 +135,20 @@ export default function Canvas2D({ design, settled, g, sel, setSel, edit, begin,
   useEffect(() => {
     if (fitted.current || !(size.w > 0)) return;
     fitted.current = true;
-    if (of === 'head') showHead(); else if (left) setView({ s: left.s, tx: (left.way === way ? left.tx : left.w - left.tx) + (size.w - left.w) / 2, ty: left.ty + (size.h - left.h) / 2 }); else fit();
+    if (of === 'head') showHead(); else if (viewCmd && viewCmd.n !== obeyed) obey(); else if (left) setView({ s: left.s, tx: (left.way === way ? left.tx : left.w - left.tx) + (size.w - left.w) / 2, ty: left.ty + (size.h - left.h) / 2 }); else fit();
   }, [size.w, fit]); // eslint-disable-line
   useEffect(() => { if (fitted.current && size.w > 0) left = { ...view, way, w: size.w, h: size.h }; }, [view, size.w, size.h]);
-  useEffect(() => {
-    if (!viewCmd) return;
+  // (a request made while the templates or the 3D picture were on screen waits until the drawing is back)
+  useEffect(() => { if (viewCmd && fitted.current && viewCmd.n !== obeyed) obey(); }, [viewCmd]); // eslint-disable-line
+  function obey() {
+    obeyed = viewCmd.n;
     if (viewCmd.type === 'fit' || viewCmd.type === 'body') fit();
     if (viewCmd.type === 'whole') frame(Math.max(-g.bbox.x0, g.bbox.x1, 0.28 * g.nutY) + 25, Math.min(g.bbox.y0, -0.3 * g.nutY) - 25, headY + (g.neck && g.neck.head ? g.neck.head.length : 0) + 30);
     if (viewCmd.type === 'lay') { const b = g.bbox, y0 = b.y0 - 45, y1 = Math.max(b.y1, g.heelY + 130) + 35, s = Math.min(size.w / (b.w + 110), (size.h - 100) / (y1 - y0)); setView({ s, tx: size.w / 2 - b.cx * s, ty: size.h - 34 + y0 * s }); }
     if (viewCmd.type === 'head') showHead(); if (viewCmd.type === 'layhead') showHead(0.25);
     if (viewCmd.type === 'neck') frame(90, g.heelY - 30, g.nutY + 25);
     if (viewCmd.type === 'focus' && viewCmd.at) setView((v) => { const s = Math.max(v.s, 2.4); return { s, tx: size.w / 2 - mirror.current * viewCmd.at.x * s, ty: size.h / 2 + viewCmd.at.y * s }; });
-  }, [viewCmd]); // eslint-disable-line
+  }
 
   const toWorld = (e) => {
     const r = svg.current.getBoundingClientRect();

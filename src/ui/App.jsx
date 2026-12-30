@@ -27,6 +27,7 @@ import { fholesFromLines } from '../model/hollow.js';
 import { WASHERS, HEEL_START, NECK_PLATE_START, NECK_PLATE_CLEAR } from '../data/washers.js';
 import { POCKET_SHEET, SCRIBE, ADDON_SHEET, DOWEL, TAB, LETTER, DEEPEST } from '../data/templates.js';
 import { BetaButton } from './Beta.jsx';
+import { CAM_START, CAM_BLANK, CAM_KEEP, CAM_WALL, CAM_SOURCE } from '../data/cam.js';
 import { SOURCES, BASIS_LABEL } from '../data/sources.js';
 import { SETUP_START, SADDLE_HEIGHTS } from '../data/setup.js';
 import { NUT_THICKNESS_START, TUNER_START, NECK_PROFILES, NECK_PROFILE_BASIS } from '../data/neckprofiles.js';
@@ -52,6 +53,7 @@ import { LayBar } from './Laying.jsx';
 import TongueView from './TongueView.jsx';
 import TrussView from './TrussView.jsx';
 import Model3DDialog from './Model3DDialog.jsx';
+import AspireDialog from './AspireDialog.jsx';
 import TemplatesView from './TemplatesView.jsx';
 import { Seg, Check, Dialog, Fade, Menu, memory } from './widgets.jsx';
 import { saveFile, saveDesign, readText, slug } from './files.js';
@@ -446,7 +448,7 @@ export default function App({ keep, setMode, onAlone }) {
       </header>
 
       <div className={'main' + (side ? ' withrail' : '')}>
-        <Stages stage={stage} setStage={setStage} tab={tab} go={go} onSaveCnc={() => setDialog('model3d')} design={design} g={g} sel={sel} setSel={setSel} change={change} edit={edit} begin={begin} commit={commit} solid={stale ? null : slow.solid}
+        <Stages stage={stage} setStage={setStage} tab={tab} go={go} onSaveCnc={() => setDialog('model3d')} onAspire={() => setDialog('aspire')} design={design} g={g} sel={sel} setSel={setSel} change={change} edit={edit} begin={begin} commit={commit} solid={stale ? null : slow.solid}
           onStarter={() => setDialog('starter')} onAddGhost={addGhost} onPrintSheet={() => setDialog('sheet')} onSheetPhoto={addSheetPhoto} onGuitarPhoto={openScaling} onRescale={rescale} onTraceGhost={traceGhost} onImportFretboard={importFretboard} onImportPlate={importPlate} onImportFhole={importFhole} onLay={startLay} fade={fade} fretboard={fretboard} />
         <main className="stage">
           <div className="stagebody">
@@ -482,6 +484,7 @@ export default function App({ keep, setMode, onAlone }) {
       {scaling && <PhotoScaleDialog photo={scaling} design={design} onUse={useScaled} onByHand={scaling.of ? null : useByHand} onClose={() => setScaling(null)} />}
       {photo && <SheetPhotoDialog photo={photo} units={design.units} onUse={useSheetPhoto} onClose={() => setPhoto(null)} />}
       {dialog === 'model3d' && <Model3DDialog design={design} onClose={() => setDialog(null)} toast={toast} />}
+      {dialog === 'aspire' && <AspireDialog design={design} onClose={() => setDialog(null)} toast={toast} />}
       {dialog === 'boardfiles' && live && <BoardFilesDialog p={board} set={setBoard} onClose={() => setDialog(null)} />}
       {dialog === 'sources' && <SourcesDialog design={design} onClose={() => setDialog(null)} />}
     </div>
@@ -556,6 +559,8 @@ function SourcesDialog({ design, onClose }) {
       <h4>Routing templates</h4>
       <p>{key('shop')} The cavity template runs {fmtWithUnit(POCKET_SHEET.runout, u)} past the body at the neck pocket, with {fmtWithUnit(POCKET_SHEET.rim, u)} of rim beyond that and {fmtWithUnit(POCKET_SHEET.side, u)} of template at each side, as the Black Chapel J-style neck pocket template does. The scribing slots are 1/8 in wide, the builder’s own practice. {src('shop')}</p>
       <p>{key('assumed')} The scribing dashes are about {fmtWithUnit(SCRIBE.dash, u)} long and {fmtWithUnit(SCRIBE.gap, u)} apart, at least {fmtWithUnit(SCRIBE.wall, u)} from any edge. The curve beside the neck pocket has a {fmtWithUnit(POCKET_SHEET.fill, u)} radius. An add-on template keeps {fmtWithUnit(ADDON_SHEET.side, u)} round its opening and {fmtWithUnit(ADDON_SHEET.dowel, u)} round each dowel. A dowel hole keeps {fmtWithUnit(DOWEL.show, u)} from any opening or hole.</p>
+      <p>{key('shop')} The cutting plan for Aspire starts with the bits, dowels and blank sizes Black Chapel Studios uses: a {fmtWithUnit(CAM_START.rough, u)} upcut bit to rough, a {fmtWithUnit(CAM_START.finish, u)} ball nose to finish, a {fmtWithUnit(CAM_START.small, u)} bit for tight corners, {fmtWithUnit(CAM_START.dowel, u)} dowels on the centerline, and blanks from {fmtWithUnit(CAM_BLANK.w, u)} wide and {fmtWithUnit(CAM_BLANK.l, u)} long. {src(CAM_SOURCE)}</p>
+      <p>{key('assumed')} The rest of that plan: dowels {fmtWithUnit(CAM_START.dowelInto, u)} into the spoilboard; {CAM_START.tabs} tabs, {fmtWithUnit(CAM_START.tabLen, u)} long and {fmtWithUnit(CAM_START.tabThick, u)} thick; {fmtWithUnit(CAM_START.leave, u)} left by the roughing bit; through cuts {fmtWithUnit(CAM_START.past, u)} past the wood; {fmtWithUnit(CAM_START.safe, u)} between cuts; at least {fmtWithUnit(CAM_KEEP, u)} of wood beside the path of the outline’s bit and {fmtWithUnit(CAM_WALL, u)} outside a dowel. Feeds, speeds and the depth of each pass are never set here: they come from your own tool list.</p>
       <p>{key('assumed')} A tab outside the body leaves {fmtWithUnit(TAB.gap, u)} between its dowel hole and the body, {fmtWithUnit(TAB.rim, u)} round the rest of the hole, and runs into the body on a {fmtWithUnit(TAB.fillet, u)} radius. Labels are {fmtWithUnit(LETTER.label[0], u)} tall, or the next size down at which every one in the set fits. The short slot at the deepest spot of an arm or belly cut is {fmtWithUnit(DEEPEST.length, u)} long with its line.</p>
       <h4>Headstock, volute, contours and channels</h4>
       <p>{key('assumed')} Until the guitar has a fretboard, the nut is {fmtWithUnit(NUT_THICKNESS_START, u)} thick, the Black Chapel Fretboard Designer’s own starting value. The neck stays level under it. Measure your nut.</p>

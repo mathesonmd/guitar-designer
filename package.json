@@ -1,6 +1,6 @@
 {
   "name": "black-chapel-guitar-designer",
-  "version": "0.9.3",
+  "version": "0.9.4",
   "description": "Draw a solid-body guitar, fit a bolt-on neck, place pickups and hardware, and export true-size routing templates. Black Chapel Studios.",
   "private": true,
   "type": "module",
@@ -21,6 +21,7 @@
   },
   "devDependencies": {
     "esbuild": "0.23.0",
+    "fengari": "0.1.5",
     "opencascade.js": "1.1.1",
     "replicad": "1.1.0",
     "replicad-opencascadejs": "1.1.0"

@@ -25,9 +25,9 @@ from what this app produces, so these rules carry more weight than speed.
 
 ## Before saying a change is done
 
-    npm test                  # 454 geometry and export tests (many of them build a CAD solid)
+    npm test                  # 471 geometry and export tests (many of them build a CAD solid)
     npm run build
-    node test/interact.mjs    # 83 click-through steps in headless Chromium
+    node test/interact.mjs    # 85 click-through steps in headless Chromium
     node test/viewer.mjs      # 25 checks of the claude.ai artifact build
 
 All must pass. Add a test for every new behavior and for every bug fixed. The two browser scripts need
@@ -317,6 +317,11 @@ confirmed. If the `gmsh` Python package is installed it also opens the STEP file
   "We need headless guitar options and bridges." README "Guitars with five to nine strings" and "Headless guitars and basses".
 - Same day, on the pickguard that came of it: "still too big and irregular looking. Can you mimic the strat or silver sky more closely?" Its pots had
   followed the body's edge, which pulled the guard out with them. Now `src/model/sguard.js`: pots beside the bridge pickup, stepping outward.
+- 29 December 2026, CAM: "I think we need to lean heavily into CAM outputs next." How he cuts: "1/2 upcut endmill for roughing and a 1/2 ball nose for
+  finishing. 1/4" bit for tighter corner like in the neck pocket corners. I align the blank with dowels into the spoilboard and flip it using these dowels";
+  "1/2" dowels on the centerline but others use 1/4" or align using blocks at the bottom left corner. I use blanks around 14-15" wide and 18-20" long."
+  Built first as an add-on for Aspire (README "Cutting it with Vectric Aspire"). Never write a feed, speed or pass depth. After any change to the plan or
+  the Lua, run `test/cutplan.test.mjs`; the stand-in must only accept what Vectric's documentation says. Lua stays plain ASCII.
 - Look at the neck before sending him any change: the "Back of headstock" view in the app, and a shaded
   rendering of the saved STL itself (he judges the STL in a shiny viewer, where seams show that the app's
   picture hides). The first headstock was sent checked by numbers only.
@@ -469,7 +474,9 @@ B6, B5 and B50; lights that never burn out; nine more F-hole shapes.
 
 **Also built, 29 December 2026:** guitars of five to nine strings; a new six-in-line headstock; smaller pickguards; headless necks and bridges.
 
-**Not built:** a headless tremolo, screw holes for headless bridges and string clamps, tremolos and hole patterns for other than six strings, twelve strings in pairs, a drilling guide for the end of the body under a Bigsby's hinge plate, the Bigsby B11, B12 and B16, a floating pickguard bent to the carve, loading a maker's STEP or STL for the picture, a neck plate in any file, a gap between the two pieces of a cut pickguard, correcting a photo for a camera tipped sideways, an add-on template for another neck pocket, router-base insert plugs like the one in the StewMac set, a neck template in the set, neck screws tilted to the heel's slope, a contoured heel on the neck itself, a purfling channel on the back, rounding a corner to a radius, tracing anything but the body from a photo, correcting a lens's bending; drafting curves in the 3D volute view and the truss rod view, a side view drawn over a U ridge; the Neck Angle Calculator's own page
+**Also built, 30 December 2026:** a cutting plan for the body and an Aspire add-on that makes the job and its toolpaths from it.
+
+**Not built:** the neck, a semi-hollow body, roundovers and binding in the Aspire cutting plan, our own G-code, a headless tremolo, screw holes for headless bridges and string clamps, tremolos and hole patterns for other than six strings, twelve strings in pairs, a drilling guide for the end of the body under a Bigsby's hinge plate, the Bigsby B11, B12 and B16, a floating pickguard bent to the carve, loading a maker's STEP or STL for the picture, a neck plate in any file, a gap between the two pieces of a cut pickguard, correcting a photo for a camera tipped sideways, an add-on template for another neck pocket, router-base insert plugs like the one in the StewMac set, a neck template in the set, neck screws tilted to the heel's slope, a contoured heel on the neck itself, a purfling channel on the back, rounding a corner to a radius, tracing anything but the body from a photo, correcting a lens's bending; drafting curves in the 3D volute view and the truss rod view, a side view drawn over a U ridge; the Neck Angle Calculator's own page
 and templates, side dots on the guitar's drawing, the fretboard's radius in the 3D picture, a carved top's
 rise in the bridge height check, a chamber that follows a carved top, linings and braces, EverTune T and G,
 Mustang and Toronado bridges, a tremolo's claw screws, set necks and angled pockets, fanned frets, left-handed bodies,
@@ -483,7 +490,7 @@ vectors only), the binding channel on the routing templates, whole-guitar balanc
 project file: the contours, the neck and headstock, the purfling and binding channels as cuts (they go in as
 guide lines), and any bit, feed or toolpath.
 
-**Never checked in the real world:** no grid sheet has been printed or photographed (the photos in the tests are made by a program, those of a guitar too); nothing has been cut on a laser or routed in wood; the files have
+**Never checked in the real world:** the Aspire add-on has only run against a stand-in for Aspire, never in Aspire; no grid sheet has been printed or photographed (the photos in the tests are made by a program, those of a guitar too); nothing has been cut on a laser or routed in wood; the files have
 not been opened in LightBurn, Vectric or Fusion (the owner opened a STEP file in his 3D printing slicer,
 where it measured exactly right: 326.00 x 472.74 x 44.45 mm, and the STL in Vectric Aspire 12.5, where it
 showed the same size and clean pockets, and the millimeter CNC vector files there too: layers, dotted
@@ -498,6 +505,8 @@ the saddle heights; LuthierXpert itself was never run (its website was read); th
 cloud session, not by the owner), but no toolpath or G-code has been made from one.
 
 **Waiting on the owner:**
+- The Aspire add-on (30 December 2026): run in his Aspire (does it install, do the contours sit at the right height, does the back come out the right way
+  round, do the tabs appear); his tab size and count, how deep his dowels go into the spoilboard, his usual blank; whether he has Aspire 13.
 - Headless and more strings (29 December 2026): Hipshot's headless and seven- and eight-string drawings saved by him, for the screw holes; which
   clamp and bridge he would use; the 25 mm of neck past the fretboard and the finger rout (32 x 20 mm), both assumed.
 - The quick start (28 December 2026): whether each body's usual parts are the ones he would pick; whether wood, color, carved top and semi-hollow belong in it.

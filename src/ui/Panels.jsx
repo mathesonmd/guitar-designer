@@ -41,7 +41,7 @@ import { bevelPlane, bellyDish } from '../model/solid.js';
 
 const DEG = 180 / Math.PI;
 
-export default function Panels({ step, tab, go, onSaveCnc, design, g, sel, setSel, change, edit, begin, commit, onStarter, onAddGhost, onPrintSheet, onSheetPhoto, onGuitarPhoto, onRescale, onTraceGhost, onImportFretboard, onImportPlate, onImportFhole, onLay, solid, fretboard, fade }) {
+export default function Panels({ step, tab, go, onSaveCnc, onAspire, design, g, sel, setSel, change, edit, begin, commit, onStarter, onAddGhost, onPrintSheet, onSheetPhoto, onGuitarPhoto, onRescale, onTraceGhost, onImportFretboard, onImportPlate, onImportFhole, onLay, solid, fretboard, fade }) {
   const u = design.units;
   const fileRef = useRef(null), sheetRef = useRef(null), guitarRef = useRef(null), fbRef = useRef(null);
   // change(fn) records one undo step
@@ -669,7 +669,8 @@ export default function Panels({ step, tab, go, onSaveCnc, design, g, sel, setSe
         <Group id="out-files" title="Files" fixed>
           <button className={'btn block' + (tab === 'templates' ? ' on' : ' primary')} data-k="go-templates" onClick={() => go('templates')}>Routing templates</button>
           <button className="btn block" data-k="open-cnc" onClick={onSaveCnc}>Files for CNC and 3D models…</button>
-          <Tip>Choose Routing templates to cut patterns and rout along them by hand. Choose the CNC files if a machine cuts your pockets or carves your contours.</Tip>
+          <button className="btn block" data-k="open-aspire" onClick={onAspire}>Cut it with Vectric Aspire…</button>
+          <Tip>Choose Routing templates to cut patterns and rout along them by hand. Choose the CNC files if a machine cuts your pockets or carves your contours. If you use Aspire, the last button sets up the whole job for you.</Tip>
         </Group>
         {live && <Group id="out-board" title="Fretboard" fixed>
           <button className="btn block" data-k="out-board" onClick={fretboard.files}>Fretboard files…</button>

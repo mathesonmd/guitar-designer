@@ -155,3 +155,20 @@ export const BOARD_HOW = {
   compBass: 'Set how far behind the scale line to place the bass saddle. Thicker strings need more.',
   bridgePinSetback: 'Measure on your bridge from the saddle back to the middle of the pins.',
 };
+
+// Cutting the body on a CNC router (the Aspire window)
+export const CAM_HOW = {
+  blankW: 'Measure your blank. Leave this as it is to see the smallest size that works.',
+  blankL: 'Measure your blank. Leave this as it is to see the smallest size that works.',
+  dowel: 'Match the dowels you have. The bit that is closest to this size makes the holes.',
+  dowelInto: 'Set how deep the dowels go into your spoilboard. Check that your bit can reach through the blank and this far past it.',
+  rough: 'Measure your roughing bit. The outline is cut with it too.',
+  finish: 'Measure your ball nose bit.',
+  small: 'Set this to a bit no bigger than the corners of your neck pocket. Check that it can reach the depth in the list.',
+  tabs: 'Set how many small bridges hold the body in the blank until you saw it free. Four is a good start.',
+  tabLen: 'Go longer if the body moves as it is cut free.',
+  tabThick: 'Thinner is easier to cut away. Thicker holds better.',
+  past: 'Go just far enough to leave no skin of wood at the bottom.',
+  leave: 'Set how much the roughing bit leaves for the ball nose to clean up.',
+  safe: 'Set this higher than anything standing above the blank, such as clamps.',
+};

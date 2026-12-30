@@ -417,3 +417,22 @@ svg.draw{display:block;width:100%;height:100%;cursor:default;touch-action:none;u
 @media (max-width:760px){
   .quick{grid-template-columns:minmax(0,1fr);gap:0} .qside{position:static;order:-1;margin-bottom:6px} .qpic{height:200px} .qasks .starters{grid-template-columns:1fr 1fr} .qask{grid-template-columns:minmax(0,1fr);gap:6px}
 }
+
+/* the cutting plan for Aspire */
+.camlay{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:30px;align-items:start}
+.camlay>div:last-child{position:sticky;top:0}
+.blankpic{display:block;width:100%;height:min(48vh,440px);margin:10px 0 0}
+.blankpic .wood{fill:var(--body);stroke:#c9b48f;stroke-width:1;vector-effect:non-scaling-stroke}
+.blankpic .kerf{fill:none;stroke:#e6dac2;stroke-linejoin:round}
+.blankpic path,.blankpic circle{vector-effect:non-scaling-stroke;fill:none;stroke-width:1.2}
+.blankpic path.kerf{vector-effect:none}
+.blankpic .k-outline{fill:#fbf8f2;stroke:var(--text)}
+.blankpic .k-area{fill:rgba(46,139,87,.14);stroke:var(--ok)} .blankpic .k-pocket{fill:rgba(31,102,193,.12);stroke:var(--blue)}
+.blankpic .k-hole{fill:rgba(31,102,193,.3);stroke:var(--blue)} .blankpic .k-hold{fill:#c98a3c;stroke:#8a5a1e}
+.blankpic .k-guide{stroke:#b9c0c8;stroke-dasharray:4 4} .blankpic .k-done,.blankpic .k-nodepth{stroke:#b9c0c8}
+.blankpic .tab{fill:var(--torch);stroke:none}
+.blankpic .dim{opacity:.35} .blankpic .lit{stroke:var(--torch);stroke-width:2.4} .blankpic .lit:not(.k-outline){fill:rgba(217,72,28,.25)}
+.dialog ol.cuts{margin:4px 0 0;padding-left:26px;font-size:12.5px} .dialog ol.cuts li{padding:4px 6px;border-radius:6px;outline:0} .dialog ol.cuts li:hover,.dialog ol.cuts li:focus-visible{background:var(--blue-soft)}
+.dialog ol.cuts b{font-weight:600} .dialog ol.cuts span{display:block;color:var(--muted)}
+@media (max-width:760px){.camlay{grid-template-columns:minmax(0,1fr);gap:0}.camlay>div:last-child{position:static}}
+.warnline { color: var(--torch); }
