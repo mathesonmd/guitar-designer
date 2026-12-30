@@ -2,7 +2,7 @@
 // and every hole, all in body coordinates (mm).
 import { outlinePolygon } from '../core/path.js';
 import { bbox, filletPoly, place, roundRect, signedArea, centroid } from '../core/poly.js';
-import { difference, offset, largestOuter, toRegion, union } from '../core/clip.js';
+import { difference, offset, toRegion, union } from '../core/clip.js';
 import { fretDistance, fretAt } from '../core/fret.js';
 import { BRIDGES, holeDepthGroup } from '../data/bridges.js';
 import { bindingChannel, purflingChannel, edgeRounds } from './design.js';
@@ -20,6 +20,7 @@ import { buildFretboard } from './fretboard.js';
 import { buildFit } from './fit.js';
 import { PICKUPS, routOf } from '../data/pickups.js';
 import { spacingOf } from './bass.js';
+import { buildCover } from './cover.js';
 import { fitUnder } from './underplate.js';
 import { flatTop, buildPlates, cavityShape, cavityDepth, channelPoly, openings, partType, footprint, followed } from './controls.js';
 
@@ -130,17 +131,16 @@ export function derive(design, { tol = 0.02 } = {}) {
     if (o.slot) cuts.push({ id: c.id + ':slot', kind: 'partslot', label: `${word} slot`, side: 'top', poly: o.slot, depth: design.body.thickness, ref: c.id });
     o.screws.forEach((s, i) => { if (s.d > 0) holes.push({ id: `${c.id}:screw${i}`, kind: 'partscrew', label: `${word} screw`, side: 'through', ...s }); });
   }
+  const covers = [];
   const cavities = design.cavities.map((c) => {
     const poly = cavityShape(design, c, tol), depth = cavityDepth(design, c);
     if (c.within && c.side === 'top' && (design.plates || []).length) return { id: c.id, later: true, poly, cover: null, depth, parts: [] }; // (once its plate is made, below)
     if (!poly) return { id: c.id, poly: null, cover: null, depth, parts: [] }; // a rout that follows its parts, with no part to follow
-    cuts.push({ id: c.id, kind: 'cavity', label: c.name, side: c.side, poly, depth, ref: c.id });
-    let cover = null;
-    if (c.cover && c.ledge > 0 && c.side === 'back') {
-      cover = largestOuter(offset(poly, c.ledge, tol / 2));
-      if (cover) cuts.push({ id: c.id + ':cover', kind: 'cover', label: `${c.name} cover recess`, side: c.side, poly: cover, depth: c.coverDepth, ref: c.id });
-    }
-    return { id: c.id, poly, cover, depth, parts: c.shape === 'follow' ? followed(design, c) : [] };
+    // a flush cover over it (cover.js): its recess, and the wood its screws or magnets stand in
+    const lid = buildCover(design, c, poly, holes.slice(), tol), shape = lid ? lid.poly : poly;
+    cuts.push({ id: c.id, kind: 'cavity', label: c.name, side: c.side, poly: shape, depth, ref: c.id });
+    if (lid) { cuts.push(...lid.cuts); holes.push(...lid.holes); covers.push(lid.made); }
+    return { id: c.id, poly, cover: lid && lid.recess, depth, parts: c.shape === 'follow' ? followed(design, c) : [] };
   });
   const channels = (design.channels || []).map((ch) => {
     const poly = channelPoly(ch, tol);
@@ -196,7 +196,7 @@ export function derive(design, { tol = 0.02 } = {}) {
     join: { treble: joinFret(1), bass: joinFret(-1) },
     heelToScale: heelY,
   };
-  out.channels = channels;
+  out.channels = channels; out.covers = covers;
   // the flat neck plate, and the roundover of the back edge that gets small beside it
   out.neckPlate = buildNeckPlate(design, screws, tol);
   const R = edgeRounds(design).back; out.backRound = { R, eased: out.neckPlate && !(heel && !heel.why) ? easedRound(design, out, R) : null };

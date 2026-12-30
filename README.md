@@ -8,7 +8,7 @@ for cutting pockets and holes on a CNC router, and a 3D model of the body (STEP 
 
     npm install
     npm run build          # writes dist/index.html and dist/artifact.html
-    npm test               # 471 geometry and export tests (Node, no browser)
+    npm test               # 489 geometry and export tests (Node, no browser)
     npm run test:browser   # builds, then clicks through the page in headless Chromium
     python3 tools/check_exports.py   # re-reads the files the click-through saved, with its own parsers
 
@@ -121,7 +121,8 @@ template geometry as JSON; those files are not part of this folder.
   all round and the bit starts off the wood; the body's real edge is engraved underneath. The sizes are his J-style template's
   (`src/data/templates.js`). Below the pocket its edge is the body's own.
 - *Body outline template*: the outside shape, with nothing cut in it but dowels and scribing slots. Only this one takes the
-  outline's bushing offset. *Back template*, cover recesses, deeper bridge steps and plate patterns follow as needed.
+  outline's bushing offset. *Back template*, cover recesses (a finger notch or a flat low end goes on a template of its own, after the recess),
+  flush covers (each has a pattern that is laid in its recess to drill the ledge for screws or magnets), deeper bridge steps and plate patterns follow as needed.
 - **Both faces on one** (his request, 28 December 2026: "combine the 2nd and third ..., just allowing the cutouts for the front and back
   relief cuts to overlap, noting which side they would be on"): `tooling.marks: 'one'`. The outline template carries the lines for the front
   (long dashes) and, seen from the front, those for the back (short dashes, `SCRIBE.back`), and is turned over for the back. Labels start
@@ -531,6 +532,19 @@ source); `src/model/controls.js` does the geometry; `src/ui/ControlsPanel.jsx` i
   straight past the screws, and their wood is still cut out of it afterwards: so there are few points, and moving a screw moves its wood.
   Screws of a loaded plate are its small round holes within 12 mm of the edge. Cavities are shaped after the plates (`derive.js`), so a
   plate's screws never move for one. Under a whole pickguard the cavity runs into the pickup routs and can leave no place for a dowel hole.
+- **Flush covers in the back** (`src/model/cover.js`, `src/data/covers.js`, `src/ui/CoverPanel.jsx`; the owner, 30 December 2026: "a way to make a
+  step down for the cover to be mounted flush ... magnets hold it in, or screws ... one end ... angled downward so you can push it and it pops
+  out, or ... a little finger hole"). With `cavity.cover` on, a recess as deep as the cover is thick (`coverDepth`) runs `ledge` past the cavity,
+  whatever its shape. `cavity.lid` holds the rest. Screws or magnets sit on one line `inset` from the recess's edge, placed clear of the parts, or
+  by hand (`lid.at`, kept relative to the recess); the cavity gives way to them (`post`), but a part keeps 1 mm of air first. The end that is
+  pressed (`tip`) has a floor that slopes away, or a flat step a router can cut; the cover rocks where it starts, so the far end lifts by drop ×
+  (what is beyond) ÷ (its length). It takes at most 45% of the cover. A finger notch is a round pocket over the recess's edge; a finger hole
+  goes through the cover, over the cavity. Designs saved with the old plain recess open with `hold: 'none'`, unchanged.
+  In the CAD solid a recess with a sloped or stepped end is one cutter (`tippedRecess` in `step.js`), not two that touch. The slices cut
+  the slope in 12 steps, each at its middle, so the volumes agree.
+  In the back's vector file: `BACK_<CAVITY>_COVER_RECESS_<d>_DEEP`, `..._COVER_MAGNET_<size>_HOLE_<d>_DEEP`, `..._COVER_SCREW_<size>_HOLE_...`,
+  `..._FINGER_NOTCH_<d>_DEEP`, `..._COVER_LOW_END_<d>_DEEP` (the flat step), `..._COVER_SLOPED_END_DOWN_TO_<d>_DEEP` (a guide). Each cover has a file
+  (`...-cnc-cover1.dxf`), inside face up: `COVER_OUTLINE`, `THROUGH_...`, `INSIDE_MAGNET_POCKET_...`. The owner has not seen these names yet.
 - **Wiring channels** (`design.channels`) are cut in the top or back like any rout. A *drilled* one is on the drawing
   and in the wiring check only.
 - **What fits** (`partFits`, `clashes`, `uncovered`, `wiring`) feeds the build checks, the colors on the drawing and
@@ -868,6 +882,7 @@ In the Aspire cutting plan: the neck and headstock, semi-hollow bodies, binding 
 
 The Neck Angle Calculator's own page and its printed templates, side dots on the guitar's drawing, the fretboard's radius in the 3D picture, cutting an angled
 pocket (the angle is worked out and reported only), a carved top's rise in the bridge height check,
+a flush cover over a tremolo's spring cavity, countersinks in a cover, a cover as a 3D file, the sloped end of its recess in the Aspire plan (a guide line; a flat step is cut),
 a neck plate in any file, wood grain, bursts and aged finishes, exact models of real hardware (and loading a maker's own model), the T-style bridge pickup in the 3D picture, fine tuners, engraving on a plate,
 neck screws or washers tilted to follow the heel's slope, a contoured heel on the neck itself, a heel carved into a neck-through or set neck, a purfling channel on the back, rounding a drawn corner to a radius,
 guitars with fewer than five or more than nine strings, and twelve in pairs, tremolos for more than six strings, a headless tremolo, the screw holes of headless bridges, string clamps and the plain bridge for other string counts, EverTune's T and G models,

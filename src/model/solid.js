@@ -13,6 +13,7 @@ const BEVEL_STEP = 1.0;
 const DISH_STEP = 0.75;
 const CARVE_STEP = 0.35; // (the picture then sets the edge of every slice on the carved surface itself, mesh.js)
 const SHALLOW_STEPS = 12;
+const TIP_STEPS = 12;
 const EDGE_STEPS = 32;
 const HEEL_STEPS = 60; // (looked at up close in its own 3D view)
 
@@ -263,6 +264,8 @@ export function buildLayers(design, g) {
   for (const c of g.cuts) {
     const d = Math.min(c.depth, T);
     removed.push(c.side === 'back' ? { poly: c.poly, z0: 0, z1: d } : { poly: c.poly, z0: T - d, z1: T });
+    // (the end of a cover's recess that drops away: a flat step, or a slope in slices)
+    if (c.tip) { const { at, run, drop, step, beyond } = c.tip, n = step ? 1 : TIP_STEPS; for (let i = 0; i < n; i++) { const poly = beyond(at + (step ? 0 : (run * (i + 0.5)) / n)); if (poly) removed.push({ poly, z0: d + (drop * i) / n, z1: Math.min(T, d + (drop * (i + 1)) / n) }); } }
   }
   for (const c of g.chamberCuts || []) removed.push({ poly: c.poly, z0: g.hollow.floor, z1: g.hollow.ceiling }); // (inside the wood)
   for (const h of g.holes) {

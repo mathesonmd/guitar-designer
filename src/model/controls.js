@@ -8,6 +8,7 @@ import { offset, union, difference, intersect, regionArea, toRegion, largestOute
 import { flattenNodes, transformNodes } from '../core/path.js';
 import { fitClosed } from '../core/fit.js';
 import { FLOAT_BRACKET, FLOAT_START, PART_TYPES, FOLLOW_START, UNDER_START, PLATE_START, T_PLATE, CHANNEL_START } from '../data/controls.js';
+import { LEDGE_START, COVER_THICK_START, LID_START } from '../data/covers.js';
 import { PICKUPS, HANG_HOLE } from '../data/pickups.js';
 import { PICKGUARDS } from '../data/pickguards.js';
 import { edgeRounds } from './design.js';
@@ -124,7 +125,8 @@ export function floatHolds(holes, g) {
 // under it (the owner, 23 December 2026: "Pickguard screws should avoid routs automatically, not be static").
 // `wood(q)` is how far a point is from the nearest rout, part or hole, negative inside one. Where a plate has no room
 // for a screw at all, the screw stays at its even place and the build checks say so.
-export function edgeScrews(outline, s, wood = null) {
+// `starts`: places to begin from in place of an even spacing.
+export function edgeScrews(outline, s, wood = null, starts = null) {
   if (!s || !(s.n > 0) || !(s.d > 0)) return [];
   const line = largestOuter(offset(outline, -Math.max(0.01, s.inset), 0.02));
   if (!line) return [];
@@ -140,7 +142,8 @@ export function edgeScrews(outline, s, wood = null) {
     const p = line[lo], q = line[(lo + 1) % n], t = seg[lo] > 0 ? Math.min(1, want / seg[lo]) : 0;
     return { x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t };
   };
-  const even = Array.from({ length: s.n }, (_, k) => start + (total * k) / s.n), room = (at) => (wood ? wood(spot(at)) - s.d / 2 : Infinity);
+  const along = (q) => { let far = Infinity, at = 0; line.forEach((a, i) => { const b = line[(i + 1) % n], t = seg[i] > 0 ? Math.max(0, Math.min(1, ((q.x - a.x) * (b.x - a.x) + (q.y - a.y) * (b.y - a.y)) / (seg[i] * seg[i]))) : 0, d = Math.hypot(a.x + (b.x - a.x) * t - q.x, a.y + (b.y - a.y) * t - q.y); if (d < far) { far = d; at = run[i] + seg[i] * t; } }); return at; };
+  const even = starts ? starts.map(along) : Array.from({ length: s.n }, (_, k) => start + (total * k) / s.n), room = (at) => (wood ? wood(spot(at)) - s.d / 2 : Infinity);
   const put = even.map((at) => (room(at) >= PLATE_START.screwWood ? at : null)), gap = total / s.n, apart = 0.35 * gap;
   const between = (a, b) => { const d = Math.abs(a - b) % total; return Math.min(d, total - d); };
   even.forEach((at, k) => {
@@ -387,7 +390,7 @@ export function uncovered(design, g) {
 }
 
 export function defaultFollow(plateId, id, name, thickness) {
-  return { id, name, side: plateId ? 'top' : 'back', shape: 'follow', follow: plateId || 'body', deepest: !!plateId, ...FOLLOW_START, x: 0, y: 0, w: 62, h: 118, angle: 0, depth: thickness, cover: false, ledge: 6, coverDepth: 3, within: null, ...UNDER_START };
+  return { id, name, side: plateId ? 'top' : 'back', shape: 'follow', follow: plateId || 'body', deepest: !!plateId, ...FOLLOW_START, x: 0, y: 0, w: 62, h: 118, angle: 0, depth: thickness, cover: false, ledge: LEDGE_START, coverDepth: COVER_THICK_START, lid: { ...LID_START }, within: null, ...UNDER_START };
 }
 // Lines and arcs that meet end to end (how many drawing programs write a closed shape) joined into closed loops.
 export function joinLines(polys, near = 0.05) {
