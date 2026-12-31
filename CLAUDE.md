@@ -527,7 +527,7 @@ cloud session, not by the owner), but no toolpath or G-code has been made from o
 **Waiting on the owner:**
 - Flush covers (30 December 2026): his ledge width (5/16 in, from StewMac's templates), cover thickness (1/8 in), how many magnets (four);
   how long and how low his pressed end is (20 mm, 2 mm) and whether he slopes or steps it; his finger notch (20 mm); his screws' holes; the new layer names.
-- Our own G-code (30 December 2026; AvidCNC, Centroid CNC12): (his changer holds 10 tools; his file has one bit, so a change between two is unproven); his usual feeds; whether
+- Our own G-code (30 December 2026; AvidCNC, Centroid CNC12; his changer holds 10 tools): a change between two bits, since the file he sent has one; his usual feeds; whether
   the level passes, the 0.050 in between them and the 45 percent clearing step (assumed) suit him; then a first cut in scrap.
 - The Aspire add-on (30 December 2026): run in his Aspire (does it install, do the contours sit at the right height, does the back come out the right way
   round, do the tabs appear); his tab size and count, how deep his dowels go into the spoilboard, his usual blank; whether he has Aspire 13.
