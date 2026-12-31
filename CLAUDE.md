@@ -336,7 +336,8 @@ confirmed. If the `gmsh` Python package is installed it also opens the STEP file
 - Same day, on publishing it: "I'll create a full guitar and create files to run in the next few days and we can vet all this. We can mark all this as
   beta until then. My AvidCNC runs on g-code exported by any software post-processor. I've run it mostly with Aspire, but also with our ski designer
   directly. I'm on Centroid 12." So the CNC window, its files and the Aspire add-on say beta until he has cut with them, and "Router control" has Centroid.
-  That choice follows Avid CNC's published post for its Centroid controllers (`gcode.js`). It writes no G43, ours can: his own file will show which is right.
+  That choice follows Avid CNC's published post for its Centroid controllers (`gcode.js`). He sent a file his router cut that day (Aspire,
+  that post, `T6 M6`): no G43, G49 or G54, so our Centroid files write none (his changer's own macro sets the length) and G43 is a choice. Never add G49 or G54 there.
 - Look at the neck before sending him any change: the "Back of headstock" view in the app, and a shaded
   rendering of the saved STL itself (he judges the STL in a shiny viewer, where seams show that the app's
   picture hides). The first headstock was sent checked by numbers only.
@@ -526,7 +527,7 @@ cloud session, not by the owner), but no toolpath or G-code has been made from o
 **Waiting on the owner:**
 - Flush covers (30 December 2026): his ledge width (5/16 in, from StewMac's templates), cover thickness (1/8 in), how many magnets (four);
   how long and how low his pressed end is (20 mm, 2 mm) and whether he slopes or steps it; his finger notch (20 mm); his screws' holes; the new layer names.
-- Our own G-code (30 December 2026; AvidCNC, Centroid CNC12): a G-code file his router has already run, how many tools the changer holds; his usual feeds; whether
+- Our own G-code (30 December 2026; AvidCNC, Centroid CNC12): (his changer holds 10 tools; his file has one bit, so a change between two is unproven); his usual feeds; whether
   the level passes, the 0.050 in between them and the 45 percent clearing step (assumed) suit him; then a first cut in scrap.
 - The Aspire add-on (30 December 2026): run in his Aspire (does it install, do the contours sit at the right height, does the back come out the right way
   round, do the tabs appear); his tab size and count, how deep his dowels go into the spoilboard, his usual blank; whether he has Aspire 13.

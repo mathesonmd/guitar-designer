@@ -185,7 +185,9 @@ export default function CutDialog({ design, onClose, toast }) {
           <tbody>{plan.bits.map((b) => { const t = cleanBit(shop.bits[b.key]); return <tr key={b.key}><td>{size(b.d)} {b.what.replace(/, .*/, '').toLowerCase()}</td>{FIELDS.map(([f, name, digits, kind]) => { const c = kind === 'min' || kind === 'len' ? k : 1; return <td key={f}>{f === 'flute' && b.key.startsWith('drill') ? '' : <BitBox id={`bit-${b.key}-${f}`} label={`${name}, ${size(b.d)} ${b.what}`} value={t[f] / c} digits={digits} onChange={(v) => setBit(b.key, f, v * c)} />}</td>; })}<td className="v">{b.depth ? size(b.depth) : ''}</td></tr>; })}</tbody></table></div>
         <Row label="Router control" basis={<Basis text={CAM_HOW.control} />}><Seg label="Router control" value={shop.control} onChange={(v) => set(v === 'centroid' ? { control: v, ext: 'cnc' } : { control: v })} options={[{ value: 'centroid', label: 'Centroid CNC12' }, { value: 'other', label: 'Another' }]} /></Row>
         <Row label="My router changes its own bits" basis={<Basis text={CAM_HOW.changer} />}><Check checked={shop.changer} onChange={(v) => set({ changer: v })} /></Row>
-        <Row label="The control keeps tool lengths (G43)" basis={<Basis text={CAM_HOW.lengths} />}><Check checked={shop.lengths} onChange={(v) => set({ lengths: v })} /></Row>
+        {shop.control === 'centroid'
+          ? <Row label="Write G43 after each change of bit" basis={<Basis text={CAM_HOW.centroidLengths} />}><Check checked={shop.centroidLengths} onChange={(v) => set({ centroidLengths: v })} /></Row>
+          : <Row label="The control keeps tool lengths (G43)" basis={<Basis text={CAM_HOW.lengths} />}><Check checked={shop.lengths} onChange={(v) => set({ lengths: v })} /></Row>}
       </> : <>
       <h4>Bits you need, and how far they have to reach</h4>
       <table data-k="cam-bits"><tbody>{plan.bits.map((b) => <tr key={b.key}><td className="v">{size(b.d)}</td><td>{b.what}</td><td className="v">{b.depth ? `reaches ${size(b.depth)}` : ''}</td></tr>)}</tbody></table>

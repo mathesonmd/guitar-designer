@@ -218,7 +218,7 @@ been cut on screen, never on a router**, and the window says so. It cuts the sam
 - **Bit changes** (`fewestChanges`): all the work for one bit is done together, as far as the order allows, and the second side starts with
   the bit already in the spindle. Without a changer there is one file per bit.
 - **G-code** (`gcode.js`): plain G0 to G3, T and M6, G43 if wanted, inches or millimeters. The Centroid choice follows the post Avid CNC publishes for its
-  Centroid controllers: `;` comments, `.cnc`, and `G53 Z0` (Z all the way up) at the start, after each change, before the dowels go in and at the end. X0 Y0 is the blank's bottom left corner and Z0 the face
+  Centroid controllers: `;` comments, `.cnc`, and `G53 Z0` (Z all the way up) at the start, after each change, before the dowels go in and at the end. It writes no G43, G49 or G54: a file cut on the owner's router has none, so its tool change sets the length (G43 is there as a choice). X0 Y0 is the blank's bottom left corner and Z0 the face
   that is up. The router stops after the dowel holes.
 - **The check** (`simulate.js`, `job.js`): the finished file is read back by its own reader, cut out of a blank on screen, and compared with the
   design. A cut more than 0.15 mm too deep, a fast move through wood or a line it cannot read means there is nothing to save. Wood left standing does not stop it, but is said. The 1.2 mm beside an edge

@@ -3,7 +3,9 @@
 // read differently from another. Tool changes are "T3 M6", with "G43 H3" after them when the control keeps tool lengths. For `control: 'centroid'` the file follows the post that Avid CNC
 // publishes for its Centroid (EX) controllers, version 1.2: comments after a semicolon, and "G53 Z0", which sends Z all the way up, at the
 // start, after each change of bit and at the end. The bit then goes across while it is up there, clear of a tool rack and clamps, and
-// only then down. That post writes no G43; people with a tool changer add it, so here it is a choice.
+// only then down. The start of the file is that post's too, word for word: no G54 and no G49. A file the owner cut on his own router (Aspire, that post)
+// changes bits with "T6 M6" and writes no G43, so there the control's own tool change sets the length. A G49 of ours would switch that length off, and a
+// G54 would leave a work zero kept in another place, so neither is written for it. G43 stays a choice (`post.lengths`).
 
 const plain = (s) => String(s).normalize('NFKD').replace(/[\u2018\u2019]/g, "'").replace(/[^\x20-\x7e]/g, '').replace(/[()]/g, ' ').replace(/ +/g, ' ').trim();
 
@@ -29,7 +31,7 @@ export function writeGcode(sides, plan, tools, post) {
       say(`${plan.name || 'Guitar'}: ${side.title}${sides.length > 1 ? `, cut ${at ? 'second' : 'first'}` : ''}${groups.length > 1 ? `, file ${gi + 1} of ${groups.length}` : ''}`); say('Black Chapel Studios Guitar Designer');
       say(`Blank ${num(plan.W)} x ${num(plan.L)} x ${num(plan.T)} ${inch ? 'inches' : 'mm'}`); say(`X0 Y0 is the bottom left corner of the blank. Z0 is the ${post.zero === 'bed' ? 'machine bed' : 'face that is up'}`);
       for (const b of bits) say(`T${tools[b].n}: ${num(sizes.get(b).d)} ${sizes.get(b).what}`); say('BETA. Run it in the air first');
-      L.push(`${inch ? 'G20' : 'G21'} G17 G90 G40 G49 G80 G94`, 'G54'); if (cen) L.push('G53 Z0'); let spindle = null, aloft = false;
+      if (cen) L.push('G53 Z0', 'G17 G40', inch ? 'G20' : 'G21', 'G80', 'G90'); else L.push(`${inch ? 'G20' : 'G21'} G17 G90 G40${post.lengths ? ' G49' : ''} G80 G94`, 'G54'); let spindle = null, aloft = false;
       for (const s of grp.steps) {
         const t = tools[s.bit];
         if (spindle !== s.bit) { if (spindle) { go('G0', { z: high }); L.push('M5'); } mode = ''; f = null; if (post.changer) { L.push(`T${t.n} M6`); if (cen) L.push('G53 Z0'); } if (post.lengths) L.push(`G43 H${t.n}`); L.push(`S${Math.round(t.rpm)} M3`); if (post.wait > 0) L.push(`G4 P${post.wait}`); spindle = s.bit; pos = { x: null, y: null, z: null }; minutes += (post.change || 0) / 60; aloft = cen; if (!aloft) go('G0', { z: high }); }
@@ -44,7 +46,7 @@ export function writeGcode(sides, plan, tools, post) {
         // the dowels go in before anything else is cut
         if (s.op.layers.includes('DOWELS')) { go('G0', { z: high }); if (cen) { L.push('G53 Z0'); aloft = true; mode = ''; pos = { ...pos, z: null }; } L.push('M5'); say('Push the dowels in, below the surface of the wood, then press start'); L.push('M0', `S${Math.round(t.rpm)} M3`); }
       }
-      go('G0', { z: high }); if (cen) L.push('G53 Z0'); L.push('M5'); if (post.lengths) L.push('G49'); L.push('M30', '');
+      go('G0', { z: high }); if (cen) L.push('G53 Z0'); L.push('M5'); if (post.lengths && !cen) L.push('G49'); L.push('M30', '');
       files.push({ side: side.side, title: side.title, order: at, bits, minutes, text: L.join('\r\n') });
     });
   });
